@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react";
 
-export const gns3LabelStyle = { fontFamily: "TypeWriter, monospace", fontSize: 10, fontWeight: 700 } as const;
+export const gns3LabelStyle = { fontFamily: "ui-sans-serif, system-ui, sans-serif", fontSize: 12, fontWeight: 400 } as const;
 /** GNS3 projects store black text; on a dark canvas map near-black colours to the theme foreground. */
 export function themeColor(value: string): string {
   const v = value.trim().toLowerCase();
@@ -23,9 +23,7 @@ export function svgTextStyle(value: unknown): CSSProperties {
     const content = declaration.slice(separator + 1).trim();
     if (!content) continue;
     if (key === "fill" || key === "color") result.fill = themeColor(content);
-    else if (key === "font-family") result.fontFamily = content;
-    else if (key === "font-size") result.fontSize = content;
-    else if (key === "font-weight") result.fontWeight = content;
+    // Font family, size and weight from imported projects are ignored so every label looks the same.
     else if (key === "font-style") result.fontStyle = content;
     else if (key === "opacity") result.opacity = Number(content);
   }

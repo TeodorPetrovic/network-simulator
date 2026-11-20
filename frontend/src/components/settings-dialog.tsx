@@ -16,7 +16,7 @@ export function SettingsTabs({ tabs, label }: { tabs: SettingsTab[]; label: stri
   return <Tabs value={active} onValueChange={setSelected} className="min-h-0 flex-1 gap-0 overflow-hidden">
     <div className="shrink-0 overflow-x-auto border-b px-4 sm:px-6">
       <TabsList aria-label={label} variant="line" className="min-w-full justify-start gap-3 group-data-horizontal/tabs:h-11">
-        {tabs.map((tab) => <TabsTrigger key={tab.id} value={tab.id} className="h-11 flex-none rounded-none border-0 border-b-2 border-transparent px-3 text-muted-foreground shadow-none after:hidden data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:text-primary data-[state=active]:shadow-none focus-visible:ring-2 focus-visible:ring-inset">{tab.label}</TabsTrigger>)}
+        {tabs.map((tab) => <TabsTrigger key={tab.id} value={tab.id} className="h-11 flex-none rounded-none border-0 border-b-2 border-transparent px-3 text-muted-foreground shadow-none after:hidden data-[state=active]:border-primary data-[state=active]:bg-primary/10 data-[state=active]:font-semibold data-[state=active]:text-primary data-[state=active]:border-b-[3px] data-[state=active]:shadow-none focus-visible:ring-2 focus-visible:ring-inset">{tab.label}</TabsTrigger>)}
       </TabsList>
     </div>
     <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6">
@@ -46,7 +46,7 @@ export function SettingsDialog({ open, onOpenChange, title, description, context
   saving?: boolean; saveDisabled?: boolean; saveLabel?: string; error?: string; notice?: ReactNode;
 }) {
   return <Dialog open={open} onOpenChange={(next) => { if (!saving) onOpenChange(next); }}>
-    <DialogContent className="flex max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] flex-col gap-0 overflow-hidden p-0 max-w-4xl [&_[data-slot=select-trigger]]:w-full [&_[data-slot=select-trigger]]:min-w-0" onEscapeKeyDown={(event) => { if (saving) event.preventDefault(); }}>
+    <DialogContent className="flex h-[min(42rem,calc(100dvh-2rem))] w-[calc(100vw-2rem)] flex-col gap-0 overflow-hidden p-0 max-w-4xl [&_[data-slot=select-trigger]]:w-full [&_[data-slot=select-trigger]]:min-w-0" onEscapeKeyDown={(event) => { if (saving) event.preventDefault(); }}>
       <DialogHeader className="shrink-0 border-b px-4 py-5 pr-12 sm:px-6 sm:pr-12">
         {context && <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">{context}</div>}
         <DialogTitle className="break-words text-xl font-semibold leading-tight">{title}</DialogTitle>

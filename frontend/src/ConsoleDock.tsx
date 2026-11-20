@@ -60,7 +60,7 @@ export function ConsoleDock({
   const beginDrag = (event: React.PointerEvent) => {
     if (event.button !== 0) return;
     // Anchor on what is drawn: the whole window, or the pill at the window's bottom-right corner.
-    const ox = minimized ? position.width - PILL : 0, oy = minimized ? position.height - 36 : 0;
+    const ox = minimized ? position.width - PILL : 0, oy = 0;
     const w = minimized ? PILL : position.width;
     const start = { x: position.x + ox, y: position.y + oy, px: event.clientX, py: event.clientY };
     let moved = false;
@@ -93,7 +93,7 @@ export function ConsoleDock({
     window.addEventListener("pointermove", move); window.addEventListener("pointerup", stop); window.addEventListener("pointercancel", stop);
   };
   const left = minimized ? position.x + position.width - PILL : position.x;
-  return <section onPointerDownCapture={front} style={{ left, top: minimized ? position.y + position.height - 36 : position.y, width: minimized ? PILL : position.width, height: minimized ? 36 : position.height, zIndex: z }} className={`fixed z-40 flex flex-col overflow-hidden border border-border bg-card text-card-foreground shadow-xl ${minimized ? "rounded-full" : "rounded-lg"}`} aria-label="Device consoles">
+  return <section onPointerDownCapture={front} style={{ left, top: position.y, width: minimized ? PILL : position.width, height: minimized ? 36 : position.height, zIndex: z }} className={`fixed z-40 flex flex-col overflow-hidden border border-border bg-card text-card-foreground shadow-xl ${minimized ? "rounded-full" : "rounded-lg"}`} aria-label="Device consoles">
     <header className={`flex select-none touch-none cursor-grab items-stretch justify-between active:cursor-grabbing ${minimized ? "h-9 pl-3 pr-1" : "h-9 border-b border-border"}`} onPointerDown={(event) => { if ((event.target as HTMLElement).closest("button")) return; beginDrag(event); }}>
       {minimized
         ? <div className="flex items-center gap-2 whitespace-nowrap text-xs text-muted-foreground"><Terminal size={14} />Console{targets.length ? ` · ${targets.length}` : ""}</div>

@@ -36,7 +36,7 @@ export function ResourceMonitorPopover({
 
   return <Popover>
     <PopoverTrigger asChild><Button variant="ghost" size={compact ? "icon-sm" : "sm"} className="gap-1.5" aria-label={compact ? "Resources" : undefined} title={compact ? "Resource monitor" : undefined}><Activity />{!compact && <>Resources{cpu != null && <Badge variant="secondary">{Math.round(cpu)}%</Badge>}</>}</Button></PopoverTrigger>
-    <PopoverContent align="end" sideOffset={9} className={`${compact ? "w-[320px]" : "w-[360px]"} p-0`}>
+    <PopoverContent side="top" align="end" sideOffset={9} collisionPadding={12} sticky="always" className={`${compact ? "w-[320px]" : "w-[360px]"} p-0`}>
       <div className="flex items-center justify-between px-3 py-2.5">
         <div><p className="text-sm font-semibold">Resource monitor</p><p className="text-xs text-muted-foreground">Live host and controller usage</p></div>
         <Button variant="ghost" size="icon-sm" disabled={refreshing} onClick={onRefresh} aria-label="Refresh resource monitor"><RefreshCw className={refreshing ? "animate-spin" : ""} /></Button>
