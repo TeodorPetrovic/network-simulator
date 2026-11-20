@@ -1,0 +1,874 @@
+<!doctype html><html lang="sr"><head><meta charset="utf-8"><title>Vežba 10</title><style>@page { size: Letter; margin: 0.7in; }
+html { font-family: "DejaVu Sans", sans-serif; }
+body { font-size: 10.5pt; line-height: 1.45; color: #111; text-align: justify; margin: 0; }
+h2 { font-size: 17pt; color: #1f4e79; border-bottom: 2.5px solid #1f4e79; padding-bottom: 6px; margin: 0 0 14px; text-align: left; break-after: avoid; }
+h3 { font-size: 11pt; color: #1f4e79; margin: 16px 0 6px; text-align: left; break-after: avoid; }
+h4 { font-size: 10.5pt; color: #1f4e79; margin: 14px 0 5px; text-align: left; break-after: avoid; }
+p { margin: 0 0 9px; orphans: 3; widows: 3; }
+p.caption { text-align: center; font-size: 8.5pt; color: #555; margin-top: 2px; }
+.page { break-before: page; }
+.page:first-child { break-before: auto; }
+.cover { break-after: page; }
+code { font-family: "DejaVu Sans Mono", monospace; font-size: 0.85em; background: #f3f3f3; padding: 0 2px; border-radius: 2px; }
+pre { font-family: "DejaVu Sans Mono", monospace; font-size: 7.5pt; line-height: 1.35; background: #f3f3f3; border: 1px solid #ddd; padding: 6px 9px; margin: 0 0 10px; white-space: pre; text-align: left; break-inside: avoid; overflow: hidden; }
+pre code { background: none; padding: 0; font-size: inherit; }
+pre.out { background: #fafafa; }
+table { border-collapse: collapse; width: 100%; margin: 8px 0 12px; font-size: 9.5pt; text-align: left; break-inside: auto; }
+tr { break-inside: avoid; }
+th { background: #dce6f1; text-align: left; }
+th, td { border: 1px solid #c5d0dc; padding: 4px 8px; }
+td code { font-size: 0.8em; }
+.note { background: #fff8e1; border-left: 4px solid #e0b000; border: 1px solid #f0e0a0; border-left: 4px solid #e0b000; padding: 7px 11px; margin: 8px 0 12px; font-size: 9.5pt; break-inside: avoid; }
+svg { display: block; margin: 10px auto 4px; max-width: 100%; height: auto; break-inside: avoid; }
+ol { padding-left: 30px; margin: 0 0 10px; }
+li { margin-bottom: 9px; }
+li > table { margin-top: 8px; }
+ul { margin: 0 0 9px; padding-left: 20px; }
+p:has(+ pre), p:has(+ table), p:has(+ svg) { break-after: avoid; }
+tr:first-child:has(th) { break-after: avoid; }
+p > code, li > code { white-space: nowrap; }
+</style></head><body><div class="cover">
+<h2>Vežba 10 – BGP: FRR ruteri i MikroTik</h2>
+<p>Ova vežba ima jedan zadatak. U laboratoriji u GNS3 povezuju se četiri autonomna sistema protokolom BGP: tri su FRR ruteri (Docker slika <code>frrouting/frr</code>), a jedan je MikroTik CHR. Klijentska mreža je povezana na dva provajdera, pa se vidi izbor putanje, uticaj atributa, filtriranje i prelazak na rezervnu putanju pri otkazu linka. Pre zadatka sledi uvod u BGP i objašnjenje kako se paketi stvarno prosleđuju.</p>
+<h2 style="font-size:13pt;border:none;margin-top:18px">Uvod u BGP</h2>
+<h3>1. Šta je BGP i čemu služi</h3>
+<p>Internet se sastoji od desetina hiljada nezavisnih mreža, <em>autonomnih sistema</em> (AS). AS je skup mreža pod jednom administrativnom kontrolom (provajder, firma, univerzitet) sa jednom zajedničkom politikom rutiranja; svaki ima broj AS (ASN). Unutar AS-a koriste se protokoli kao što je OSPF (IGP), a između AS-ova isključivo BGP (<em>Border Gateway Protocol</em>, verzija 4, RFC 4271). BGP ne traži najbržu putanju: on izvršava <strong>politiku</strong>. Svaki AS odlučuje koje prefikse će prihvatiti, koje će objaviti i kojoj putanji daje prednost.</p>
+<p>Privatni brojevi AS (kao privatne IP adrese) su 64512–65534 (16-bitni opseg) i koriste se u laboratoriji: 65001 (Klijent), 65002 (Provajder A), 65003 (Provajder B) i 65004 (Internet). Sesija između rutera u <em>različitim</em> AS-ovima je <strong>eBGP</strong>; sesija između rutera u <em>istom</em> AS-u je <strong>iBGP</strong>. Razlike: eBGP obično povezuje direktno povezane susede, a pri slanju ruter u putanju upisuje svoj AS i kao sledeći skok postavlja svoju adresu; iBGP ne menja putanju (loop u AS-u sprečava pravilo da se iBGP ruta ne prosleđuje drugom iBGP susedu, pa je potreban pun mesh ili <em>route reflector</em>) i podrazumevano ne menja sledeći skok. Zato se na iBGP sesijama koristi <code>next-hop-self</code>. Ova vežba koristi samo eBGP.</p>
+
+<h3>2. Sesija, stanja i poruke</h3>
+<p>BGP radi preko TCP-a, port 179. Susedi se ručno navode (adresa i AS suseda). Poruke su četiri: <code>OPEN</code> (verzija, AS, <em>hold time</em>, router-id, mogućnosti), <code>KEEPALIVE</code> (održava sesiju; FRR podrazumevano šalje na 60 s uz hold time 180 s), <code>UPDATE</code> (objavljuje nove prefikse sa atributima i povlači stare) i <code>NOTIFICATION</code> (greška, zatvara sesiju). Stanja automata:</p>
+<table style="break-inside:avoid">
+<tr><th style="width:17%">Stanje</th><th>Značenje</th></tr>
+<tr><td>Idle</td><td>sesija ne postoji; ruter čeka da pokuša TCP vezu (ovde i kada je interfejs pao ili je sused isključen)</td></tr>
+<tr><td>Connect</td><td>čeka završetak TCP veze ka susedu</td></tr>
+<tr><td>Active</td><td>TCP veza nije uspela; ruter ponovo pokušava i čeka da sused pokrene vezu (zato „Active“ znači problem)</td></tr>
+<tr><td>OpenSent</td><td>poslat OPEN, čeka se OPEN od suseda</td></tr>
+<tr><td>OpenConfirm</td><td>primljen ispravan OPEN, čeka se KEEPALIVE</td></tr>
+<tr><td>Established</td><td>sesija radi; razmenjuju se UPDATE poruke</td></tr>
+</table>
+<p>Svaki ruter ima <em>router-id</em> (32-bitni broj zapisan kao IPv4 adresa) koji ga identifikuje u OPEN poruci i u izboru najbolje rute. U vežbi je to adresa loopback-a: 1.1.1.1, 2.2.2.2, 3.3.3.3 i 4.4.4.4.</p>
+
+<h3>3. Kako BGP koristi i usmerava pakete</h3>
+<p>BGP <strong>ne prenosi korisničke pakete</strong>. On samo razmenjuje informacije (kontrolna ravan): „prefiks 203.0.113.0/24 se može dostići kroz AS-ove 65002 65004, sledeći skok je 10.0.12.2“. Pakete prosleđuje <strong>ravan podataka</strong> (<em>data plane</em>) iz tabele prosleđivanja (FIB) operativnog sistema, kao za bilo koju drugu rutu. Tok je ovakav:</p>
+<ol>
+<li>Svaki ruter drži BGP tabelu (RIB) sa svim primljenim putanjama za svaki prefiks i bira <em>jednu</em> najbolju.</li>
+<li>Najbolja ruta se ubacuje u tabelu rutiranja (FIB) kao obična ruta sa oznakom „bgp“ (kod FRR-a <code>B</code>, kod MikroTik-a <code>b</code>, administrativna distanca eBGP 20).</li>
+<li>Paket se prosleđuje isključivo po FIB-u: traži se <strong>najduži poklapajući prefiks</strong> za odredišnu IP adresu, ruta daje sledeći skok i izlazni interfejs, a sledeći skok se razrešava preko povezane (<em>connected</em>) rute i ARP-a do MAC adrese susednog rutera. IP adresa odredišta u paketu se ne menja, menjaju se samo Ethernet zaglavlje i TTL.</li>
+</ol>
+<p>Posledice: (a) BGP ruta radi samo ako se sledeći skok može dostići preko povezane mreže (zato linkovi imaju IP adrese /30); (b) ruter koji nema rutu za prefiks ne može da je objavi: komanda <code>network 192.168.10.0/24</code> (FRR) objavljuje prefiks samo ako se on <em>već nalazi u tabeli rutiranja</em> (npr. kao povezana ruta); (c) objava i saobraćaj idu u suprotnim smerovima: UPDATE za 203.0.113.0/24 putuje od FRR3 ka FRR1, a paketi od PC1 ka WEB-u putuju od FRR1 ka FRR3; (d) put paketa tamo i nazad ne mora da bude isti, jer svaki ruter bira rutu samostalno.</p>
+
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 320" width="1000" height="320" style="max-width:100%;height:auto" font-family="DejaVu Sans, sans-serif" font-size="14">
+  <defs>
+    <marker id="ab" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto"><path d="M0,0 L10,4 L0,8 z" fill="#1f4e79"/></marker>
+    <marker id="ar" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto"><path d="M0,0 L10,4 L0,8 z" fill="#aa0000"/></marker>
+  </defs>
+  <g stroke="#555" stroke-width="2"><line x1="130" y1="165" x2="300" y2="165"/><line x1="440" y1="165" x2="600" y2="165"/><line x1="740" y1="165" x2="870" y2="165"/></g>
+  <g fill="#dce6f1" stroke="#555" stroke-width="1.3">
+    <rect x="10" y="135" width="120" height="60" rx="4"/><rect x="300" y="135" width="140" height="60" rx="4"/>
+    <rect x="600" y="135" width="140" height="60" rx="4"/><rect x="870" y="135" width="120" height="60" rx="4"/>
+  </g>
+  <g text-anchor="middle" font-weight="bold" font-size="16">
+    <text x="70" y="160">FRR3</text><text x="370" y="160">R-A</text><text x="670" y="160">FRR1</text><text x="930" y="160">PC1</text>
+  </g>
+  <g text-anchor="middle" font-size="12.5">
+    <text x="70" y="178">AS 65004, WEB</text><text x="370" y="178">AS 65002</text><text x="670" y="178">AS 65001</text><text x="930" y="178">192.168.10.10</text>
+  </g>
+  <g stroke="#1f4e79" stroke-width="2.4" marker-end="url(#ab)"><line x1="135" y1="105" x2="295" y2="105"/><line x1="445" y1="105" x2="595" y2="105"/></g>
+  <g font-size="12.5" fill="#1f4e79" text-anchor="middle">
+    <text x="215" y="58">UPDATE 203.0.113.0/24</text><text x="215" y="75">AS-path: 65004</text><text x="215" y="92">next-hop 10.0.24.2</text>
+    <text x="520" y="58">UPDATE 203.0.113.0/24</text><text x="520" y="75">AS-path: 65002 65004</text><text x="520" y="92">next-hop 10.0.12.2</text>
+    <text x="500" y="26" font-weight="bold" font-size="14">Kontrolna ravan (BGP): objava rute ide od vlasnika prefiksa ka FRR1</text>
+  </g>
+  <g stroke="#aa0000" stroke-width="2.4" marker-end="url(#ar)"><line x1="865" y1="225" x2="745" y2="225"/><line x1="595" y1="225" x2="445" y2="225"/><line x1="295" y1="225" x2="135" y2="225"/></g>
+  <g font-size="12.5" fill="#aa0000" text-anchor="middle">
+    <text x="805" y="248">dst 203.0.113.10</text><text x="805" y="264">gw 192.168.10.1</text>
+    <text x="520" y="248">FIB: 203.0.113.0/24</text><text x="520" y="264">via 10.0.12.2 (A)</text>
+    <text x="215" y="248">FIB: 203.0.113.0/24</text><text x="215" y="264">via 10.0.24.2</text>
+    <text x="500" y="302" font-weight="bold" font-size="14">Ravan podataka (FIB): paket ide od PC1 ka WEB-u, najduži prefiks</text>
+  </g>
+</svg>
+<p class="caption">Slika 1. Ista ruta, dva smera. UPDATE se kreće ka FRR1 i na svakom AS granici dobija novi AS u putanji; paket se kreće ka WEB-u i prati rute u FIB-u.</p>
+
+<h3>4. Izbor najbolje rute</h3>
+<p>Ako ruter primi više putanja za <em>isti prefiks</em>, bira jednu po redosledu pravila; prvo pravilo koje razlikuje putanje odlučuje, a ostala se ne gledaju (FRR i Cisco redosled):</p>
+<table style="break-inside:avoid">
+<tr><th style="width:6%">#</th><th style="width:34%">Kriterijum</th><th>Pobeđuje</th></tr>
+<tr><td>1</td><td>Weight (samo lokalno, Cisco/FRR)</td><td>veći</td></tr>
+<tr><td>2</td><td>Local preference (<code>LocPrf</code>, podrazumevano 100)</td><td>veći; prenosi se unutar AS-a, ne ka susednim AS-ovima</td></tr>
+<tr><td>3</td><td>Lokalno originisana ruta</td><td>ruta koju je ruter sam objavio (<code>network</code>)</td></tr>
+<tr><td>4</td><td>Dužina AS-path</td><td>kraća</td></tr>
+<tr><td>5</td><td>Origin</td><td>IGP (<code>i</code>) pre EGP (<code>e</code>) pre incomplete (<code>?</code>)</td></tr>
+<tr><td>6</td><td>MED (metrika)</td><td>manja; poredi se samo između putanja iz istog susednog AS-a</td></tr>
+<tr><td>7</td><td>eBGP ili iBGP</td><td>eBGP</td></tr>
+<tr><td>8</td><td>IGP metrika do sledećeg skoka</td><td>manja</td></tr>
+<tr><td>9–10</td><td>Starost (samo eBGP, podrazumevano FRR), pa router-id</td><td>starija, pa manji router-id, pa manja adresa suseda</td></tr>
+</table>
+<p>Podrazumevano FRR kod dve jednako dobre eBGP putanje bira stariju, da se saobraćaj ne prebacuje bez razloga; opcija <code>bgp bestpath compare-routerid</code> preskače tu proveru i odlučuje po router-id-ju. Za sve što je bolje od „najkraćeg puta“ koriste se atributi: <em>local preference</em> bira izlaz iz sopstvenog AS-a, a <em>AS-path prepending</em> (dodavanje sopstvenog AS-a više puta) pravi putanju dužom da bi drugi AS izabrao drugu ulaznu tačku.</p>
+
+<h3>5. Sprečavanje petlji i filtriranje</h3>
+<p>Ruter koji u primljenoj putanji pronađe sopstveni AS odbacuje je. To je zaštita od petlji, jer UPDATE koji je krenuo iz AS-a ne sme da se u njega vrati. BGP po defaultu prosleđuje najbolju rutu svakom susedu, pa bi višestruko povezan klijent (FRR1) mogao postati <em>tranzit</em> između svojih provajdera i preusmeriti tuđi saobraćaj preko sebe. Zato se na ulazu i izlazu primenjuje politika: <code>ip prefix-list</code> opisuje prefikse (tačno ili opsegom <code>ge</code>/<code>le</code>), a <code>route-map</code> (nizu <code>permit</code>/<code>deny</code> pravila sa <code>match</code> i <code>set</code>) bira rute i menja im atribute. Rutu koju nijedno pravilo ne propusti route-map odbija. Na MikroTik-u RouterOS 7 istu ulogu ima <code>/routing filter rule</code>.</p>
+<p>FRR od verzije 8 ima zaštitu: za eBGP sesiju bez politike <strong>ne prima i ne šalje ništa</strong> (<code>bgp ebgp-requires-policy</code>, stanje se vidi kao <code>(Policy)</code> u <code>show ip bgp summary</code>). Ili se na sesiju postavi route-map (<code>in</code>, <code>out</code>), ili se zaštita isključi sa <code>no bgp ebgp-requires-policy</code>; u vežbi se isključuje, a za FRR1 se politika dodaje u zadatku 8.</p>
+
+<h3>6. Primer: ping PC1 – WEB korak po korak</h3>
+<p>Topologija je prikazana u zadatku. Pretpostavka: FRR1 je izabrao Provajdera A. Pre prvog paketa kontrolna ravan je već gotova: FRR3 ima povezanu mrežu 203.0.113.0/24 i objavio ju je sa AS-path 65004; R-A ju je primio, ubacio u FIB (<code>gateway 10.0.24.2</code>), dodao svoj AS i prosledio FRR1 sa putanjom 65002 65004 i sledećim skokom 10.0.12.2; FRR1 je instalirao rutu <code>203.0.113.0/24 via 10.0.12.2 dev eth1 proto bgp</code>.</p>
+<table>
+<tr><th style="width:11%">Ko</th><th style="width:44%">Tabela / unos koji se koristi</th><th>Šta se dešava sa paketom</th></tr>
+<tr><td>PC1</td><td>203.0.113.10 nije u 192.168.10.0/24, pa podrazumevani gateway 192.168.10.1</td><td>ARP za 192.168.10.1; okvir ide na MAC adresu FRR1; IP odredište ostaje 203.0.113.10</td></tr>
+<tr><td>FRR1</td><td>FIB: <code>203.0.113.0/24 via 10.0.12.2 (BGP, 65002 65004)</code>, a 10.0.12.2 je dostižno preko povezane rute 10.0.12.0/30 (eth1)</td><td>najduži poklapajući prefiks je /24; ARP za 10.0.12.2; TTL se smanjuje</td></tr>
+<tr><td>R-A</td><td>FIB: <code>203.0.113.0/24 gateway 10.0.24.2</code> (BGP, putanja 65004), povezana ruta 10.0.24.0/30 (ether2)</td><td>prosleđuje FRR3; AS-path se u paketu ne vidi, on postoji samo u BGP porukama</td></tr>
+<tr><td>FRR3</td><td>povezana ruta 203.0.113.0/24 (eth2), lokalno objavljena</td><td>ARP za 203.0.113.10; okvir stiže do WEB-a</td></tr>
+<tr><td>Odgovor</td><td>WEB koristi podrazumevani gateway 203.0.113.1. FRR3 bira rutu za 192.168.10.0/24 sam (putanja 65002 65001 ili 65003 65001); R-A i FRR1 rade isto kao gore</td><td>povratni put ne mora biti isti kao put tamo</td></tr>
+</table>
+<p><strong>AS-path se menja samo u UPDATE porukama:</strong> FRR3 objavljuje [65004]; R-A prosleđuje [65002 65004]; FRR1 prima [65002 65004] i, kada bi ga prosledio dalje, dodao bi svoj AS. FRR2 dobija od FRR3 putanju [65003 65004] kao drugu opciju za isti prefiks. Obe imaju dužinu 2, pa odluka pada na kasnija pravila (starost ili router-id). FRR1 bi odbacio svaku putanju koja već sadrži 65001.</p>
+<p><strong>Otkaz linka FRR1–R-A:</strong> FRR1 uočava pad interfejsa eth1 (<code>bgp fast-external-failover</code>, podrazumevano uključeno), sesija sa R-A pada, putanje primljene od R-A se brišu iz BGP tabele. Za 203.0.113.0/24 ostaje samo putanja 65003 65004, FRR1 je odmah menja u FIB-u (<code>via 10.0.13.2 dev eth2</code>) i sledeći paket PC1 prolazi kroz FRR2. Sused na drugoj strani linka dobija vest tek kada istekne hold time; zato se u vežbi tajmeri smanjuju na 3/9 sekundi (inače bi se paketi gubili do 3 minuta). U praksi se za brzu detekciju koristi i BFD.</p>
+
+</div>
+<section class="page"><h2>Vežba 10, Zadatak – BGP: FRR ruteri i MikroTik</h2>
+
+<p>Firma (AS 65001) ima jednu LAN mrežu 192.168.10.0/24 i povezana je na internet preko dva provajdera: Provajder A (AS 65002) koristi MikroTik ruter R-A, a Provajder B (AS 65003) FRR ruter FRR2. Oba provajdera su povezana na „Internet“ (AS 65004, ruter FRR3), koji objavljuje mrežu 203.0.113.0/24 sa veb serverom WEB i mrežu 198.51.100.0/24. Svi AS-ovi razmenjuju rute protokolom eBGP; svaki link je zasebna /30 mreža, a router-id svakog rutera je adresa njegovog loopback-a (/32).</p>
+
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 410" width="1000" height="410" style="max-width:100%;height:auto" font-family="DejaVu Sans, sans-serif" font-size="14">
+  <g fill="none" stroke="#7a7a7a" stroke-width="1.5" stroke-dasharray="7 5">
+    <rect x="130" y="108" width="225" height="165" rx="10"/><rect x="412" y="6" width="226" height="128" rx="10"/>
+    <rect x="412" y="276" width="226" height="128" rx="10"/><rect x="706" y="96" width="270" height="302" rx="10"/>
+  </g>
+  <g font-size="13" fill="#555">
+    <text x="138" y="127">AS 65001 Klijent</text><text x="420" y="24">AS 65002 Provajder A</text>
+    <text x="420" y="394">AS 65003 Provajder B</text><text x="714" y="114">AS 65004 Internet</text>
+  </g>
+  <g stroke="#555" stroke-width="2.2">
+    <line x1="110" y1="195" x2="150" y2="195"/><line x1="340" y1="165" x2="430" y2="80"/>
+    <line x1="340" y1="225" x2="430" y2="330"/><line x1="610" y1="80" x2="730" y2="165"/>
+    <line x1="610" y1="330" x2="730" y2="225"/><line x1="825" y1="250" x2="825" y2="312"/>
+  </g>
+  <g fill="#dce6f1" stroke="#555" stroke-width="1.3">
+    <rect x="10" y="170" width="100" height="50" rx="4" fill="#fff"/><rect x="150" y="140" width="190" height="110" rx="4"/>
+    <rect x="430" y="30" width="180" height="80" rx="4" fill="#d9ead3"/><rect x="430" y="300" width="180" height="80" rx="4"/>
+    <rect x="730" y="130" width="190" height="120" rx="4"/><rect x="760" y="312" width="130" height="62" rx="4" fill="#fff"/>
+  </g>
+  <g text-anchor="middle" font-weight="bold" font-size="16">
+    <text x="60" y="192">PC1</text><text x="245" y="162">FRR1</text><text x="520" y="52">R-A (MikroTik)</text>
+    <text x="520" y="322">FRR2</text><text x="825" y="152">FRR3</text><text x="825" y="334">WEB</text>
+  </g>
+  <g text-anchor="middle" font-size="13">
+    <text x="60" y="210">192.168.10.10</text>
+    <text x="245" y="182">lo 1.1.1.1/32</text><text x="245" y="200">LAN 192.168.10.1/24</text><text x="245" y="218">router-id 1.1.1.1</text>
+    <text x="520" y="76">lo 2.2.2.2/32</text><text x="520" y="96">router-id 2.2.2.2</text>
+    <text x="520" y="346">lo 3.3.3.3/32</text><text x="520" y="366">router-id 3.3.3.3</text>
+    <text x="825" y="172">lo 4.4.4.4/32</text><text x="825" y="190">lo 198.51.100.1/24</text>
+    <text x="825" y="208">eth2 203.0.113.1/24</text><text x="825" y="226">router-id 4.4.4.4</text>
+    <text x="825" y="354">203.0.113.10</text>
+  </g>
+  <g font-size="12.5" fill="#aa0000">
+    <text x="114" y="188">eth0</text>
+    <text x="344" y="150">eth1 .1</text><text x="344" y="248">eth2 .1</text>
+    <text x="436" y="125">ether1 .2</text><text x="436" y="296">eth0 .2</text>
+    <text x="560" y="126">ether2 .1</text><text x="570" y="296">eth1 .1</text>
+    <text x="682" y="150">eth0 .2</text><text x="690" y="262">eth1 .2</text>
+    <text x="832" y="276">eth2</text>
+  </g>
+  <g font-size="13" fill="#1f4e79" font-weight="bold" text-anchor="middle">
+    <text x="330" y="100">10.0.12.0/30</text><text x="335" y="318">10.0.13.0/30</text>
+    <text x="660" y="68">10.0.24.0/30</text><text x="690" y="345">10.0.34.0/30</text>
+  </g>
+</svg>
+<p class="caption">Slika 2. Topologija vežbe: četiri AS-a, eBGP sesije na svim linkovima. Crvene oznake su interfejsi, plave podmreže.</p>
+
+<table style="break-inside:avoid">
+<tr><th>Uređaj</th><th>Interfejs</th><th>IP adresa</th><th>AS</th><th>Router-id</th><th>Povezan sa</th></tr>
+<tr><td>FRR1</td><td>eth0, eth1, eth2, lo</td><td>192.168.10.1/24, 10.0.12.1/30, 10.0.13.1/30, 1.1.1.1/32</td><td>65001</td><td>1.1.1.1</td><td>PC1, R-A ether1, FRR2 eth0</td></tr>
+<tr><td>R-A</td><td>ether1, ether2, lo</td><td>10.0.12.2/30, 10.0.24.1/30, 2.2.2.2/32</td><td>65002</td><td>2.2.2.2</td><td>FRR1 eth1, FRR3 eth0</td></tr>
+<tr><td>FRR2</td><td>eth0, eth1, lo</td><td>10.0.13.2/30, 10.0.34.1/30, 3.3.3.3/32</td><td>65003</td><td>3.3.3.3</td><td>FRR1 eth2, FRR3 eth1</td></tr>
+<tr><td>FRR3</td><td>eth0, eth1, eth2, lo</td><td>10.0.24.2/30, 10.0.34.2/30, 203.0.113.1/24, 4.4.4.4/32, 198.51.100.1/24</td><td>65004</td><td>4.4.4.4</td><td>R-A ether2, FRR2 eth1, WEB</td></tr>
+<tr><td>PC1 (VPCS)</td><td>Ethernet0</td><td>192.168.10.10/24, gateway 192.168.10.1</td><td>–</td><td>–</td><td>FRR1 eth0</td></tr>
+<tr><td>WEB (VPCS)</td><td>Ethernet0</td><td>203.0.113.10/24, gateway 203.0.113.1</td><td>–</td><td>–</td><td>FRR3 eth2</td></tr>
+</table>
+
+<ol>
+<li><strong>Korak –</strong> U GNS3 napravite topologiju sa slike. FRR1, FRR2 i FRR3 su Docker slika <code>frrouting/frr:latest</code> (FRR1 i FRR3 sa po tri adaptera, FRR2 sa dva; početna komanda <code>/bin/sh</code>), R-A je MikroTik CHR (RouterOS 7; prijava <code>admin</code> bez lozinke, RouterOS traži novu lozinku pri prvoj prijavi: unesite <code>Vezba10admin</code>), a PC1 i WEB su VPCS. Povežite uređaje prema tabeli. Slika <code>frrouting/frr</code> podrazumevano pokreće samo <code>zebra</code> i <code>staticd</code>; BGP daemon se uključuje u fajlu <code>/etc/frr/daemons</code> (<code>bgpd=yes</code>). Posle pokretanja čvora, u konzoli <strong>FRR1, FRR2 i FRR3</strong> izvršite postupak pokretanja (ovo je podešavanje okruženja, ne deo zadatka):
+<pre data-dev="frr1 frr2 frr3"><code>sed -i 's/^bgpd=no/bgpd=yes/' /etc/frr/daemons
+sysctl -w net.ipv4.ip_forward=1
+/usr/lib/frr/frrinit.sh start
+vtysh -c 'show daemons'</code></pre>
+Komanda <code>show daemons</code> mora da ispiše <code>zebra bgpd staticd</code>. FRR se podešava iz ljuske sa <code>vtysh -c '...'</code> ili ulaskom u <code>vtysh</code> i unosom komandi (<code>configure terminal</code>); pregled radi <code>vtysh -c 'show ...'</code>. Konfiguracija se čuva sa <code>write memory</code> u <code>vtysh</code>-u.</li>
+
+<li><strong>Korak –</strong> Podesite adrese i loopback-ove prema tabeli: na FRR ruterima u <code>vtysh</code>-u (interfejs <code>lo</code> je običan interfejs), na R-A kroz <code>/ip address</code> (loopback na RouterOS-u je prazan <code>bridge</code> bez portova, ime <code>lo</code>), a na PC1 i WEB-u komandom <code>ip</code> sa adresom i gateway-em.
+<p><strong>Provera:</strong> na svakom FRR ruteru <code>show interface brief</code> i <code>show ip route connected</code> pokazuju sve adrese iz tabele; <code>ping</code> sa FRR1 ka 10.0.12.2 i 10.0.13.2, sa FRR3 ka 10.0.24.1 i 10.0.34.1 i sa PC1 ka 192.168.10.1 uspeva. BGP još ne radi, pa se između AS-ova vide samo direktno povezani susedi.</p></li>
+
+<li><strong>Korak –</strong> Podignite eBGP sesije FRR1–FRR2 i FRR2–FRR3. Na svakom FRR ruteru u procesu <code>router bgp</code> postavite router-id i isključite zahtev za politikom (vidi uvod, odeljak 5). Susede dodajte sa <code>neighbor ... remote-as</code>, opisom, i tajmerima: <em>keepalive</em> 3 s, <em>hold</em> 9 s, a <em>connect-retry</em> 5 s (<code>neighbor ... timers</code>), da bi se otkaz brzo uočio i veza posle otkaza brzo vratila.
+<p><strong>Provera:</strong> <code>show ip bgp summary</code> na FRR2 prikazuje dva suseda (FRR1 i FRR3), a na FRR1 i FRR3 po jednog (FRR2); svi su u stanju Established, što se vidi tako što je u koloni State/PfxRcd broj, a ne ime stanja. Broj primljenih prefiksa je 0, jer još ništa nije objavljeno.</p></li>
+
+<li><strong>Korak –</strong> Podignite eBGP sa MikroTik-om. Na R-A (RouterOS 7) sesije se definišu u meniju <code>/routing bgp connection</code>: za svaku se zadaju adresa suseda (<code>remote.address</code>) i njegov AS (<code>remote.as</code>), lokalna adresa (<code>local.address</code>), lokalni AS (<code>as</code>), <code>router-id</code> i uloga <code>local.role=ebgp</code>; tajmeri su <code>hold-time</code> i <code>keepalive-time</code>. Veze su dve: R-A–FRR1 (10.0.12.0/30) i R-A–FRR3 (10.0.24.0/30). Prefiksi koje R-A sam objavljuje navode se u address-listi, na koju se veza poziva parametrom <code>output.network</code> (lista u ovom koraku može biti prazna). Na FRR1 i FRR3 dodajte odgovarajuće susede ka R-A, istim tajmerima.
+<p><strong>Provera:</strong> na R-A <code>/routing bgp session print</code> prikazuje obe sesije sa oznakom <code>E</code> (established); <code>show ip bgp summary</code> na FRR1 i FRR3 prikazuje po dva suseda u stanju Established.</p></li>
+
+<li><strong>Korak –</strong> Objavite prefikse: FRR1 svoju LAN mrežu 192.168.10.0/24, FRR2 svoj loopback 3.3.3.3/32, FRR3 mreže 203.0.113.0/24 i 198.51.100.0/24, a R-A svoj loopback 2.2.2.2/32. Na FRR-u koristite <code>network</code> u <code>address-family ipv4 unicast</code>; na R-A dodajte prefiks u address-listu iz koraka 4. Na PC1 i WEB-u podesite adrese ako to niste uradili.
+<p><strong>Provera:</strong> na FRR1 <code>show ip bgp</code> prikazuje po jednu putanju od svakog provajdera za 198.51.100.0/24 i 203.0.113.0/24 (zvezdica označava ispravnu, <code>&gt;</code> izabranu putanju); <code>show ip route bgp</code> prikazuje izabrane rute u tabeli rutiranja; sa PC1 <code>ping 203.0.113.10</code> uspeva, a <code>trace 203.0.113.10</code> pokazuje koji provajder nosi saobraćaj. Zapišite koji je provajder izabran.</p></li>
+
+<li><strong>Korak –</strong> Izbor putanje. Na FRR1 prikažite sve putanje za 203.0.113.0/24 (<code>show ip bgp 203.0.113.0/24</code>): obe imaju AS-path dužine 2. Zapišite koja je putanja izabrana i koje je pravilo o izboru odlučilo (uvod, odeljak 4). Zatim na FRR3 napravite da putanja ka 203.0.113.0/24 (i ostali prefiksi) kroz Provajdera B bude duža: pri slanju ka FRR2 dodajte AS 65004 još dva puta (<code>route-map</code> sa <code>set as-path prepend</code>, primenjen na susedu FRR2 u smeru <code>out</code>) i osvežite objavu (<code>clear ip bgp ... soft out</code>).
+<p><strong>Provera:</strong> na FRR1 putanja kroz FRR2 sada ima AS-path 65003 65004 65004 65004, a izabrana je putanja kroz R-A sa AS-path 65002 65004. Razlog izbora je sada dužina AS-path-a. <code>trace 203.0.113.10</code> sa PC1 prolazi kroz 10.0.12.2.</p></li>
+
+<li><strong>Korak –</strong> Local preference. Klijent želi da za 203.0.113.0/24 (samo za ovaj prefiks) Provajder B bude primarni, uprkos dužoj putanji. Na FRR1 napravite <code>ip prefix-list</code> za taj prefiks i <code>route-map</code> koji ruti primljenoj od FRR2 postavlja <code>local-preference</code> 200; ostale rute iz FRR2 propusti nepromenjene (drugi <code>permit</code> red). Primenite ga u smeru <code>in</code> i osvežite (<code>clear ip bgp ... soft in</code>).
+<p><strong>Provera:</strong> u <code>show ip bgp</code> na FRR1 ruta 203.0.113.0/24 kroz 10.0.13.2 ima LocPrf 200 i izabrana je, dok 198.51.100.0/24 i dalje ide kroz R-A (LocPrf 100, kraća putanja). <code>trace 203.0.113.10</code> sa PC1 prolazi kroz 10.0.13.2 i 10.0.34.2, a <code>trace 198.51.100.1</code> kroz 10.0.12.2.</p></li>
+
+<li><strong>Korak –</strong> Filtriranje. Do sada FRR1 prosleđuje svakom provajderu sve što nauči od drugog, pa može postati tranzit između njih. (a) Na FRR3 prikažite rute koje sadrže AS 65001 u sredini putanje (<code>show ip bgp regexp</code> sa AS 65001 okruženim donjim crtama <code>_65001_</code>) i zapišite ih (npr. 2.2.2.2/32 kroz 65003 65001 65002). (b) Na R-A napravite filter za ulaz iz FRR1: prihvata se samo 192.168.10.0/24 (<code>/routing filter rule</code>, dva pravila u istom lancu: prihvati taj prefiks, odbij sve ostalo) i povežite ga sa vezom parametrom <code>input.filter</code>; ponovo pokrenite vezu (<code>disable</code>, <code>enable</code>). (c) Na FRR1 dozvolite objavu samo mreže 192.168.10.0/24 prema oba provajdera (<code>ip prefix-list</code> + <code>route-map</code> u smeru <code>out</code>, jedan <code>permit</code> red) i osvežite.
+<p><strong>Provera:</strong> na R-A <code>/ip route print where bgp</code> više ne sadrži rute primljene preko FRR1 osim 192.168.10.0/24; na FRR3 <code>show ip bgp regexp _65001_</code> prikazuje samo prefiks 192.168.10.0/24 (po jedna putanja preko R-A i FRR2, 65002 65001 i 65003 65001), a 2.2.2.2/32 i 3.3.3.3/32 više nisu dostupni kroz 65001. Saobraćaj PC1 – WEB i dalje radi.</p></li>
+
+<li><strong>Korak –</strong> Otkaz linka. Dok sa PC1 traje <code>ping 198.51.100.1 -c 40</code> (ovaj prefiks ide kroz Provajdera A), na FRR1 isključite interfejs ka R-A (<code>ip link set eth1 down</code>). Posmatrajte <code>show ip bgp summary</code> i <code>show ip bgp 198.51.100.0/24</code> na FRR1 i <code>ping</code> na PC1. Zatim vratite link (<code>ip link set eth1 up</code>) i sačekajte da se sesija ponovo uspostavi.
+<p><strong>Provera:</strong> posle isključenja sused 10.0.12.2 na FRR1 je u stanju Idle (ili Active), za 198.51.100.0/24 postoji samo putanja kroz 10.0.13.2 i <code>trace 198.51.100.1</code> prolazi kroz FRR2; <code>ping</code> ima prekid najviše desetak sekundi (hold time 9 s), pa se nastavlja. Posle vraćanja linka sesija se ponovo uspostavlja za nekoliko sekundi, a 198.51.100.0/24 se vraća kroz R-A. Za 203.0.113.0/24 ništa se ne menja (već ide kroz FRR2).</p></li>
+</ol>
+</section>
+<section class="page"><h2>Vežba 10, Zadatak – Rešenje (komande)</h2>
+
+<p>Blokovi za FRR1, FRR2 i FRR3 se lepe u konzolu čvora (ljuska slike <code>frrouting/frr</code>); <code>vtysh &lt;&lt;'EOF'</code> šalje FRR-u celu konfiguraciju odjednom, što je isto kao ručni unos komandi posle <code>vtysh</code> i <code>configure terminal</code>. Blokovi za R-A su RouterOS 7 komande, a za PC1 i WEB komande VPCS-a. Redosled blokova je redosled koraka. Prikazani izlazi su očekivani; tačne vrednosti vremena i brojeva verzija tabele se razlikuju.</p>
+
+<h3>Korak 1 – pokretanje FRR-a (FRR1, FRR2, FRR3)</h3>
+<pre data-dev="frr1 frr2 frr3"><code>sed -i 's/^bgpd=no/bgpd=yes/' /etc/frr/daemons
+sysctl -w net.ipv4.ip_forward=1
+/usr/lib/frr/frrinit.sh start
+vtysh -c 'show daemons'</code></pre>
+<!-- TO-VALIDATE: ispis frrinit.sh start i 'show daemons' u slici frrouting/frr -->
+<pre class="out"><code>net.ipv4.ip_forward = 1
+Starting watchfrr with command: '/usr/lib/frr/watchfrr  -d  -F traditional  zebra bgpd staticd'
+Started watchfrr
+ zebra bgpd staticd</code></pre>
+
+<!-- TO-VALIDATE: vtysh heredoc (stdin bez tty) i prelazak iz "interface" u "interface" bez exit; ip address na lo (/32 i /24) preko zebre; write memory u frr.conf -->
+<h3>Korak 2 – adrese, loopback-ovi i router-id</h3>
+<p><strong>FRR1</strong></p>
+<pre data-dev="frr1"><code>vtysh &lt;&lt;'EOF'
+configure terminal
+hostname FRR1
+interface lo
+ ip address 1.1.1.1/32
+interface eth0
+ ip address 192.168.10.1/24
+interface eth1
+ ip address 10.0.12.1/30
+interface eth2
+ ip address 10.0.13.1/30
+end
+write memory
+EOF</code></pre>
+
+<p><strong>FRR2</strong></p>
+<pre data-dev="frr2"><code>vtysh &lt;&lt;'EOF'
+configure terminal
+hostname FRR2
+interface lo
+ ip address 3.3.3.3/32
+interface eth0
+ ip address 10.0.13.2/30
+interface eth1
+ ip address 10.0.34.1/30
+end
+write memory
+EOF</code></pre>
+
+<p><strong>FRR3</strong> (203.0.113.0/24 je mreža veb servera, 198.51.100.0/24 je drugi prefiks na loopback-u)</p>
+<pre data-dev="frr3"><code>vtysh &lt;&lt;'EOF'
+configure terminal
+hostname FRR3
+interface lo
+ ip address 4.4.4.4/32
+ ip address 198.51.100.1/24
+interface eth0
+ ip address 10.0.24.2/30
+interface eth1
+ ip address 10.0.34.2/30
+interface eth2
+ ip address 203.0.113.1/24
+end
+write memory
+EOF</code></pre>
+
+<p><strong>R-A</strong> (RouterOS; loopback je <code>bridge</code> bez portova)</p>
+<pre data-dev="ra"><code>/system identity set name=R-A
+/interface bridge add name=lo
+/ip address add address=2.2.2.2/32 interface=lo
+/ip address add address=10.0.12.2/30 interface=ether1
+/ip address add address=10.0.24.1/30 interface=ether2
+/ip address print</code></pre>
+
+<!-- TO-VALIDATE: format ispisa /ip address print -->
+<pre class="out"><code>Columns: ADDRESS, NETWORK, INTERFACE
+# ADDRESS         NETWORK    INTERFACE
+0 2.2.2.2/32      2.2.2.2    lo
+1 10.0.12.2/30    10.0.12.0  ether1
+2 10.0.24.1/30    10.0.24.0  ether2</code></pre>
+
+<p><strong>PC1</strong> i <strong>WEB</strong></p>
+<pre data-dev="pc1"><code>ip 192.168.10.10/24 192.168.10.1</code></pre>
+<pre data-dev="web"><code>ip 203.0.113.10/24 203.0.113.1</code></pre>
+
+<p>Provera (na svakom ruteru):</p>
+<pre data-dev="frr1"><code>vtysh -c 'show interface brief'
+vtysh -c 'show ip route connected'
+ping -c 2 10.0.12.2
+ping -c 2 10.0.13.2</code></pre>
+<!-- TO-VALIDATE: format 'show interface brief' (FRR 9/10) i 'show ip route connected'; eth1 sa R-A radi tek kad je R-A adresiran -->
+<pre class="out"><code>Interface       Status  VRF             Addresses
+---------       ------  ---             ---------
+eth0            up      default         192.168.10.1/24
+eth1            up      default         10.0.12.1/30
+eth2            up      default         10.0.13.1/30
+lo              up      default         1.1.1.1/32
+
+C&gt;* 1.1.1.1/32 is directly connected, lo, 00:00:41
+C&gt;* 10.0.12.0/30 is directly connected, eth1, 00:00:41
+C&gt;* 10.0.13.0/30 is directly connected, eth2, 00:00:41
+C&gt;* 192.168.10.0/24 is directly connected, eth0, 00:00:41
+PING 10.0.12.2 (10.0.12.2): 56 data bytes
+64 bytes from 10.0.12.2: seq=0 ttl=64 time=1.8 ms
+64 bytes from 10.0.12.2: seq=1 ttl=64 time=0.9 ms
+
+--- 10.0.12.2 ping statistics ---
+2 packets transmitted, 2 packets received, 0% packet loss
+PING 10.0.13.2 (10.0.13.2): 56 data bytes
+64 bytes from 10.0.13.2: seq=0 ttl=64 time=0.6 ms
+64 bytes from 10.0.13.2: seq=1 ttl=64 time=0.5 ms
+
+--- 10.0.13.2 ping statistics ---
+2 packets transmitted, 2 packets received, 0% packet loss</code></pre>
+<pre data-dev="frr3"><code>ping -c 2 10.0.24.1
+ping -c 2 10.0.34.1</code></pre>
+<pre data-dev="pc1"><code>ping 192.168.10.1 -c 2</code></pre>
+<pre class="out"><code>84 bytes from 192.168.10.1 icmp_seq=1 ttl=64 time=0.7 ms
+84 bytes from 192.168.10.1 icmp_seq=2 ttl=64 time=0.6 ms</code></pre>
+
+<h3>Korak 3 – eBGP FRR1–FRR2 i FRR2–FRR3</h3>
+<p><code>no bgp ebgp-requires-policy</code> isključuje FRR-ovu zaštitu (vidi uvod); <code>timers 3 9</code> su keepalive i hold time u sekundama, a <code>timers connect 5</code> je interval ponovnog pokušaja TCP veze.</p>
+<p><strong>FRR1</strong></p>
+<pre data-dev="frr1"><code>vtysh &lt;&lt;'EOF'
+configure terminal
+router bgp 65001
+ bgp router-id 1.1.1.1
+ no bgp ebgp-requires-policy
+ neighbor 10.0.13.2 remote-as 65003
+ neighbor 10.0.13.2 description Provajder-B
+ neighbor 10.0.13.2 timers 3 9
+ neighbor 10.0.13.2 timers connect 5
+end
+write memory
+EOF</code></pre>
+
+<p><strong>FRR2</strong></p>
+<pre data-dev="frr2"><code>vtysh &lt;&lt;'EOF'
+configure terminal
+router bgp 65003
+ bgp router-id 3.3.3.3
+ no bgp ebgp-requires-policy
+ neighbor 10.0.13.1 remote-as 65001
+ neighbor 10.0.13.1 description Klijent
+ neighbor 10.0.13.1 timers 3 9
+ neighbor 10.0.13.1 timers connect 5
+ neighbor 10.0.34.2 remote-as 65004
+ neighbor 10.0.34.2 description Internet
+ neighbor 10.0.34.2 timers 3 9
+ neighbor 10.0.34.2 timers connect 5
+end
+write memory
+EOF</code></pre>
+
+<p><strong>FRR3</strong></p>
+<pre data-dev="frr3"><code>vtysh &lt;&lt;'EOF'
+configure terminal
+router bgp 65004
+ bgp router-id 4.4.4.4
+ no bgp ebgp-requires-policy
+ neighbor 10.0.34.1 remote-as 65003
+ neighbor 10.0.34.1 description Provajder-B
+ neighbor 10.0.34.1 timers 3 9
+ neighbor 10.0.34.1 timers connect 5
+end
+write memory
+EOF</code></pre>
+
+<p>Provera na FRR2 (posle nekoliko sekundi):</p>
+<pre data-dev="frr2" data-wait="bgp-up"><code>vtysh -c 'show ip bgp summary'</code></pre>
+<!-- TO-VALIDATE: tacan format zaglavlja i kolona 'show ip bgp summary' -->
+<pre class="out"><code>IPv4 Unicast Summary (VRF default):
+BGP router identifier 3.3.3.3, local AS number 65003 vrf-id 0
+BGP table version 0
+RIB entries 0, using 0 bytes of memory
+Peers 2, using 40 KiB of memory
+
+Neighbor        V         AS   MsgRcvd   MsgSent   TblVer  InQ OutQ  Up/Down State/PfxRcd   PfxSnt
+10.0.13.1       4      65001         8         8        0    0    0 00:00:20            0        0
+10.0.34.2       4      65004         8         8        0    0    0 00:00:19            0        0
+
+Total number of neighbors 2</code></pre>
+
+<h3>Korak 4 – eBGP sa MikroTik-om (R-A)</h3>
+<p>U RouterOS-u 7 svaka sesija je jedan <code>/routing bgp connection</code>. <code>local.role=ebgp</code> bira ulogu, <code>output.network=bgp-out</code> navodi address-listu čiji se prefiksi objavljuju (prefiks mora biti u tabeli rutiranja, kao <code>network</code> kod FRR-a). Lista je za sada prazna.</p>
+<p><strong>R-A</strong></p>
+<pre data-dev="ra"><code>/routing bgp connection add name=to-FRR1 remote.address=10.0.12.1 remote.as=65001 \
+    local.address=10.0.12.2 as=65002 router-id=2.2.2.2 local.role=ebgp \
+    output.network=bgp-out hold-time=9s keepalive-time=3s
+/routing bgp connection add name=to-FRR3 remote.address=10.0.24.2 remote.as=65004 \
+    local.address=10.0.24.1 as=65002 router-id=2.2.2.2 local.role=ebgp \
+    output.network=bgp-out hold-time=9s keepalive-time=3s</code></pre>
+<!-- TO-VALIDATE: nazivi parametara hold-time/keepalive-time u connection (RouterOS 7.x), da li postoji router-id u connection -->
+
+<p><strong>FRR1</strong> i <strong>FRR3</strong> dodaju sused R-A:</p>
+<pre data-dev="frr1"><code>vtysh &lt;&lt;'EOF'
+configure terminal
+router bgp 65001
+ neighbor 10.0.12.2 remote-as 65002
+ neighbor 10.0.12.2 description Provajder-A
+ neighbor 10.0.12.2 timers 3 9
+ neighbor 10.0.12.2 timers connect 5
+end
+write memory
+EOF</code></pre>
+<pre data-dev="frr3"><code>vtysh &lt;&lt;'EOF'
+configure terminal
+router bgp 65004
+ neighbor 10.0.24.1 remote-as 65002
+ neighbor 10.0.24.1 description Provajder-A
+ neighbor 10.0.24.1 timers 3 9
+ neighbor 10.0.24.1 timers connect 5
+end
+write memory
+EOF</code></pre>
+
+<p>Provera:</p>
+<pre data-dev="ra" data-wait="bgp-up"><code>/routing bgp session print</code></pre>
+<!-- TO-VALIDATE: format ispisa; ime sesije (to-FRR1-1), kolone, oznaka E -->
+<pre class="out"><code>Flags: E - established
+ 0 E name="to-FRR1-1"
+     remote.address=10.0.12.1 .as=65001 .id=1.1.1.1 .capabilities=mp,rr,enhe,gr,as4,fqdn
+     local.address=10.0.12.2 .as=65002 .id=2.2.2.2 .capabilities=mp,rr,gr,as4
+     output.network=bgp-out hold-time=9s keepalive-time=3s uptime=34s
+ 1 E name="to-FRR3-1"
+     remote.address=10.0.24.2 .as=65004 .id=4.4.4.4 .capabilities=mp,rr,enhe,gr,as4,fqdn
+     local.address=10.0.24.1 .as=65002 .id=2.2.2.2 .capabilities=mp,rr,gr,as4
+     output.network=bgp-out hold-time=9s keepalive-time=3s uptime=33s</code></pre>
+<pre data-dev="frr1"><code>vtysh -c 'show ip bgp summary'</code></pre>
+<!-- TO-VALIDATE -->
+<pre class="out"><code>IPv4 Unicast Summary (VRF default):
+BGP router identifier 1.1.1.1, local AS number 65001 vrf-id 0
+BGP table version 0
+RIB entries 0, using 0 bytes of memory
+Peers 2, using 40 KiB of memory
+
+Neighbor        V         AS   MsgRcvd   MsgSent   TblVer  InQ OutQ  Up/Down State/PfxRcd   PfxSnt
+10.0.12.2       4      65002         6         6        0    0    0 00:00:35            0        0
+10.0.13.2       4      65003        90        90        0    0    0 00:04:30            0        0
+
+Total number of neighbors 2</code></pre>
+
+<!-- TO-VALIDATE: R-A po defaultu prosledjuje primljene eBGP rute drugom susedu (bez output filtera); output.network sa address-listom i prefiksom na prazan bridge "lo" -->
+<h3>Korak 5 – objava prefiksa i provera od kraja do kraja</h3>
+<p><code>network</code> objavljuje prefiks koji je već u tabeli rutiranja; kod MikroTik-a prefiks se dodaje u address-listu <code>bgp-out</code>. Podrazumevani izbor među jednakim eBGP putanjama (starija putanja, pa router-id) se ne menja, da bi se u koraku 6 videla razlika.</p>
+<p><strong>FRR1</strong>, <strong>FRR2</strong>, <strong>FRR3</strong></p>
+<pre data-dev="frr1"><code>vtysh &lt;&lt;'EOF'
+configure terminal
+router bgp 65001
+ address-family ipv4 unicast
+  network 192.168.10.0/24
+ exit-address-family
+end
+write memory
+EOF</code></pre>
+<pre data-dev="frr2"><code>vtysh &lt;&lt;'EOF'
+configure terminal
+router bgp 65003
+ address-family ipv4 unicast
+  network 3.3.3.3/32
+ exit-address-family
+end
+write memory
+EOF</code></pre>
+<pre data-dev="frr3"><code>vtysh &lt;&lt;'EOF'
+configure terminal
+router bgp 65004
+ address-family ipv4 unicast
+  network 203.0.113.0/24
+  network 198.51.100.0/24
+ exit-address-family
+end
+write memory
+EOF</code></pre>
+<p><strong>R-A</strong></p>
+<pre data-dev="ra"><code>/ip firewall address-list add list=bgp-out address=2.2.2.2/32</code></pre>
+
+<p>Provera na FRR1:</p>
+<pre data-dev="frr1" data-wait="bgp-routes"><code>vtysh -c 'show ip bgp'
+vtysh -c 'show ip route bgp'</code></pre>
+<!-- TO-VALIDATE: ceo izlaz. Najbolja putanja za 198.51.100.0/24 i 203.0.113.0/24 (A ili B) zavisi od starosti putanja; ovde je A. -->
+<pre class="out"><code>BGP table version is 9, local router ID is 1.1.1.1, vrf id 0
+Default local pref 100, local AS 65001
+Status codes:  s suppressed, d damped, h history, * valid, &gt; best, = multipath,
+               i internal, r RIB-failure, S Stale, R Removed
+Nexthop codes: @NNN nexthop's vrf id, &lt; announce-nh-self
+Origin codes:  i - IGP, e - EGP, ? - incomplete
+RPKI validation codes: V valid, I invalid, N Not found
+
+
+   Network          Next Hop            Metric LocPrf Weight Path
+*&gt; 2.2.2.2/32       10.0.12.2                0             0 65002 i
+*                   10.0.13.2                              0 65003 65004 65002 i
+*  3.3.3.3/32       10.0.12.2                              0 65002 65004 65003 i
+*&gt;                  10.0.13.2                0             0 65003 i
+*&gt; 192.168.10.0/24  0.0.0.0                  0         32768 i
+*&gt; 198.51.100.0/24  10.0.12.2                              0 65002 65004 i
+*                   10.0.13.2                              0 65003 65004 i
+*&gt; 203.0.113.0/24   10.0.12.2                              0 65002 65004 i
+*                   10.0.13.2                              0 65003 65004 i
+
+Displayed  5 routes and 9 total paths
+
+B&gt;* 2.2.2.2/32 [20/0] via 10.0.12.2, eth1, weight 1, 00:01:10
+B&gt;* 3.3.3.3/32 [20/0] via 10.0.13.2, eth2, weight 1, 00:01:10
+B&gt;* 198.51.100.0/24 [20/0] via 10.0.12.2, eth1, weight 1, 00:01:10
+B&gt;* 203.0.113.0/24 [20/0] via 10.0.12.2, eth1, weight 1, 00:01:10</code></pre>
+
+<p>Sa PC1 (VPCS <code>trace</code> prikazuje adresu svakog rutera na putu):</p>
+<pre data-dev="pc1"><code>ping 203.0.113.10 -c 3
+trace 203.0.113.10</code></pre>
+<!-- TO-VALIDATE: VPCS izlaz i prvi hop-ovi; put kroz A ili B zavisi od izbora na FRR1 -->
+<pre class="out"><code>84 bytes from 203.0.113.10 icmp_seq=1 ttl=60 time=4.1 ms
+84 bytes from 203.0.113.10 icmp_seq=2 ttl=60 time=3.2 ms
+84 bytes from 203.0.113.10 icmp_seq=3 ttl=60 time=3.1 ms
+
+trace to 203.0.113.10, 8 hops max, press Ctrl+C to stop
+ 1   192.168.10.1   0.5 ms  0.4 ms  0.4 ms
+ 2   10.0.12.2      1.2 ms  0.9 ms  0.9 ms
+ 3   10.0.24.2      1.8 ms  1.5 ms  1.4 ms
+ 4   *203.0.113.10  2.0 ms (ICMP type:3, code:3, Destination port unreachable)</code></pre>
+<p>Hop 2 je R-A (ulazni interfejs 10.0.12.2), hop 3 je FRR3 (ulaz 10.0.24.2); ttl=60 znači da je paket prošao tri rutera (FRR1, R-A, FRR3) od početne vrednosti 64.</p>
+
+<p>Tabela R-A (RouterOS prikazuje samo aktivne rute u <code>/ip route</code>; sve primljene putanje su u <code>/routing route</code>):</p>
+<pre data-dev="ra"><code>/ip route print where bgp
+/routing route print where bgp</code></pre>
+<!-- TO-VALIDATE: kolone i oznake u RouterOS 7 -->
+<pre class="out"><code>Flags: D - DYNAMIC; A - ACTIVE; b - BGP
+Columns: DST-ADDRESS, GATEWAY, DISTANCE
+    DST-ADDRESS        GATEWAY    DISTANCE
+DAb 3.3.3.3/32         10.0.24.2        20
+DAb 192.168.10.0/24    10.0.12.1        20
+DAb 198.51.100.0/24    10.0.24.2        20
+DAb 203.0.113.0/24     10.0.24.2        20
+Flags: A - ACTIVE; b - BGP
+Columns: DST-ADDRESS, GATEWAY, AFI, DISTANCE, SCOPE, TARGET-SCOPE, IMMEDIATE-GW
+    DST-ADDRESS        GATEWAY    AFI  DISTANCE  SCOPE  TARGET-SCOPE  IMMEDIATE-GW
+Ab  3.3.3.3/32         10.0.24.2  ip4        20     40            30  10.0.24.2%ether2
+Ab  192.168.10.0/24    10.0.12.1  ip4        20     40            30  10.0.12.1%ether1
+Ab  198.51.100.0/24    10.0.24.2  ip4        20     40            30  10.0.24.2%ether2
+Ab  203.0.113.0/24     10.0.24.2  ip4        20     40            30  10.0.24.2%ether2</code></pre>
+
+<h3>Korak 6 – izbor putanje: AS-path prepending</h3>
+<p>Prvo se vidi odluka za dve putanje iste dužine:</p>
+<pre data-dev="frr1"><code>vtysh -c 'show ip bgp 203.0.113.0/24'</code></pre>
+<!-- TO-VALIDATE: tekst razloga izbora ('best (Older Path)' ili 'best (Router ID)') i redosled linija; 'Advertised to' lista -->
+<pre class="out"><code>BGP routing table entry for 203.0.113.0/24, version 5
+Paths: (2 available, best #1, table default)
+  Advertised to non peer-group peers:
+  10.0.13.2
+  65002 65004
+    10.0.12.2 from 10.0.12.2 (2.2.2.2)
+      Origin IGP, valid, external, best (Older Path)
+      Last update: Fri Nov 20 10:14:02 2026
+  65003 65004
+    10.0.13.2 from 10.0.13.2 (3.3.3.3)
+      Origin IGP, valid, external
+      Last update: Fri Nov 20 10:14:02 2026</code></pre>
+<p>Putanje su jednake po Weight-u, LocPrf-u, dužini AS-path-a (2), Origin-u i IGP metrici do sledećeg skoka (povezane mreže), pa odlučuje starost putanje (ili, kad su iste starosti, manji router-id 2.2.2.2). Sada FRR3 pravi putanju kroz FRR2 dužom:</p>
+<p><strong>FRR3</strong></p>
+<pre data-dev="frr3"><code>vtysh &lt;&lt;'EOF'
+configure terminal
+route-map PREPEND-B permit 10
+ set as-path prepend 65004 65004
+router bgp 65004
+ address-family ipv4 unicast
+  neighbor 10.0.34.1 route-map PREPEND-B out
+ exit-address-family
+end
+clear ip bgp 10.0.34.1 soft out
+write memory
+EOF</code></pre>
+<p>Provera na FRR1:</p>
+<pre data-dev="frr1" data-wait="k6"><code>vtysh -c 'show ip bgp 203.0.113.0/24'
+vtysh -c 'show ip bgp'</code></pre>
+<!-- TO-VALIDATE -->
+<pre class="out"><code>BGP routing table entry for 203.0.113.0/24, version 8
+Paths: (2 available, best #1, table default)
+  Advertised to non peer-group peers:
+  10.0.13.2
+  65002 65004
+    10.0.12.2 from 10.0.12.2 (2.2.2.2)
+      Origin IGP, valid, external, best (AS Path)
+      Last update: Fri Nov 20 10:14:02 2026
+  65003 65004 65004 65004
+    10.0.13.2 from 10.0.13.2 (3.3.3.3)
+      Origin IGP, valid, external
+      Last update: Fri Nov 20 10:20:31 2026
+
+   Network          Next Hop            Metric LocPrf Weight Path
+*&gt; 2.2.2.2/32       10.0.12.2                0             0 65002 i
+*                   10.0.13.2                              0 65003 65004 65004 65004 65002 i
+*  3.3.3.3/32       10.0.12.2                              0 65002 65004 65003 i
+*&gt;                  10.0.13.2                0             0 65003 i
+*&gt; 192.168.10.0/24  0.0.0.0                  0         32768 i
+*&gt; 198.51.100.0/24  10.0.12.2                              0 65002 65004 i
+*                   10.0.13.2                              0 65003 65004 65004 65004 i
+*&gt; 203.0.113.0/24   10.0.12.2                              0 65002 65004 i
+*                   10.0.13.2                              0 65003 65004 65004 65004 i
+
+Displayed  5 routes and 9 total paths</code></pre>
+<pre data-dev="pc1"><code>trace 203.0.113.10</code></pre>
+<pre class="out"><code>trace to 203.0.113.10, 8 hops max, press Ctrl+C to stop
+ 1   192.168.10.1   0.5 ms  0.4 ms  0.4 ms
+ 2   10.0.12.2      1.1 ms  0.9 ms  0.9 ms
+ 3   10.0.24.2      1.7 ms  1.4 ms  1.4 ms
+ 4   *203.0.113.10  2.0 ms (ICMP type:3, code:3, Destination port unreachable)</code></pre>
+
+<h3>Korak 7 – local preference na FRR1</h3>
+<p>Prefix-lista bez <code>ge</code>/<code>le</code> poklapa samo tačno taj prefiks. Drugi red route-map-a (<code>permit 20</code> bez <code>match</code>) propušta sve ostale rute nepromenjene; bez njega bi route-map odbio sve ostalo.</p>
+<p><strong>FRR1</strong></p>
+<pre data-dev="frr1"><code>vtysh &lt;&lt;'EOF'
+configure terminal
+ip prefix-list WEB seq 5 permit 203.0.113.0/24
+route-map FROM-B permit 10
+ match ip address prefix-list WEB
+ set local-preference 200
+route-map FROM-B permit 20
+router bgp 65001
+ address-family ipv4 unicast
+  neighbor 10.0.13.2 route-map FROM-B in
+ exit-address-family
+end
+clear ip bgp 10.0.13.2 soft in
+write memory
+EOF</code></pre>
+<pre data-dev="frr1" data-wait="k7"><code>vtysh -c 'show ip bgp 203.0.113.0/24'
+vtysh -c 'show ip bgp 198.51.100.0/24'</code></pre>
+<!-- TO-VALIDATE: LocPrf u detaljnom ispisu ('localpref 200') i razlog 'best (Local Pref)' -->
+<pre class="out"><code>BGP routing table entry for 203.0.113.0/24, version 11
+Paths: (2 available, best #2, table default)
+  Advertised to non peer-group peers:
+  10.0.12.2
+  65002 65004
+    10.0.12.2 from 10.0.12.2 (2.2.2.2)
+      Origin IGP, valid, external
+      Last update: Fri Nov 20 10:14:02 2026
+  65003 65004 65004 65004
+    10.0.13.2 from 10.0.13.2 (3.3.3.3)
+      Origin IGP, valid, external, localpref 200, best (Local Pref)
+      Last update: Fri Nov 20 10:20:31 2026
+BGP routing table entry for 198.51.100.0/24, version 9
+Paths: (2 available, best #1, table default)
+  Advertised to non peer-group peers:
+  10.0.13.2
+  65002 65004
+    10.0.12.2 from 10.0.12.2 (2.2.2.2)
+      Origin IGP, valid, external, best (AS Path)
+      Last update: Fri Nov 20 10:14:02 2026
+  65003 65004 65004 65004
+    10.0.13.2 from 10.0.13.2 (3.3.3.3)
+      Origin IGP, valid, external
+      Last update: Fri Nov 20 10:20:31 2026</code></pre>
+<pre data-dev="frr1"><code>vtysh -c 'show ip bgp'</code></pre>
+<!-- TO-VALIDATE: LocPrf stupac (100 za primljene eBGP, prazno za lokalne) i Metric stupac -->
+<pre class="out"><code>BGP table version is 11, local router ID is 1.1.1.1, vrf id 0
+Default local pref 100, local AS 65001
+Status codes:  s suppressed, d damped, h history, * valid, &gt; best, = multipath,
+               i internal, r RIB-failure, S Stale, R Removed
+Nexthop codes: @NNN nexthop's vrf id, &lt; announce-nh-self
+Origin codes:  i - IGP, e - EGP, ? - incomplete
+RPKI validation codes: V valid, I invalid, N Not found
+
+
+   Network          Next Hop            Metric LocPrf Weight Path
+*&gt; 2.2.2.2/32       10.0.12.2                0    100      0 65002 i
+*                   10.0.13.2                     100      0 65003 65004 65004 65004 65002 i
+*  3.3.3.3/32       10.0.12.2                     100      0 65002 65004 65003 i
+*&gt;                  10.0.13.2                0    100      0 65003 i
+*&gt; 192.168.10.0/24  0.0.0.0                  0         32768 i
+*&gt; 198.51.100.0/24  10.0.12.2                     100      0 65002 65004 i
+*                   10.0.13.2                     100      0 65003 65004 65004 65004 i
+*  203.0.113.0/24   10.0.12.2                     100      0 65002 65004 i
+*&gt;                  10.0.13.2                     200      0 65003 65004 65004 65004 i
+
+Displayed  5 routes and 9 total paths</code></pre>
+<pre data-dev="pc1"><code>trace 203.0.113.10
+trace 198.51.100.1</code></pre>
+<!-- TO-VALIDATE: VPCS trace do 198.51.100.1 (adresa na loopback-u FRR3, odgovara sam FRR3) -->
+<pre class="out"><code>trace to 203.0.113.10, 8 hops max, press Ctrl+C to stop
+ 1   192.168.10.1   0.5 ms  0.4 ms  0.4 ms
+ 2   10.0.13.2      0.9 ms  0.8 ms  0.8 ms
+ 3   10.0.34.2      1.5 ms  1.3 ms  1.3 ms
+ 4   *203.0.113.10  2.0 ms (ICMP type:3, code:3, Destination port unreachable)
+
+trace to 198.51.100.1, 8 hops max, press Ctrl+C to stop
+ 1   192.168.10.1   0.5 ms  0.4 ms  0.4 ms
+ 2   10.0.12.2      1.1 ms  0.9 ms  0.9 ms
+ 3   *198.51.100.1  1.8 ms (ICMP type:3, code:3, Destination port unreachable)</code></pre>
+<p>Local preference deluje samo na FRR1 i samo na odlaznom saobraćaju. Povratni put od WEB-a određuje FRR3 (za 192.168.10.0/24 ima dve putanje iste dužine: 65002 65001 i 65003 65001), pa saobraćaj može da se vraća drugim putem nego što je otišao.</p>
+
+<h3>Korak 8 – filtriranje i sprečavanje tranzita</h3>
+<p><strong>(a)</strong> Stanje pre filtera, na FRR3: FRR1 prosleđuje tuđe prefikse, pa se pojavljuju putanje sa 65001 u sredini:</p>
+<pre data-dev="frr3"><code>vtysh -c 'show ip bgp regexp _65001_'</code></pre>
+<!-- TO-VALIDATE: format ispisa regexp; tacan skup putanja pre filtera -->
+<pre class="out"><code>BGP table version is 9, local router ID is 4.4.4.4, vrf id 0
+Default local pref 100, local AS 65004
+Status codes:  s suppressed, d damped, h history, * valid, &gt; best, = multipath,
+               i internal, r RIB-failure, S Stale, R Removed
+Nexthop codes: @NNN nexthop's vrf id, &lt; announce-nh-self
+Origin codes:  i - IGP, e - EGP, ? - incomplete
+RPKI validation codes: V valid, I invalid, N Not found
+
+
+   Network          Next Hop            Metric LocPrf Weight Path
+*  2.2.2.2/32       10.0.34.1                              0 65003 65001 65002 i
+*  3.3.3.3/32       10.0.24.1                              0 65002 65001 65003 i
+*  192.168.10.0/24  10.0.24.1                              0 65002 65001 i
+*&gt;                  10.0.34.1                              0 65003 65001 i
+
+Displayed  3 routes and 4 total paths</code></pre>
+<p><strong>(b)</strong> Provajder A prihvata od klijenta samo njegov prefiks. Pravila lanca se evaluiraju po redu: prvo pravilo prihvata tačno taj prefiks, drugo odbija sve ostalo.</p>
+<p><strong>R-A</strong></p>
+<pre data-dev="ra"><code>/routing filter rule add chain=from-FRR1 rule="if (dst == 192.168.10.0/24) { accept }"
+/routing filter rule add chain=from-FRR1 rule="reject"
+/routing bgp connection set [find name=to-FRR1] input.filter=from-FRR1
+/routing bgp connection disable [find name=to-FRR1]
+/routing bgp connection enable [find name=to-FRR1]</code></pre>
+<!-- TO-VALIDATE: sintaksa pravila 'if (dst == ...) { accept }', 'reject', ime parametra input.filter, ponasanje disable/enable po imenu -->
+<p><strong>(c)</strong> Klijent objavljuje samo svoju mrežu; ostalo odbija implicitni <code>deny</code> na kraju route-map-a:</p>
+<p><strong>FRR1</strong></p>
+<pre data-dev="frr1"><code>vtysh &lt;&lt;'EOF'
+configure terminal
+ip prefix-list LAN seq 5 permit 192.168.10.0/24
+route-map TO-PROV permit 10
+ match ip address prefix-list LAN
+router bgp 65001
+ address-family ipv4 unicast
+  neighbor 10.0.12.2 route-map TO-PROV out
+  neighbor 10.0.13.2 route-map TO-PROV out
+ exit-address-family
+end
+clear ip bgp * soft out
+write memory
+EOF</code></pre>
+<p>Provera:</p>
+<pre data-dev="ra" data-wait="k8"><code>/ip route print where bgp</code></pre>
+<!-- TO-VALIDATE -->
+<pre class="out"><code>Flags: D - DYNAMIC; A - ACTIVE; b - BGP
+Columns: DST-ADDRESS, GATEWAY, DISTANCE
+    DST-ADDRESS        GATEWAY    DISTANCE
+DAb 3.3.3.3/32         10.0.24.2        20
+DAb 192.168.10.0/24    10.0.12.1        20
+DAb 198.51.100.0/24    10.0.24.2        20
+DAb 203.0.113.0/24     10.0.24.2        20</code></pre>
+<pre data-dev="frr3"><code>vtysh -c 'show ip bgp regexp _65001_'
+vtysh -c 'show ip bgp'</code></pre>
+<!-- TO-VALIDATE: koja od dve putanje za 192.168.10.0/24 je izabrana -->
+<pre class="out"><code>BGP table version is 6, local router ID is 4.4.4.4, vrf id 0
+Default local pref 100, local AS 65004
+Status codes:  s suppressed, d damped, h history, * valid, &gt; best, = multipath,
+               i internal, r RIB-failure, S Stale, R Removed
+Nexthop codes: @NNN nexthop's vrf id, &lt; announce-nh-self
+Origin codes:  i - IGP, e - EGP, ? - incomplete
+RPKI validation codes: V valid, I invalid, N Not found
+
+
+   Network          Next Hop            Metric LocPrf Weight Path
+*  192.168.10.0/24  10.0.24.1                              0 65002 65001 i
+*&gt;                  10.0.34.1                              0 65003 65001 i
+
+Displayed  1 routes and 2 total paths
+BGP table version is 6, local router ID is 4.4.4.4, vrf id 0
+Default local pref 100, local AS 65004
+Status codes:  s suppressed, d damped, h history, * valid, &gt; best, = multipath,
+               i internal, r RIB-failure, S Stale, R Removed
+Nexthop codes: @NNN nexthop's vrf id, &lt; announce-nh-self
+Origin codes:  i - IGP, e - EGP, ? - incomplete
+RPKI validation codes: V valid, I invalid, N Not found
+
+
+   Network          Next Hop            Metric LocPrf Weight Path
+*&gt; 2.2.2.2/32       10.0.24.1                0             0 65002 i
+*&gt; 3.3.3.3/32       10.0.34.1                0             0 65003 i
+*  192.168.10.0/24  10.0.24.1                              0 65002 65001 i
+*&gt;                  10.0.34.1                              0 65003 65001 i
+*&gt; 198.51.100.0/24  0.0.0.0                  0         32768 i
+*&gt; 203.0.113.0/24   0.0.0.0                  0         32768 i
+
+Displayed  5 routes and 6 total paths</code></pre>
+<p>Pre filtera FRR3 je imao putanje 2.2.2.2/32 i 3.3.3.3/32 koje prolaze kroz klijenta; sada ih nema, pa klijent ne može da postane tranzit. Provera da saobraćaj PC1 – WEB radi:</p>
+<pre data-dev="pc1"><code>ping 203.0.113.10 -c 3</code></pre>
+<pre class="out"><code>84 bytes from 203.0.113.10 icmp_seq=1 ttl=60 time=3.5 ms
+84 bytes from 203.0.113.10 icmp_seq=2 ttl=60 time=3.2 ms
+84 bytes from 203.0.113.10 icmp_seq=3 ttl=60 time=3.0 ms</code></pre>
+
+<!-- TO-VALIDATE: fast-external-failover na "ip link set down" u Docker cvoru (zebra link-down); trajanje prekida pinga (R-A hold 9 s) -->
+<h3>Korak 9 – otkaz linka FRR1–R-A</h3>
+<p>Ping ka 198.51.100.1 se pokreće na PC1 (traje 40 s) i u isto vreme se na FRR1 isključi interfejs:</p>
+<pre data-dev="pc1"><code>ping 198.51.100.1 -c 40</code></pre>
+<pre data-dev="frr1"><code>ip link set eth1 down
+sleep 3
+vtysh -c 'show ip bgp summary'
+vtysh -c 'show ip bgp 198.51.100.0/24'
+vtysh -c 'show ip route 198.51.100.0/24'</code></pre>
+<!-- TO-VALIDATE: stanje suseda (Idle/Active), format 'show ip route A.B.C.D/N' -->
+<pre class="out"><code>IPv4 Unicast Summary (VRF default):
+BGP router identifier 1.1.1.1, local AS number 65001 vrf-id 0
+BGP table version 14
+RIB entries 9, using 1728 bytes of memory
+Peers 2, using 40 KiB of memory
+
+Neighbor        V         AS   MsgRcvd   MsgSent   TblVer  InQ OutQ  Up/Down State/PfxRcd   PfxSnt
+10.0.12.2       4      65002       310       310        0    0    0 00:00:03         Idle        0
+10.0.13.2       4      65003       820       820       14    0    0 00:23:12            4        1
+
+Total number of neighbors 2
+BGP routing table entry for 198.51.100.0/24, version 14
+Paths: (1 available, best #1, table default)
+  Not advertised to any peer
+  65003 65004 65004 65004
+    10.0.13.2 from 10.0.13.2 (3.3.3.3)
+      Origin IGP, valid, external, best (First path received)
+      Last update: Fri Nov 20 10:20:31 2026
+Routing entry for 198.51.100.0/24
+  Known via "bgp", distance 20, metric 0, best
+  * 10.0.13.2, via eth2, weight 1</code></pre>
+<pre data-dev="pc1"><code>trace 198.51.100.1</code></pre>
+<pre class="out"><code>trace to 198.51.100.1, 8 hops max, press Ctrl+C to stop
+ 1   192.168.10.1   0.5 ms  0.4 ms  0.4 ms
+ 2   10.0.13.2      0.9 ms  0.8 ms  0.8 ms
+ 3   10.0.34.2      1.5 ms  1.3 ms  1.3 ms
+ 4   *198.51.100.1  2.0 ms (ICMP type:3, code:3, Destination port unreachable)</code></pre>
+<p>Ping pokazuje nekoliko izgubljenih odgovora (do ~10 s) dok FRR3 i R-A ne primete da je link pao, a zatim se nastavlja kroz Provajdera B. Vraćanje linka:</p>
+<pre data-dev="frr1"><code>ip link set eth1 up
+sleep 10
+vtysh -c 'show ip bgp summary'
+vtysh -c 'show ip bgp 198.51.100.0/24'</code></pre>
+<!-- TO-VALIDATE: vreme ponovnog uspostavljanja sesije -->
+<pre class="out"><code>Neighbor        V         AS   MsgRcvd   MsgSent   TblVer  InQ OutQ  Up/Down State/PfxRcd   PfxSnt
+10.0.12.2       4      65002        40        38       18    0    0 00:00:08            4        2
+10.0.13.2       4      65003       900       900       18    0    0 00:23:25            4        1
+BGP routing table entry for 198.51.100.0/24, version 17
+Paths: (2 available, best #1, table default)
+  65002 65004
+    10.0.12.2 from 10.0.12.2 (2.2.2.2)
+      Origin IGP, valid, external, best (AS Path)
+  65003 65004 65004 65004
+    10.0.13.2 from 10.0.13.2 (3.3.3.3)
+      Origin IGP, valid, external</code></pre>
+
+<h3>Kako se čita izlaz</h3>
+<table>
+<tr><th style="width:20%">Polje</th><th>Značenje</th></tr>
+<tr><td>State/PfxRcd</td><td>dok sesija nije uspostavljena, ime stanja (<code>Idle</code>, <code>Connect</code>, <code>Active</code>, <code>OpenSent</code>); kad jeste Established, broj prefiksa primljenih od suseda (<code>(Policy)</code> znači da FRR zbog <code>ebgp-requires-policy</code> ništa ne prima)</td></tr>
+<tr><td>PfxSnt</td><td>broj prefiksa koji ruter šalje susedu</td></tr>
+<tr><td>Up/Down</td><td>koliko je sesija u trenutnom stanju</td></tr>
+<tr><td>Network</td><td>prefiks; za više putanja istog prefiksa prefiks se piše samo uz prvu</td></tr>
+<tr><td>Next Hop</td><td>adresa sledećeg skoka, na koju se šalje paket; kod eBGP je to adresa suseda koji je poslao rutu (<code>0.0.0.0</code> za sopstvene prefikse), a ona mora biti dostižna preko povezane rute</td></tr>
+<tr><td>Metric</td><td>MED, pregovor između dva AS-a (manja je bolja)</td></tr>
+<tr><td>LocPrf</td><td>local preference, podrazumevano 100; veća je bolja; vredi unutar AS-a</td></tr>
+<tr><td>Weight</td><td>lokalna težina uređaja (nikad se ne šalje): 0 za primljene, 32768 za lokalno objavljene rute</td></tr>
+<tr><td>Path</td><td>AS-path sa leva na desno: prvi AS je sused, poslednji je vlasnik prefiksa; zatim oznaka porekla (<code>i</code> = IGP)</td></tr>
+<tr><td>Flagovi <code>*</code> <code>&gt;</code></td><td><code>*</code> ispravna putanja, <code>&gt;</code> izabrana kao najbolja i ubačena u tabelu rutiranja</td></tr>
+<tr><td>RouterOS <code>DAb</code></td><td>D dinamička, A aktivna (koristi se za prosleđivanje), b BGP; distanca eBGP je 20</td></tr>
+</table>
+</section></body></html>

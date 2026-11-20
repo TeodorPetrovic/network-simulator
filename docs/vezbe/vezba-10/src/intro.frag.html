@@ -1,0 +1,90 @@
+<h3>1. Šta je BGP i čemu služi</h3>
+<p>Internet se sastoji od desetina hiljada nezavisnih mreža, <em>autonomnih sistema</em> (AS). AS je skup mreža pod jednom administrativnom kontrolom (provajder, firma, univerzitet) sa jednom zajedničkom politikom rutiranja; svaki ima broj AS (ASN). Unutar AS-a koriste se protokoli kao što je OSPF (IGP), a između AS-ova isključivo BGP (<em>Border Gateway Protocol</em>, verzija 4, RFC 4271). BGP ne traži najbržu putanju: on izvršava <strong>politiku</strong>. Svaki AS odlučuje koje prefikse će prihvatiti, koje će objaviti i kojoj putanji daje prednost.</p>
+<p>Privatni brojevi AS (kao privatne IP adrese) su 64512–65534 (16-bitni opseg) i koriste se u laboratoriji: 65001 (Klijent), 65002 (Provajder A), 65003 (Provajder B) i 65004 (Internet). Sesija između rutera u <em>različitim</em> AS-ovima je <strong>eBGP</strong>; sesija između rutera u <em>istom</em> AS-u je <strong>iBGP</strong>. Razlike: eBGP obično povezuje direktno povezane susede, a pri slanju ruter u putanju upisuje svoj AS i kao sledeći skok postavlja svoju adresu; iBGP ne menja putanju (loop u AS-u sprečava pravilo da se iBGP ruta ne prosleđuje drugom iBGP susedu, pa je potreban pun mesh ili <em>route reflector</em>) i podrazumevano ne menja sledeći skok. Zato se na iBGP sesijama koristi <code>next-hop-self</code>. Ova vežba koristi samo eBGP.</p>
+
+<h3>2. Sesija, stanja i poruke</h3>
+<p>BGP radi preko TCP-a, port 179. Susedi se ručno navode (adresa i AS suseda). Poruke su četiri: <code>OPEN</code> (verzija, AS, <em>hold time</em>, router-id, mogućnosti), <code>KEEPALIVE</code> (održava sesiju; FRR podrazumevano šalje na 60 s uz hold time 180 s), <code>UPDATE</code> (objavljuje nove prefikse sa atributima i povlači stare) i <code>NOTIFICATION</code> (greška, zatvara sesiju). Stanja automata:</p>
+<table style="break-inside:avoid">
+<tr><th style="width:17%">Stanje</th><th>Značenje</th></tr>
+<tr><td>Idle</td><td>sesija ne postoji; ruter čeka da pokuša TCP vezu (ovde i kada je interfejs pao ili je sused isključen)</td></tr>
+<tr><td>Connect</td><td>čeka završetak TCP veze ka susedu</td></tr>
+<tr><td>Active</td><td>TCP veza nije uspela; ruter ponovo pokušava i čeka da sused pokrene vezu (zato „Active“ znači problem)</td></tr>
+<tr><td>OpenSent</td><td>poslat OPEN, čeka se OPEN od suseda</td></tr>
+<tr><td>OpenConfirm</td><td>primljen ispravan OPEN, čeka se KEEPALIVE</td></tr>
+<tr><td>Established</td><td>sesija radi; razmenjuju se UPDATE poruke</td></tr>
+</table>
+<p>Svaki ruter ima <em>router-id</em> (32-bitni broj zapisan kao IPv4 adresa) koji ga identifikuje u OPEN poruci i u izboru najbolje rute. U vežbi je to adresa loopback-a: 1.1.1.1, 2.2.2.2, 3.3.3.3 i 4.4.4.4.</p>
+
+<h3>3. Kako BGP koristi i usmerava pakete</h3>
+<p>BGP <strong>ne prenosi korisničke pakete</strong>. On samo razmenjuje informacije (kontrolna ravan): „prefiks 203.0.113.0/24 se može dostići kroz AS-ove 65002 65004, sledeći skok je 10.0.12.2“. Pakete prosleđuje <strong>ravan podataka</strong> (<em>data plane</em>) iz tabele prosleđivanja (FIB) operativnog sistema, kao za bilo koju drugu rutu. Tok je ovakav:</p>
+<ol>
+<li>Svaki ruter drži BGP tabelu (RIB) sa svim primljenim putanjama za svaki prefiks i bira <em>jednu</em> najbolju.</li>
+<li>Najbolja ruta se ubacuje u tabelu rutiranja (FIB) kao obična ruta sa oznakom „bgp“ (kod FRR-a <code>B</code>, kod MikroTik-a <code>b</code>, administrativna distanca eBGP 20).</li>
+<li>Paket se prosleđuje isključivo po FIB-u: traži se <strong>najduži poklapajući prefiks</strong> za odredišnu IP adresu, ruta daje sledeći skok i izlazni interfejs, a sledeći skok se razrešava preko povezane (<em>connected</em>) rute i ARP-a do MAC adrese susednog rutera. IP adresa odredišta u paketu se ne menja, menjaju se samo Ethernet zaglavlje i TTL.</li>
+</ol>
+<p>Posledice: (a) BGP ruta radi samo ako se sledeći skok može dostići preko povezane mreže (zato linkovi imaju IP adrese /30); (b) ruter koji nema rutu za prefiks ne može da je objavi: komanda <code>network 192.168.10.0/24</code> (FRR) objavljuje prefiks samo ako se on <em>već nalazi u tabeli rutiranja</em> (npr. kao povezana ruta); (c) objava i saobraćaj idu u suprotnim smerovima: UPDATE za 203.0.113.0/24 putuje od FRR3 ka FRR1, a paketi od PC1 ka WEB-u putuju od FRR1 ka FRR3; (d) put paketa tamo i nazad ne mora da bude isti, jer svaki ruter bira rutu samostalno.</p>
+
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 320" width="1000" height="320" style="max-width:100%;height:auto" font-family="DejaVu Sans, sans-serif" font-size="14">
+  <defs>
+    <marker id="ab" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto"><path d="M0,0 L10,4 L0,8 z" fill="#1f4e79"/></marker>
+    <marker id="ar" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto"><path d="M0,0 L10,4 L0,8 z" fill="#aa0000"/></marker>
+  </defs>
+  <g stroke="#555" stroke-width="2"><line x1="130" y1="165" x2="300" y2="165"/><line x1="440" y1="165" x2="600" y2="165"/><line x1="740" y1="165" x2="870" y2="165"/></g>
+  <g fill="#dce6f1" stroke="#555" stroke-width="1.3">
+    <rect x="10" y="135" width="120" height="60" rx="4"/><rect x="300" y="135" width="140" height="60" rx="4"/>
+    <rect x="600" y="135" width="140" height="60" rx="4"/><rect x="870" y="135" width="120" height="60" rx="4"/>
+  </g>
+  <g text-anchor="middle" font-weight="bold" font-size="16">
+    <text x="70" y="160">FRR3</text><text x="370" y="160">R-A</text><text x="670" y="160">FRR1</text><text x="930" y="160">PC1</text>
+  </g>
+  <g text-anchor="middle" font-size="12.5">
+    <text x="70" y="178">AS 65004, WEB</text><text x="370" y="178">AS 65002</text><text x="670" y="178">AS 65001</text><text x="930" y="178">192.168.10.10</text>
+  </g>
+  <g stroke="#1f4e79" stroke-width="2.4" marker-end="url(#ab)"><line x1="135" y1="105" x2="295" y2="105"/><line x1="445" y1="105" x2="595" y2="105"/></g>
+  <g font-size="12.5" fill="#1f4e79" text-anchor="middle">
+    <text x="215" y="58">UPDATE 203.0.113.0/24</text><text x="215" y="75">AS-path: 65004</text><text x="215" y="92">next-hop 10.0.24.2</text>
+    <text x="520" y="58">UPDATE 203.0.113.0/24</text><text x="520" y="75">AS-path: 65002 65004</text><text x="520" y="92">next-hop 10.0.12.2</text>
+    <text x="500" y="26" font-weight="bold" font-size="14">Kontrolna ravan (BGP): objava rute ide od vlasnika prefiksa ka FRR1</text>
+  </g>
+  <g stroke="#aa0000" stroke-width="2.4" marker-end="url(#ar)"><line x1="865" y1="225" x2="745" y2="225"/><line x1="595" y1="225" x2="445" y2="225"/><line x1="295" y1="225" x2="135" y2="225"/></g>
+  <g font-size="12.5" fill="#aa0000" text-anchor="middle">
+    <text x="805" y="248">dst 203.0.113.10</text><text x="805" y="264">gw 192.168.10.1</text>
+    <text x="520" y="248">FIB: 203.0.113.0/24</text><text x="520" y="264">via 10.0.12.2 (A)</text>
+    <text x="215" y="248">FIB: 203.0.113.0/24</text><text x="215" y="264">via 10.0.24.2</text>
+    <text x="500" y="302" font-weight="bold" font-size="14">Ravan podataka (FIB): paket ide od PC1 ka WEB-u, najduži prefiks</text>
+  </g>
+</svg>
+<p class="caption">Slika 1. Ista ruta, dva smera. UPDATE se kreće ka FRR1 i na svakom AS granici dobija novi AS u putanji; paket se kreće ka WEB-u i prati rute u FIB-u.</p>
+
+<h3>4. Izbor najbolje rute</h3>
+<p>Ako ruter primi više putanja za <em>isti prefiks</em>, bira jednu po redosledu pravila; prvo pravilo koje razlikuje putanje odlučuje, a ostala se ne gledaju (FRR i Cisco redosled):</p>
+<table style="break-inside:avoid">
+<tr><th style="width:6%">#</th><th style="width:34%">Kriterijum</th><th>Pobeđuje</th></tr>
+<tr><td>1</td><td>Weight (samo lokalno, Cisco/FRR)</td><td>veći</td></tr>
+<tr><td>2</td><td>Local preference (<code>LocPrf</code>, podrazumevano 100)</td><td>veći; prenosi se unutar AS-a, ne ka susednim AS-ovima</td></tr>
+<tr><td>3</td><td>Lokalno originisana ruta</td><td>ruta koju je ruter sam objavio (<code>network</code>)</td></tr>
+<tr><td>4</td><td>Dužina AS-path</td><td>kraća</td></tr>
+<tr><td>5</td><td>Origin</td><td>IGP (<code>i</code>) pre EGP (<code>e</code>) pre incomplete (<code>?</code>)</td></tr>
+<tr><td>6</td><td>MED (metrika)</td><td>manja; poredi se samo između putanja iz istog susednog AS-a</td></tr>
+<tr><td>7</td><td>eBGP ili iBGP</td><td>eBGP</td></tr>
+<tr><td>8</td><td>IGP metrika do sledećeg skoka</td><td>manja</td></tr>
+<tr><td>9–10</td><td>Starost (samo eBGP, podrazumevano FRR), pa router-id</td><td>starija, pa manji router-id, pa manja adresa suseda</td></tr>
+</table>
+<p>Podrazumevano FRR kod dve jednako dobre eBGP putanje bira stariju, da se saobraćaj ne prebacuje bez razloga; opcija <code>bgp bestpath compare-routerid</code> preskače tu proveru i odlučuje po router-id-ju. Za sve što je bolje od „najkraćeg puta“ koriste se atributi: <em>local preference</em> bira izlaz iz sopstvenog AS-a, a <em>AS-path prepending</em> (dodavanje sopstvenog AS-a više puta) pravi putanju dužom da bi drugi AS izabrao drugu ulaznu tačku.</p>
+
+<h3>5. Sprečavanje petlji i filtriranje</h3>
+<p>Ruter koji u primljenoj putanji pronađe sopstveni AS odbacuje je. To je zaštita od petlji, jer UPDATE koji je krenuo iz AS-a ne sme da se u njega vrati. BGP po defaultu prosleđuje najbolju rutu svakom susedu, pa bi višestruko povezan klijent (FRR1) mogao postati <em>tranzit</em> između svojih provajdera i preusmeriti tuđi saobraćaj preko sebe. Zato se na ulazu i izlazu primenjuje politika: <code>ip prefix-list</code> opisuje prefikse (tačno ili opsegom <code>ge</code>/<code>le</code>), a <code>route-map</code> (nizu <code>permit</code>/<code>deny</code> pravila sa <code>match</code> i <code>set</code>) bira rute i menja im atribute. Rutu koju nijedno pravilo ne propusti route-map odbija. Na MikroTik-u RouterOS 7 istu ulogu ima <code>/routing filter rule</code>.</p>
+<p>FRR od verzije 8 ima zaštitu: za eBGP sesiju bez politike <strong>ne prima i ne šalje ništa</strong> (<code>bgp ebgp-requires-policy</code>, stanje se vidi kao <code>(Policy)</code> u <code>show ip bgp summary</code>). Ili se na sesiju postavi route-map (<code>in</code>, <code>out</code>), ili se zaštita isključi sa <code>no bgp ebgp-requires-policy</code>; u vežbi se isključuje, a za FRR1 se politika dodaje u zadatku 8.</p>
+
+<h3>6. Primer: ping PC1 – WEB korak po korak</h3>
+<p>Topologija je prikazana u zadatku. Pretpostavka: FRR1 je izabrao Provajdera A. Pre prvog paketa kontrolna ravan je već gotova: FRR3 ima povezanu mrežu 203.0.113.0/24 i objavio ju je sa AS-path 65004; R-A ju je primio, ubacio u FIB (<code>gateway 10.0.24.2</code>), dodao svoj AS i prosledio FRR1 sa putanjom 65002 65004 i sledećim skokom 10.0.12.2; FRR1 je instalirao rutu <code>203.0.113.0/24 via 10.0.12.2 dev eth1 proto bgp</code>.</p>
+<table>
+<tr><th style="width:11%">Ko</th><th style="width:44%">Tabela / unos koji se koristi</th><th>Šta se dešava sa paketom</th></tr>
+<tr><td>PC1</td><td>203.0.113.10 nije u 192.168.10.0/24, pa podrazumevani gateway 192.168.10.1</td><td>ARP za 192.168.10.1; okvir ide na MAC adresu FRR1; IP odredište ostaje 203.0.113.10</td></tr>
+<tr><td>FRR1</td><td>FIB: <code>203.0.113.0/24 via 10.0.12.2 (BGP, 65002 65004)</code>, a 10.0.12.2 je dostižno preko povezane rute 10.0.12.0/30 (eth1)</td><td>najduži poklapajući prefiks je /24; ARP za 10.0.12.2; TTL se smanjuje</td></tr>
+<tr><td>R-A</td><td>FIB: <code>203.0.113.0/24 gateway 10.0.24.2</code> (BGP, putanja 65004), povezana ruta 10.0.24.0/30 (ether2)</td><td>prosleđuje FRR3; AS-path se u paketu ne vidi, on postoji samo u BGP porukama</td></tr>
+<tr><td>FRR3</td><td>povezana ruta 203.0.113.0/24 (eth2), lokalno objavljena</td><td>ARP za 203.0.113.10; okvir stiže do WEB-a</td></tr>
+<tr><td>Odgovor</td><td>WEB koristi podrazumevani gateway 203.0.113.1. FRR3 bira rutu za 192.168.10.0/24 sam (putanja 65002 65001 ili 65003 65001); R-A i FRR1 rade isto kao gore</td><td>povratni put ne mora biti isti kao put tamo</td></tr>
+</table>
+<p><strong>AS-path se menja samo u UPDATE porukama:</strong> FRR3 objavljuje [65004]; R-A prosleđuje [65002 65004]; FRR1 prima [65002 65004] i, kada bi ga prosledio dalje, dodao bi svoj AS. FRR2 dobija od FRR3 putanju [65003 65004] kao drugu opciju za isti prefiks. Obe imaju dužinu 2, pa odluka pada na kasnija pravila (starost ili router-id). FRR1 bi odbacio svaku putanju koja već sadrži 65001.</p>
+<p><strong>Otkaz linka FRR1–R-A:</strong> FRR1 uočava pad interfejsa eth1 (<code>bgp fast-external-failover</code>, podrazumevano uključeno), sesija sa R-A pada, putanje primljene od R-A se brišu iz BGP tabele. Za 203.0.113.0/24 ostaje samo putanja 65003 65004, FRR1 je odmah menja u FIB-u (<code>via 10.0.13.2 dev eth2</code>) i sledeći paket PC1 prolazi kroz FRR2. Sused na drugoj strani linka dobija vest tek kada istekne hold time; zato se u vežbi tajmeri smanjuju na 3/9 sekundi (inače bi se paketi gubili do 3 minuta). U praksi se za brzu detekciju koristi i BFD.</p>

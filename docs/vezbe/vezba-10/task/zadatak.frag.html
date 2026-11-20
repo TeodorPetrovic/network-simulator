@@ -1,0 +1,93 @@
+<h2>Vežba 10, Zadatak – BGP: FRR ruteri i MikroTik</h2>
+
+<p>Firma (AS 65001) ima jednu LAN mrežu 192.168.10.0/24 i povezana je na internet preko dva provajdera: Provajder A (AS 65002) koristi MikroTik ruter R-A, a Provajder B (AS 65003) FRR ruter FRR2. Oba provajdera su povezana na „Internet“ (AS 65004, ruter FRR3), koji objavljuje mrežu 203.0.113.0/24 sa veb serverom WEB i mrežu 198.51.100.0/24. Svi AS-ovi razmenjuju rute protokolom eBGP; svaki link je zasebna /30 mreža, a router-id svakog rutera je adresa njegovog loopback-a (/32).</p>
+
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 410" width="1000" height="410" style="max-width:100%;height:auto" font-family="DejaVu Sans, sans-serif" font-size="14">
+  <g fill="none" stroke="#7a7a7a" stroke-width="1.5" stroke-dasharray="7 5">
+    <rect x="130" y="108" width="225" height="165" rx="10"/><rect x="412" y="6" width="226" height="128" rx="10"/>
+    <rect x="412" y="276" width="226" height="128" rx="10"/><rect x="706" y="96" width="270" height="302" rx="10"/>
+  </g>
+  <g font-size="13" fill="#555">
+    <text x="138" y="127">AS 65001 Klijent</text><text x="420" y="24">AS 65002 Provajder A</text>
+    <text x="420" y="394">AS 65003 Provajder B</text><text x="714" y="114">AS 65004 Internet</text>
+  </g>
+  <g stroke="#555" stroke-width="2.2">
+    <line x1="110" y1="195" x2="150" y2="195"/><line x1="340" y1="165" x2="430" y2="80"/>
+    <line x1="340" y1="225" x2="430" y2="330"/><line x1="610" y1="80" x2="730" y2="165"/>
+    <line x1="610" y1="330" x2="730" y2="225"/><line x1="825" y1="250" x2="825" y2="312"/>
+  </g>
+  <g fill="#dce6f1" stroke="#555" stroke-width="1.3">
+    <rect x="10" y="170" width="100" height="50" rx="4" fill="#fff"/><rect x="150" y="140" width="190" height="110" rx="4"/>
+    <rect x="430" y="30" width="180" height="80" rx="4" fill="#d9ead3"/><rect x="430" y="300" width="180" height="80" rx="4"/>
+    <rect x="730" y="130" width="190" height="120" rx="4"/><rect x="760" y="312" width="130" height="62" rx="4" fill="#fff"/>
+  </g>
+  <g text-anchor="middle" font-weight="bold" font-size="16">
+    <text x="60" y="192">PC1</text><text x="245" y="162">FRR1</text><text x="520" y="52">R-A (MikroTik)</text>
+    <text x="520" y="322">FRR2</text><text x="825" y="152">FRR3</text><text x="825" y="334">WEB</text>
+  </g>
+  <g text-anchor="middle" font-size="13">
+    <text x="60" y="210">192.168.10.10</text>
+    <text x="245" y="182">lo 1.1.1.1/32</text><text x="245" y="200">LAN 192.168.10.1/24</text><text x="245" y="218">router-id 1.1.1.1</text>
+    <text x="520" y="76">lo 2.2.2.2/32</text><text x="520" y="96">router-id 2.2.2.2</text>
+    <text x="520" y="346">lo 3.3.3.3/32</text><text x="520" y="366">router-id 3.3.3.3</text>
+    <text x="825" y="172">lo 4.4.4.4/32</text><text x="825" y="190">lo 198.51.100.1/24</text>
+    <text x="825" y="208">eth2 203.0.113.1/24</text><text x="825" y="226">router-id 4.4.4.4</text>
+    <text x="825" y="354">203.0.113.10</text>
+  </g>
+  <g font-size="12.5" fill="#aa0000">
+    <text x="114" y="188">eth0</text>
+    <text x="344" y="150">eth1 .1</text><text x="344" y="248">eth2 .1</text>
+    <text x="436" y="125">ether1 .2</text><text x="436" y="296">eth0 .2</text>
+    <text x="560" y="126">ether2 .1</text><text x="570" y="296">eth1 .1</text>
+    <text x="682" y="150">eth0 .2</text><text x="690" y="262">eth1 .2</text>
+    <text x="832" y="276">eth2</text>
+  </g>
+  <g font-size="13" fill="#1f4e79" font-weight="bold" text-anchor="middle">
+    <text x="330" y="100">10.0.12.0/30</text><text x="335" y="318">10.0.13.0/30</text>
+    <text x="660" y="68">10.0.24.0/30</text><text x="690" y="345">10.0.34.0/30</text>
+  </g>
+</svg>
+<p class="caption">Slika 1. Topologija vežbe: četiri AS-a, eBGP sesije na svim linkovima. Crvene oznake su interfejsi, plave podmreže.</p>
+
+<table style="break-inside:avoid">
+<tr><th>Uređaj</th><th>Interfejs</th><th>IP adresa</th><th>AS</th><th>Router-id</th><th>Povezan sa</th></tr>
+<tr><td>FRR1</td><td>eth0, eth1, eth2, lo</td><td>192.168.10.1/24, 10.0.12.1/30, 10.0.13.1/30, 1.1.1.1/32</td><td>65001</td><td>1.1.1.1</td><td>PC1, R-A ether1, FRR2 eth0</td></tr>
+<tr><td>R-A</td><td>ether1, ether2, lo</td><td>10.0.12.2/30, 10.0.24.1/30, 2.2.2.2/32</td><td>65002</td><td>2.2.2.2</td><td>FRR1 eth1, FRR3 eth0</td></tr>
+<tr><td>FRR2</td><td>eth0, eth1, lo</td><td>10.0.13.2/30, 10.0.34.1/30, 3.3.3.3/32</td><td>65003</td><td>3.3.3.3</td><td>FRR1 eth2, FRR3 eth1</td></tr>
+<tr><td>FRR3</td><td>eth0, eth1, eth2, lo</td><td>10.0.24.2/30, 10.0.34.2/30, 203.0.113.1/24, 4.4.4.4/32, 198.51.100.1/24</td><td>65004</td><td>4.4.4.4</td><td>R-A ether2, FRR2 eth1, WEB</td></tr>
+<tr><td>PC1 (VPCS)</td><td>Ethernet0</td><td>192.168.10.10/24, gateway 192.168.10.1</td><td>–</td><td>–</td><td>FRR1 eth0</td></tr>
+<tr><td>WEB (VPCS)</td><td>Ethernet0</td><td>203.0.113.10/24, gateway 203.0.113.1</td><td>–</td><td>–</td><td>FRR3 eth2</td></tr>
+</table>
+
+<ol>
+<li><strong>Korak –</strong> U GNS3 napravite topologiju sa slike. FRR1, FRR2 i FRR3 su Docker slika <code>frrouting/frr:latest</code> (FRR1 i FRR3 sa po tri adaptera, FRR2 sa dva; početna komanda <code>/bin/sh</code>), R-A je MikroTik CHR (RouterOS 7; prijava <code>admin</code> bez lozinke, RouterOS traži novu lozinku pri prvoj prijavi: unesite <code>Vezba10admin</code>), a PC1 i WEB su VPCS. Povežite uređaje prema tabeli. Slika <code>frrouting/frr</code> podrazumevano pokreće samo <code>zebra</code> i <code>staticd</code>; BGP daemon se uključuje u fajlu <code>/etc/frr/daemons</code> (<code>bgpd=yes</code>). Posle pokretanja čvora, u konzoli <strong>FRR1, FRR2 i FRR3</strong> izvršite postupak pokretanja (ovo je podešavanje okruženja, ne deo zadatka):
+<pre data-dev="frr1 frr2 frr3"><code>sed -i 's/^bgpd=no/bgpd=yes/' /etc/frr/daemons
+sysctl -w net.ipv4.ip_forward=1
+/usr/lib/frr/frrinit.sh start
+vtysh -c 'show daemons'</code></pre>
+Komanda <code>show daemons</code> mora da ispiše <code>zebra bgpd staticd</code>. FRR se podešava iz ljuske sa <code>vtysh -c '...'</code> ili ulaskom u <code>vtysh</code> i unosom komandi (<code>configure terminal</code>); pregled radi <code>vtysh -c 'show ...'</code>. Konfiguracija se čuva sa <code>write memory</code> u <code>vtysh</code>-u.</li>
+
+<li><strong>Korak –</strong> Podesite adrese i loopback-ove prema tabeli: na FRR ruterima u <code>vtysh</code>-u (interfejs <code>lo</code> je običan interfejs), na R-A kroz <code>/ip address</code> (loopback na RouterOS-u je prazan <code>bridge</code> bez portova, ime <code>lo</code>), a na PC1 i WEB-u komandom <code>ip</code> sa adresom i gateway-em.
+<p><strong>Provera:</strong> na svakom FRR ruteru <code>show interface brief</code> i <code>show ip route connected</code> pokazuju sve adrese iz tabele; <code>ping</code> sa FRR1 ka 10.0.12.2 i 10.0.13.2, sa FRR3 ka 10.0.24.1 i 10.0.34.1 i sa PC1 ka 192.168.10.1 uspeva. BGP još ne radi, pa se između AS-ova vide samo direktno povezani susedi.</p></li>
+
+<li><strong>Korak –</strong> Podignite eBGP sesije FRR1–FRR2 i FRR2–FRR3. Na svakom FRR ruteru u procesu <code>router bgp</code> postavite router-id i isključite zahtev za politikom (vidi uvod, odeljak 5). Susede dodajte sa <code>neighbor ... remote-as</code>, opisom, i tajmerima: <em>keepalive</em> 3 s, <em>hold</em> 9 s, a <em>connect-retry</em> 5 s (<code>neighbor ... timers</code>), da bi se otkaz brzo uočio i veza posle otkaza brzo vratila.
+<p><strong>Provera:</strong> <code>show ip bgp summary</code> na FRR2 prikazuje dva suseda (FRR1 i FRR3), a na FRR1 i FRR3 po jednog (FRR2); svi su u stanju Established, što se vidi tako što je u koloni State/PfxRcd broj, a ne ime stanja. Broj primljenih prefiksa je 0, jer još ništa nije objavljeno.</p></li>
+
+<li><strong>Korak –</strong> Podignite eBGP sa MikroTik-om. Na R-A (RouterOS 7) sesije se definišu u meniju <code>/routing bgp connection</code>: za svaku se zadaju adresa suseda (<code>remote.address</code>) i njegov AS (<code>remote.as</code>), lokalna adresa (<code>local.address</code>), lokalni AS (<code>as</code>), <code>router-id</code> i uloga <code>local.role=ebgp</code>; tajmeri su <code>hold-time</code> i <code>keepalive-time</code>. Veze su dve: R-A–FRR1 (10.0.12.0/30) i R-A–FRR3 (10.0.24.0/30). Prefiksi koje R-A sam objavljuje navode se u address-listi, na koju se veza poziva parametrom <code>output.network</code> (lista u ovom koraku može biti prazna). Na FRR1 i FRR3 dodajte odgovarajuće susede ka R-A, istim tajmerima.
+<p><strong>Provera:</strong> na R-A <code>/routing bgp session print</code> prikazuje obe sesije sa oznakom <code>E</code> (established); <code>show ip bgp summary</code> na FRR1 i FRR3 prikazuje po dva suseda u stanju Established.</p></li>
+
+<li><strong>Korak –</strong> Objavite prefikse: FRR1 svoju LAN mrežu 192.168.10.0/24, FRR2 svoj loopback 3.3.3.3/32, FRR3 mreže 203.0.113.0/24 i 198.51.100.0/24, a R-A svoj loopback 2.2.2.2/32. Na FRR-u koristite <code>network</code> u <code>address-family ipv4 unicast</code>; na R-A dodajte prefiks u address-listu iz koraka 4. Na PC1 i WEB-u podesite adrese ako to niste uradili.
+<p><strong>Provera:</strong> na FRR1 <code>show ip bgp</code> prikazuje po jednu putanju od svakog provajdera za 198.51.100.0/24 i 203.0.113.0/24 (zvezdica označava ispravnu, <code>&gt;</code> izabranu putanju); <code>show ip route bgp</code> prikazuje izabrane rute u tabeli rutiranja; sa PC1 <code>ping 203.0.113.10</code> uspeva, a <code>trace 203.0.113.10</code> pokazuje koji provajder nosi saobraćaj. Zapišite koji je provajder izabran.</p></li>
+
+<li><strong>Korak –</strong> Izbor putanje. Na FRR1 prikažite sve putanje za 203.0.113.0/24 (<code>show ip bgp 203.0.113.0/24</code>): obe imaju AS-path dužine 2. Zapišite koja je putanja izabrana i koje je pravilo o izboru odlučilo (uvod, odeljak 4). Zatim na FRR3 napravite da putanja ka 203.0.113.0/24 (i ostali prefiksi) kroz Provajdera B bude duža: pri slanju ka FRR2 dodajte AS 65004 još dva puta (<code>route-map</code> sa <code>set as-path prepend</code>, primenjen na susedu FRR2 u smeru <code>out</code>) i osvežite objavu (<code>clear ip bgp ... soft out</code>).
+<p><strong>Provera:</strong> na FRR1 putanja kroz FRR2 sada ima AS-path 65003 65004 65004 65004, a izabrana je putanja kroz R-A sa AS-path 65002 65004. Razlog izbora je sada dužina AS-path-a. <code>trace 203.0.113.10</code> sa PC1 prolazi kroz 10.0.12.2.</p></li>
+
+<li><strong>Korak –</strong> Local preference. Klijent želi da za 203.0.113.0/24 (samo za ovaj prefiks) Provajder B bude primarni, uprkos dužoj putanji. Na FRR1 napravite <code>ip prefix-list</code> za taj prefiks i <code>route-map</code> koji ruti primljenoj od FRR2 postavlja <code>local-preference</code> 200; ostale rute iz FRR2 propusti nepromenjene (drugi <code>permit</code> red). Primenite ga u smeru <code>in</code> i osvežite (<code>clear ip bgp ... soft in</code>).
+<p><strong>Provera:</strong> u <code>show ip bgp</code> na FRR1 ruta 203.0.113.0/24 kroz 10.0.13.2 ima LocPrf 200 i izabrana je, dok 198.51.100.0/24 i dalje ide kroz R-A (LocPrf 100, kraća putanja). <code>trace 203.0.113.10</code> sa PC1 prolazi kroz 10.0.13.2 i 10.0.34.2, a <code>trace 198.51.100.1</code> kroz 10.0.12.2.</p></li>
+
+<li><strong>Korak –</strong> Filtriranje. Do sada FRR1 prosleđuje svakom provajderu sve što nauči od drugog, pa može postati tranzit između njih. (a) Na FRR3 prikažite rute koje sadrže AS 65001 u sredini putanje (<code>show ip bgp regexp</code> sa AS 65001 okruženim donjim crtama <code>_65001_</code>) i zapišite ih (npr. 2.2.2.2/32 kroz 65003 65001 65002). (b) Na R-A napravite filter za ulaz iz FRR1: prihvata se samo 192.168.10.0/24 (<code>/routing filter rule</code>, dva pravila u istom lancu: prihvati taj prefiks, odbij sve ostalo) i povežite ga sa vezom parametrom <code>input.filter</code>; ponovo pokrenite vezu (<code>disable</code>, <code>enable</code>). (c) Na FRR1 dozvolite objavu samo mreže 192.168.10.0/24 prema oba provajdera (<code>ip prefix-list</code> + <code>route-map</code> u smeru <code>out</code>, jedan <code>permit</code> red) i osvežite.
+<p><strong>Provera:</strong> na R-A <code>/ip route print where bgp</code> više ne sadrži rute primljene preko FRR1 osim 192.168.10.0/24; na FRR3 <code>show ip bgp regexp _65001_</code> prikazuje samo prefiks 192.168.10.0/24 (po jedna putanja preko R-A i FRR2, 65002 65001 i 65003 65001), a 2.2.2.2/32 i 3.3.3.3/32 više nisu dostupni kroz 65001. Saobraćaj PC1 – WEB i dalje radi.</p></li>
+
+<li><strong>Korak –</strong> Otkaz linka. Dok sa PC1 traje <code>ping 198.51.100.1 -c 40</code> (ovaj prefiks ide kroz Provajdera A), na FRR1 isključite interfejs ka R-A (<code>ip link set eth1 down</code>). Posmatrajte <code>show ip bgp summary</code> i <code>show ip bgp 198.51.100.0/24</code> na FRR1 i <code>ping</code> na PC1. Zatim vratite link (<code>ip link set eth1 up</code>) i sačekajte da se sesija ponovo uspostavi.
+<p><strong>Provera:</strong> posle isključenja sused 10.0.12.2 na FRR1 je u stanju Idle (ili Active), za 198.51.100.0/24 postoji samo putanja kroz 10.0.13.2 i <code>trace 198.51.100.1</code> prolazi kroz FRR2; <code>ping</code> ima prekid najviše desetak sekundi (hold time 9 s), pa se nastavlja. Posle vraćanja linka sesija se ponovo uspostavlja za nekoliko sekundi, a 198.51.100.0/24 se vraća kroz R-A. Za 203.0.113.0/24 ništa se ne menja (već ide kroz FRR2).</p></li>
+</ol>
