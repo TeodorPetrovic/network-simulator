@@ -1,0 +1,106 @@
+<!doctype html><html lang="sr"><head><meta charset="utf-8"><title>Flowdeck i OpenFlow</title><style>@page { size: Letter; margin: 0.7in; }
+html { font-family: "DejaVu Sans", sans-serif; }
+body { font-size: 10.5pt; line-height: 1.45; color: #111; text-align: justify; margin: 0; }
+h2 { font-size: 17pt; color: #1f4e79; border-bottom: 2.5px solid #1f4e79; padding-bottom: 6px; margin: 0 0 14px; text-align: left; break-after: avoid; }
+h3 { font-size: 11pt; color: #1f4e79; margin: 16px 0 6px; text-align: left; break-after: avoid; }
+h4 { font-size: 10.5pt; color: #1f4e79; margin: 14px 0 5px; text-align: left; break-after: avoid; }
+p { margin: 0 0 9px; orphans: 3; widows: 3; }
+p.caption { text-align: center; font-size: 8.5pt; color: #555; margin-top: 2px; }
+.page { break-before: page; }
+.page:first-child { break-before: auto; }
+.cover { break-after: page; }
+code { font-family: "DejaVu Sans Mono", monospace; font-size: 0.85em; background: #f3f3f3; padding: 0 2px; border-radius: 2px; }
+pre { font-family: "DejaVu Sans Mono", monospace; font-size: 7.5pt; line-height: 1.35; background: #f3f3f3; border: 1px solid #ddd; padding: 6px 9px; margin: 0 0 10px; white-space: pre; text-align: left; break-inside: avoid; overflow: hidden; }
+pre code { background: none; padding: 0; font-size: inherit; }
+pre.out { background: #fafafa; }
+table { border-collapse: collapse; width: 100%; margin: 8px 0 12px; font-size: 9.5pt; text-align: left; break-inside: auto; }
+tr { break-inside: avoid; }
+th { background: #dce6f1; text-align: left; }
+th, td { border: 1px solid #c5d0dc; padding: 4px 8px; }
+td code { font-size: 0.8em; }
+.note { background: #fff8e1; border-left: 4px solid #e0b000; border: 1px solid #f0e0a0; border-left: 4px solid #e0b000; padding: 7px 11px; margin: 8px 0 12px; font-size: 9.5pt; break-inside: avoid; }
+svg { display: block; margin: 10px auto 4px; max-width: 100%; height: auto; break-inside: avoid; }
+ol { padding-left: 30px; margin: 0 0 10px; }
+li { margin-bottom: 9px; }
+li > table { margin-top: 8px; }
+ul { margin: 0 0 9px; padding-left: 20px; }
+p:has(+ pre), p:has(+ table), p:has(+ svg) { break-after: avoid; }
+tr:first-child:has(th) { break-after: avoid; }
+p > code, li > code { white-space: nowrap; }
+</style></head><body><section class="page"><h2>Flowdeck i OpenFlow – podešavanje prekidača i rad</h2>
+
+<h3 class="ph">1. Na svakom OVS prekidaču (konzola prekidača)</h3>
+<pre>ovs-vsctl --may-exist add-br main-net
+ovs-vsctl set bridge main-net protocols=OpenFlow13
+ovs-vsctl set-fail-mode main-net standalone
+ovs-vsctl set-manager ptcp:6640
+ovs-vsctl set-controller main-net ptcp:6653
+ip addr add 10.0.0.251/24 dev main-net
+ip link set main-net up
+ovs-ofctl -O OpenFlow13 add-flow main-net priority=0,actions=NORMAL</pre>
+<p>Adresa je po prekidaču različita: OVS1 <code>10.0.0.251</code>, OVS2 <code>10.0.0.252</code>, OVS3 <code>10.0.0.253</code>.</p>
+
+<h3 class="ph">Šta rade komande</h3>
+<table>
+<tr><th>Komanda</th><th>Šta radi</th></tr>
+<tr><td><code>ovs-vsctl --may-exist add-br main-net</code></td><td>Pravi most (virtuelni prekidač) <code>main-net</code>; ako već postoji, ne javlja grešku.</td></tr>
+<tr><td><code>set bridge main-net protocols=OpenFlow13</code></td><td>Uključuje OpenFlow 1.3 na mostu. Bez toga prekidač ne prihvata grupe, metre i flow-ove koje šalje Flowdeck.</td></tr>
+<tr><td><code>set-fail-mode main-net standalone</code></td><td>Kad nema kontrolera ili nema flow pravila, prekidač radi kao običan L2 prekidač. Saobraćaj ne staje. (<code>secure</code> bi bacao sve bez flow-ova.)</td></tr>
+<tr><td><code>set-manager ptcp:6640</code></td><td>Otvara OVSDB na TCP 6640 (<code>ptcp</code> = prekidač sluša). Flowdeck preko njega menja portove i postavke mosta.</td></tr>
+<tr><td><code>set-controller main-net ptcp:6653</code></td><td>Otvara OpenFlow na TCP 6653 (prekidač sluša). Flowdeck se javlja na ovaj port i šalje flow-ove, grupe i metre.</td></tr>
+<tr><td><code>ip addr add 10.0.0.251/24 dev main-net</code></td><td>Daje prekidaču adresu da ga Flowdeck može dostići.</td></tr>
+<tr><td><code>ip link set main-net up</code></td><td>Podiže interfejs mosta.</td></tr>
+<tr><td><code>add-flow main-net priority=0,actions=NORMAL</code></td><td>Podrazumevani flow: sve što nijedno drugo pravilo ne uhvati radi kao običan prekidač. Obavezno pre prvog Sync-a.</td></tr>
+</table>
+
+<h3 class="ph">2. Priključivanje uređaja na prekidač</h3>
+<pre>ovs-vsctl --may-exist add-port main-net eth0
+ovs-vsctl --may-exist add-port main-net eth1
+ovs-vsctl --may-exist add-port main-net eth2
+ovs-vsctl --may-exist add-port main-net eth3
+ovs-vsctl --may-exist add-port main-net eth4
+ovs-vsctl show</pre>
+<p><code>add-port</code> stavlja port u most. Svaki uređaj (host, drugi prekidač, Flowdeck) mora biti na portu koji je u mostu. <code>show</code> prikazuje most i sve njegove portove.</p>
+
+<h3 class="ph">3. Da ostane posle restarta (OVS → <code>/etc/network/interfaces</code>)</h3>
+<pre>up ovs-vsctl --may-exist add-br main-net
+up ovs-vsctl set bridge main-net protocols=OpenFlow13
+up ovs-vsctl set-fail-mode main-net standalone
+up ovs-vsctl set-manager ptcp:6640
+up ovs-vsctl set-controller main-net ptcp:6653
+up ovs-vsctl --may-exist add-port main-net eth0
+up ovs-vsctl --may-exist add-port main-net eth1
+up ip addr replace 10.0.0.251/24 dev main-net
+up ip link set main-net up</pre>
+<p>Iste komande, samo sa prefiksom <code>up</code>. Dodajte po jednu <code>add-port</code> liniju za svaki zauzeti port.</p>
+
+<h3 class="ph">4. Provera sa Flowdeck čvora</h3>
+<pre>ping -c 2 10.0.0.251
+nc -z 10.0.0.251 6640 &amp;&amp; echo ok
+nc -z 10.0.0.251 6653 &amp;&amp; echo ok</pre>
+
+<h3 class="ph">5. U Flowdecku (<code>http://10.0.0.2:3095</code>)</h3>
+<pre>Settings → Automatic discovery → Scan network now
+(ili) Switches → Add switch → Over the network
+    IP: 10.0.0.251    Bridge: main-net
+Hosts → Refresh (scan &amp; learn)
+Topology</pre>
+<p><b>Scan network now</b> sam nalazi prekidače u mreži Flowdecka i dodaje ih. <b>Refresh</b> uči hostove iz MAC tabele prekidača. <b>Topology</b> crta prekidače, hostove i veze.</p>
+
+<h3 class="ph">6. Rad sa OpenFlow-om (Switches → prekidač → Flows)</h3>
+<pre>Add flow → Priority: 100
+           Match:   ip, nw_src=10.0.0.11, nw_dst=10.0.0.12, icmp
+           Actions: drop
+Add flow → Priority: 50
+           Match:   in_port=eth0
+           Actions: output:eth1
+Sync</pre>
+<p><b>Add flow</b> pravi pravilo (veća prednost pobeđuje, <code>match</code> bira pakete, <code>actions</code> kaže šta s njima). <b>Sync</b> šalje celu tabelu na prekidač. Uvek zadržite <code>priority=0,actions=NORMAL</code>.</p>
+
+<h3 class="ph">7. Provera flow-ova na prekidaču</h3>
+<pre>ovs-ofctl -O OpenFlow13 dump-flows main-net
+ovs-ofctl -O OpenFlow13 dump-ports main-net
+ovs-ofctl -O OpenFlow13 del-flows main-net "priority=100"
+ovs-ofctl -O OpenFlow13 add-flow main-net priority=0,actions=NORMAL</pre>
+<p><code>dump-flows</code> prikazuje flow-ove i brojače paketa. <code>dump-ports</code> prikazuje brojače po portu. <code>del-flows</code> briše flow-ove po prioritetu. Poslednja komanda vraća podrazumevani flow ako izgubite vezu.</p>
+</section></body></html>
