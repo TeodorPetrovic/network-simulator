@@ -52,8 +52,8 @@ export function NodeInspector({ node, onLifecycle, onOpenConsole, onRename, onCo
   const configurable = ["qemu", "docker", "vpcs", "dynamips", "iou", "ethernet_switch", "ethernet_hub", "hub", "cloud", "nat"].includes(node.node_type ?? "");
   const num = (v: unknown) => (typeof v === "number" || (typeof v === "string" && v !== "") ? v : null);
   const cpus = num(node.cpus ?? (node as Record<string, unknown>).vcpus), ram = num(node.ram ?? node.memory);
-  const resources = [cpus != null ? `${cpus} CPU` : null, ram != null ? `${ram} MB RAM` : null].filter(Boolean).join(" · ") || "Not limited";
-  const rows: [string, string][] = [["Type", node.node_type ?? "device"], ["Image", imageName(node)], ["Resources", resources], ["ID", node.node_id.slice(0, 8)]];
+  const resources = [Number(cpus) > 0 ? `${cpus} CPU` : null, Number(ram) > 0 ? `${ram} MB RAM` : null].filter(Boolean).join(" · ");
+  const rows: [string, string][] = [["Type", node.node_type ?? "device"], ["Image", imageName(node)], ...(resources ? [["Limits", resources] as [string, string]] : []), ["ID", node.node_id.slice(0, 8)]];
   const tone = node.status === "started" ? "bg-success/15 text-success" : "bg-muted text-muted-foreground";
   return <div className="border-y border-l-2 border-l-primary bg-primary/5 px-3 py-2 text-xs">
     <div className="flex items-center gap-1.5">
@@ -62,13 +62,13 @@ export function NodeInspector({ node, onLifecycle, onOpenConsole, onRename, onCo
     <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">{rows.map(([k, v]) => <div key={k} className="contents"><dt className="text-muted-foreground">{k}</dt><dd className="min-w-0 break-words font-medium" title={v}>{v}</dd></div>)}</dl>
     {node.runtime_supported === false && <p role="status" className="mt-1 text-destructive">Runtime unavailable</p>}
     {node.node_type === "iou" && node.runtime_supported === false && <p role="status" className="mt-1 text-warning">IOU configuration is saved with this project. Install an IOU runtime binary to start this node.</p>}
-    <div className="mt-2 flex flex-wrap gap-1">
+    <div className="mt-2 grid grid-cols-2 gap-1 [&>button]:w-full">
       {configurable && <Button variant="outline" size="xs" onClick={onConfigure}><Settings2 />Configure</Button>}
       {canApplyLifecycle(node, "start") && <Button size="xs" disabled={Boolean(node.runtime_missing)} onClick={() => onLifecycle(node.node_id, "start")}><Play />Start</Button>}
       {canApplyLifecycle(node, "stop") && <Button variant="outline" size="xs" onClick={() => onLifecycle(node.node_id, "stop")}><Power />Stop</Button>}
       {canOpenConsole && <Button variant="outline" size="xs" onClick={() => onOpenConsole(node)}><Terminal />Open console</Button>}
-      {canApplyLifecycle(node, "suspend") && <Button variant="outline" size="icon-xs" onClick={() => onLifecycle(node.node_id, "suspend")} aria-label="Suspend device" title="Suspend"><Pause /></Button>}
-      {canApplyLifecycle(node, "reload") && <Button variant="outline" size="icon-xs" onClick={() => onLifecycle(node.node_id, "reload")} aria-label="Restart device" title="Restart"><Activity /></Button>}
+      {canApplyLifecycle(node, "suspend") && <Button variant="outline" size="xs" onClick={() => onLifecycle(node.node_id, "suspend")} aria-label="Suspend device"><Pause />Suspend</Button>}
+      {canApplyLifecycle(node, "reload") && <Button variant="outline" size="xs" onClick={() => onLifecycle(node.node_id, "reload")} aria-label="Restart device"><Activity />Restart</Button>}
     </div>
   </div>;
 }
