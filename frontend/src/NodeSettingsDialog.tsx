@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import type { Node } from "./api";
 import { SettingsDialog, SettingsNotice, SettingsSection, type SettingsTab } from "@/components/settings-dialog";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -198,14 +199,14 @@ export function NodeSettingsDialog({ node, open, onOpenChange, onSave }: {
       {kind === "iou" && <>{field("ethernet_adapters", "Ethernet adapters", "number")}{field("serial_adapters", "Serial adapters", "number")}</>}
       {(isSwitch || isHub) && <>
         {field("adapters", "Port count", "number", "Between 1 and 64 ports. Connected ports must be kept.")}
-        <div className="relative min-w-0 overflow-x-auto rounded-lg border"><table className="w-full text-left text-xs"><thead className="bg-muted/50"><tr><th className="p-3">Port</th><th className="p-3">Name</th>{isSwitch && <><th className="p-3">VLAN</th><th className="p-3">Mode</th></>}</tr></thead><tbody>
-          {Array.from({ length: portCount }, (_, index) => <tr key={index} className="border-t">
-            <td className="px-3 text-muted-foreground">{index + 1}</td>
-            <td className="p-2"><Input aria-label={`Port ${index + 1} name`} className="min-w-32" placeholder={`Ethernet${index + 1}`} value={(draft.port_names ?? "").split("\n")[index] ?? ""} onChange={(event) => setPortValue("port_names", index, event.target.value)} /></td>
-            {isSwitch && <><td className="p-2"><Input aria-label={`Port ${index + 1} VLAN`} className="min-w-20" type="number" min={1} max={4094} value={(draft.port_vlans ?? "").split("\n")[index] || "1"} onChange={(event) => setPortValue("port_vlans", index, event.target.value)} /></td>
-              <td className="p-2"><Select value={(draft.port_types ?? "").split("\n")[index] || "access"} onValueChange={(value) => setPortValue("port_types", index, value)}><SelectTrigger aria-label={`Port ${index + 1} mode`} className="min-w-28"><SelectValue /></SelectTrigger><SelectContent position="popper" align="start">{["access", "dot1q", "qinq"].map((value) => <SelectItem key={value} value={value}>{value}</SelectItem>)}</SelectContent></Select></td></>}
-          </tr>)}
-        </tbody></table></div>
+        <div className="relative min-w-0 overflow-x-auto rounded-lg border"><Table className="text-xs"><TableHeader className="bg-muted/50"><TableRow><TableHead className="px-3">Port</TableHead><TableHead className="px-3">Name</TableHead>{isSwitch && <><TableHead className="px-3">VLAN</TableHead><TableHead className="px-3">Mode</TableHead></>}</TableRow></TableHeader><TableBody>
+          {Array.from({ length: portCount }, (_, index) => <TableRow key={index}>
+            <TableCell className="px-3 text-muted-foreground">{index + 1}</TableCell>
+            <TableCell className="p-2"><Input aria-label={`Port ${index + 1} name`} className="min-w-32" placeholder={`Ethernet${index + 1}`} value={(draft.port_names ?? "").split("\n")[index] ?? ""} onChange={(event) => setPortValue("port_names", index, event.target.value)} /></TableCell>
+            {isSwitch && <><TableCell className="p-2"><Input aria-label={`Port ${index + 1} VLAN`} className="min-w-20" type="number" min={1} max={4094} value={(draft.port_vlans ?? "").split("\n")[index] || "1"} onChange={(event) => setPortValue("port_vlans", index, event.target.value)} /></TableCell>
+              <TableCell className="p-2"><Select value={(draft.port_types ?? "").split("\n")[index] || "access"} onValueChange={(value) => setPortValue("port_types", index, value)}><SelectTrigger aria-label={`Port ${index + 1} mode`} className="min-w-28"><SelectValue /></SelectTrigger><SelectContent position="popper" align="start">{["access", "dot1q", "qinq"].map((value) => <SelectItem key={value} value={value}>{value}</SelectItem>)}</SelectContent></Select></TableCell></>}
+          </TableRow>)}
+        </TableBody></Table></div>
       </>}
       {kind === "cloud" && textArea("interfaces", "Ethernet interfaces", "One host interface per line.")}
       {kind === "nat" && textArea("allow_host_interfaces", "Allowed host interfaces", "Explicitly allow these host interfaces for the NAT node, one per line.")}
