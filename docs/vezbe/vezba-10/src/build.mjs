@@ -35,10 +35,12 @@ ${fs.readFileSync(path.join(here, 'intro.frag.html'), 'utf8')}
 
 const task = rd('task/zadatak.frag.html');
 const sol = rd('task/resenje.frag.html');
+const cmds = rd('task/komande.frag.html');
 const docs = {
   'Vezba-10-zadatak.pdf': [task],
   'Vezba-10-resenje.pdf': [task, sol],
   'Vezba-10-kompletno.pdf': [cover, task, sol],
+  'Vezba-10-komande.pdf': [cmds],
 };
 
 const browser = await chromium.launch({ executablePath: '/home/teodor/.cache/ms-playwright/chromium-1248/chrome-linux64/chrome' });
