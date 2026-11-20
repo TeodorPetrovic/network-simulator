@@ -1,9 +1,6 @@
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
-import { ExternalLink } from "lucide-react";
 import type { Node } from "./api";
-import { dockerWebProxyUrl } from "./api";
-import { Button } from "@/components/ui/button";
 import { SettingsDialog, SettingsNotice, SettingsSection, type SettingsTab } from "@/components/settings-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -171,14 +168,6 @@ export function NodeSettingsDialog({ node, open, onOpenChange, onSave }: {
     }
   }
 
-  function openHttpConsole() {
-    if (!node || (draft.console_type !== "http" && draft.console_type !== "https")) return;
-    const popup = window.open("about:blank", "_blank");
-    void dockerWebProxyUrl(String(node.project_id), node.node_id).then((url) => {
-      if (popup) popup.location.href = url; else window.open(url, "_blank");
-    }).catch((reason: unknown) => { popup?.close(); setError(reason instanceof Error ? reason.message : "Could not open the HTTP console."); });
-  }
-
   if (!node || !supported) return null;
   const isSwitch = kind === "ethernet_switch";
   const isHub = kind === "ethernet_hub" || kind === "hub";
@@ -239,8 +228,6 @@ export function NodeSettingsDialog({ node, open, onOpenChange, onSave }: {
       {selectField("console_type", "Console type", kind === "docker" ? ["telnet", "vnc", "http", "https", "none"] : kind === "qemu" ? ["telnet", "vnc"] : kind === "vpcs" ? ["telnet", "ssh", "none"] : ["telnet", "none"])}
       {kind === "docker" && (draft.console_type === "http" || draft.console_type === "https") && <>
         <div className="grid items-start gap-4 sm:grid-cols-2">{field("console_http_port", "HTTP port in the container", "number", undefined, "1")}{field("console_http_path", "HTTP path", "text", "Must begin with a slash.")}</div>
-        <SettingsNotice>The service must be reachable from your browser. The controller does not publish or proxy Docker HTTP ports.</SettingsNotice>
-        <Button type="button" variant="outline" className="w-fit" onClick={openHttpConsole}><ExternalLink />Open in new tab</Button>
       </>}
       {kind === "docker" && draft.console_type === "vnc" && <>{field("console_vnc_port", "VNC port in the container (optional)", "number", "Enter the port of an existing VNC server, or leave blank to start Xvfb and x11vnc automatically.", "1")}<SettingsNotice>Open the device console from its context menu to use the browser VNC window.</SettingsNotice></>}
       {kind === "docker" && draft.console_type === "none" && <SettingsNotice>The controller does not accept Docker console type “none” yet. Select another type to save.</SettingsNotice>}

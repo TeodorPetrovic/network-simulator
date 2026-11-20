@@ -32,13 +32,11 @@ describe("Dynamips context menu lifecycle", () => {
   });
 });
 
-describe("Open in Flowdeck action", () => {
-  it("shows for Docker nodes running an openvswitch image and hides for VPCS nodes", () => {
+describe("Flowdeck is not a context-menu action", () => {
+  it("is not offered for Open vSwitch nodes", () => {
     const { unmount } = render(<ContextMenu open><WorkspaceContextMenu {...commonProps({ node_id: "sw", name: "SW1", node_type: "docker", status: "started", image: "openvswitch/ovs:latest" })} /></ContextMenu>);
-    expect(screen.getByText("Open in Flowdeck")).toBeInTheDocument();
-    unmount();
-    showFor("started", "vpcs");
     expect(screen.queryByText("Open in Flowdeck")).not.toBeInTheDocument();
+    unmount();
   });
 });
 
