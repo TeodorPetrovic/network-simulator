@@ -29,7 +29,7 @@ import { applianceRuntimeLabel, CreateCustomApplianceDialog, EmptyState, errorMe
 
 type LibraryEntry = { id: string; name: string; runtime: string; appliance: Gns3Appliance };
 
-export function ApplianceManagerPage({ onOpenPreferences, onOpenImageCatalog, onTemplatesChanged }: { onBack?: () => void; onOpenPreferences?: () => void; onOpenImageCatalog?: () => void; onTemplatesChanged?: (templates: Awaited<ReturnType<typeof api.templates>>) => void }) {
+export function ApplianceManagerPage({ onOpenImageCatalog, onTemplatesChanged }: { onBack?: () => void; onOpenImageCatalog?: () => void; onTemplatesChanged?: (templates: Awaited<ReturnType<typeof api.templates>>) => void }) {
   const [tab, setTab] = useState<ManagerTab>(() => loadPersisted().tab === "registry" ? "registry" : "installed");
   const [appliances, setAppliances] = useState<Gns3Appliance[]>([]);
   const [localImages, setLocalImages] = useState<LocalApplianceImage[]>([]);
@@ -286,7 +286,6 @@ export function ApplianceManagerPage({ onOpenPreferences, onOpenImageCatalog, on
     <PageTitle eyebrow="LAB MANAGEMENT" title="Appliance library" description="GNS3 imports and appliances you create are the only device definitions shared with projects." actions={<>
         
         <span className="self-center text-xs text-muted-foreground">{appliances.length} appliances · {readyCount} ready configurations</span>
-        {onOpenPreferences && <Button variant="outline" onClick={onOpenPreferences}>Preferences</Button>}
         <Button onClick={() => setCustomDialogOpen(true)}><Plus />Create custom appliance</Button>
         <CreateCustomApplianceDialog open={customDialogOpen} onOpenChange={setCustomDialogOpen} imageOptions={customImageOptions} onCreated={customApplianceCreated} />
         <Dialog open={imageLibraryOpen} onOpenChange={setImageLibraryOpen}>
@@ -309,7 +308,7 @@ export function ApplianceManagerPage({ onOpenPreferences, onOpenImageCatalog, on
           </DialogContent>
         </Dialog>
         {onOpenImageCatalog && <Button variant="outline" onClick={onOpenImageCatalog}><HardDrive />Image catalog</Button>}
-        <Button variant="outline" onClick={() => void refreshManager()} disabled={busy}><RefreshCw className={busy ? "animate-spin" : ""} />Refresh library</Button>
+        <Button variant="outline" size="icon" onClick={() => void refreshManager()} disabled={busy} aria-label="Refresh library" title="Refresh library"><RefreshCw className={busy ? "animate-spin" : ""} /></Button>
       </>} />
 
     {(error || notice) && <div className="fixed bottom-4 right-4 z-50 w-[min(420px,calc(100vw-32px))]" aria-live="polite" aria-atomic="true">
@@ -343,7 +342,6 @@ export function ApplianceManagerPage({ onOpenPreferences, onOpenImageCatalog, on
             <Separator />
             <div className="grid gap-2 p-3">
               <FilePickerButton icon={<FileUp />} label={uploading ? "Importing definition…" : "Import .gns3a file"} accept=".gns3a,application/json" disabled={uploading} onSelect={importLocalDefinition} />
-              <Button variant="outline" onClick={() => setTab("registry")}><Search />Find an appliance in GNS3 registry</Button>
             </div>
           </Card>
 

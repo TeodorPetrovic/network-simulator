@@ -320,7 +320,7 @@ function App({ projectId, navigateToProject, showApplianceManager = false, navig
         <GlobalToast error={error} notice={notice} onConsumed={() => { setError(""); setNotice(""); }} />
 
         <main className="flex min-h-0 flex-1 flex-col overflow-hidden">
-          {showApplianceManager ? <PagesShell active="Appliances"><ApplianceManagerPage onBack={onBackFromApplianceManager ?? (() => navigateToProject(projectId))} onOpenPreferences={onOpenPreferences} onOpenImageCatalog={() => setMarketplaceOpen(true)} onTemplatesChanged={setTemplates} /></PagesShell> : projectId ? (busy || !project || !topology ? <div className="flex min-h-0 flex-1 items-center justify-center gap-2 text-sm text-muted-foreground"><Activity className="animate-pulse" />Loading project topology…</div> : <SimulatorWorkspace
+          {showApplianceManager ? <PagesShell active="Appliances"><ApplianceManagerPage onBack={onBackFromApplianceManager ?? (() => navigateToProject(projectId))} onOpenImageCatalog={() => setMarketplaceOpen(true)} onTemplatesChanged={setTemplates} /></PagesShell> : projectId ? (busy || !project || !topology ? <div className="flex min-h-0 flex-1 items-center justify-center gap-2 text-sm text-muted-foreground"><Activity className="animate-pulse" />Loading project topology…</div> : <SimulatorWorkspace
             project={project}
             topology={topology}
             templates={templates}
