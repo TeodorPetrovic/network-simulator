@@ -86,7 +86,6 @@ export function ApplianceManagerPage({ onOpenImageCatalog, onTemplatesChanged }:
       return items.length ? [{ runtime, entries: items }] : [];
     });
   }, [applianceFilter, appliances]);
-  const readyCount = useMemo(() => appliances.reduce((count, appliance) => count + (appliance.versions ?? []).filter(versionIsReady).length, 0), [appliances]);
 
   async function refreshManager(selection: "keep" | { fileName?: string; versionName?: string } = "keep") {
     setBusy(true);
@@ -284,8 +283,6 @@ export function ApplianceManagerPage({ onOpenImageCatalog, onTemplatesChanged }:
 
   return <div className="mx-auto flex h-full min-h-0 w-full max-w-7xl flex-col gap-4 px-4 py-6 sm:px-6 lg:px-8">
     <PageTitle eyebrow="LAB MANAGEMENT" title="Appliance library" description="GNS3 imports and appliances you create are the only device definitions shared with projects." actions={<>
-        
-        <span className="self-center text-xs text-muted-foreground">{appliances.length} appliances · {readyCount} ready configurations</span>
         <Button onClick={() => setCustomDialogOpen(true)}><Plus />Create custom appliance</Button>
         <CreateCustomApplianceDialog open={customDialogOpen} onOpenChange={setCustomDialogOpen} imageOptions={customImageOptions} onCreated={customApplianceCreated} />
         <Dialog open={imageLibraryOpen} onOpenChange={setImageLibraryOpen}>
@@ -319,12 +316,12 @@ export function ApplianceManagerPage({ onOpenImageCatalog, onTemplatesChanged }:
     </div>}
 
     <Tabs value={tab} onValueChange={(value) => setTab(value as ManagerTab)} className="flex min-h-0 flex-1 flex-col">
-      <TabsList><TabsTrigger value="installed"><Server />Appliance library</TabsTrigger><TabsTrigger value="registry"><Search />GNS3 registry <Badge variant="secondary" className="ml-1">{registryResults.length}</Badge></TabsTrigger></TabsList>
+      <TabsList><TabsTrigger value="installed"><Server />Appliance library <Badge variant="secondary" className="ml-1">{appliances.length}</Badge></TabsTrigger><TabsTrigger value="registry"><Search />GNS3 registry <Badge variant="secondary" className="ml-1">{registryResults.length}</Badge></TabsTrigger></TabsList>
       <TabsContent value="installed" className="mt-3 flex min-h-0 flex-1 flex-col">
         <div className="grid min-h-0 flex-1 grid-cols-[minmax(250px,0.35fr)_minmax(0,1fr)] gap-4 max-md:grid-cols-1">
           <Card className="flex min-h-0 flex-col overflow-hidden p-0">
-            <div className="flex min-w-0 items-start justify-between gap-3 p-4"><div className="min-w-0"><h2 className="text-base font-semibold">Appliances</h2><p className="text-sm text-muted-foreground">Imported and custom definitions.</p></div><Badge variant="outline">{appliances.length}</Badge></div>
-            <div className="relative mx-3 mb-2"><Search aria-hidden="true" className="pointer-events-none absolute left-3 top-2.5 size-4 text-muted-foreground" /><Input className="pl-9" value={applianceFilter} onChange={(event) => setApplianceFilter(event.target.value)} aria-label="Filter installed appliances" placeholder="Filter appliances" /></div>
+            <div className="flex min-h-11 items-center justify-between gap-3 border-b px-3"><h2 className="text-sm font-semibold">Appliances</h2><Badge variant="outline">{appliances.length}</Badge></div>
+            <div className="relative m-2"><Search aria-hidden="true" className="pointer-events-none absolute left-3 top-2.5 size-4 text-muted-foreground" /><Input className="pl-9" value={applianceFilter} onChange={(event) => setApplianceFilter(event.target.value)} aria-label="Filter installed appliances" placeholder="Filter appliances" /></div>
             <ScrollArea className="min-h-0 w-full flex-1"><div className="space-y-2 p-2">
               {filteredLibraryGroups.map(({ runtime, entries }) => <Collapsible key={runtime} open={openRuntimeGroups[runtime] ?? true} onOpenChange={(open) => setOpenRuntimeGroups((current) => ({ ...current, [runtime]: open }))}>
                 <CollapsibleTrigger className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground hover:bg-muted hover:text-foreground"><span>{applianceRuntimeLabel(runtime)}</span><Badge variant="secondary">{entries.length}</Badge><ChevronDown className="ml-auto size-4" /></CollapsibleTrigger>

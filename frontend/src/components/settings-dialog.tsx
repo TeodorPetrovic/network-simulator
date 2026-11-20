@@ -14,9 +14,9 @@ export function SettingsTabs({ tabs, label }: { tabs: SettingsTab[]; label: stri
   const reportingValidity = useRef(false);
   const active = tabs.some((tab) => tab.id === selected) ? selected : tabs[0]?.id;
   return <Tabs value={active} onValueChange={setSelected} className="min-h-0 flex-1 gap-0 overflow-hidden">
-    <div className="shrink-0 overflow-x-auto border-b px-4 sm:px-6">
-      <TabsList aria-label={label} variant="line" className="min-w-full justify-start gap-3 group-data-horizontal/tabs:h-11">
-        {tabs.map((tab) => <TabsTrigger key={tab.id} value={tab.id} className="h-11 flex-none rounded-none border-0 border-b-2 border-transparent px-3 text-muted-foreground shadow-none after:hidden data-[state=active]:border-primary data-[state=active]:bg-primary/10 data-[state=active]:font-semibold data-[state=active]:text-primary data-[state=active]:border-b-[3px] data-[state=active]:shadow-none focus-visible:ring-2 focus-visible:ring-inset">{tab.label}</TabsTrigger>)}
+    <div className="shrink-0 border-b px-4 py-3 sm:px-6">
+      <TabsList aria-label={label} className="h-auto w-full flex-wrap justify-start">
+        {tabs.map((tab) => <TabsTrigger key={tab.id} value={tab.id}>{tab.label}</TabsTrigger>)}
       </TabsList>
     </div>
     <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6">
