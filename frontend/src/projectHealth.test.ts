@@ -37,7 +37,7 @@ describe("project health", () => {
     const resources: ResourceMonitor = { sampled_at_unix_ms: 100_000, host: { cpu_usage_percent: 94, cpu_count: 4, memory_used_bytes: 95, memory_total_bytes: 100, load_average: null }, controller: { memory_rss_bytes: null, thread_count: null } };
     const topology = snapshot([{ status: "started" }]);
     expect(projectHealth(topology, "connected", resources, "", 110_000).issues.map((issue) => issue.id)).toEqual(["cpu", "memory"]);
-    expect(projectHealth(topology, "connected", resources, "", 150_000).issues).toEqual([expect.objectContaining({ id: "metrics", title: "Host metrics are out of date" })]);
+    expect(projectHealth(topology, "connected", resources, "", 150_000).issues.map((issue) => issue.id)).toEqual(["cpu", "memory"]);
     expect(projectHealth(topology, "connected", resources, "Request failed", 110_000).issues).toEqual([expect.objectContaining({ id: "metrics", title: "Host metrics unavailable" })]);
   });
 });

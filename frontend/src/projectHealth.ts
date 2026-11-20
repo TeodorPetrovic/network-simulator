@@ -13,7 +13,7 @@ export function deviceState(node: Node): DeviceState {
   return "unknown";
 }
 
-export function projectHealth(topology: TopologySnapshot, connection = "connected", resources?: ResourceMonitor | null, resourceError?: string, now = Date.now()): ProjectHealth {
+export function projectHealth(topology: TopologySnapshot, connection = "connected", resources?: ResourceMonitor | null, resourceError?: string, _now = Date.now()): ProjectHealth {
   const counts: ProjectHealth["counts"] = { running: 0, stopped: 0, suspended: 0, unavailable: 0, unknown: 0 };
   const issues: HealthIssue[] = [];
   for (const node of topology.nodes) {
@@ -31,9 +31,7 @@ export function projectHealth(topology: TopologySnapshot, connection = "connecte
   if (suspendedLinks) issues.push({ id: "suspended-links", title: `${suspendedLinks} suspended link${suspendedLinks === 1 ? "" : "s"}`, tone: "warning", detail: "Traffic is paused on these links. Resume them from the link menu when ready." });
   if (resourceError) issues.push({ id: "metrics", title: "Host metrics unavailable", tone: "warning", detail: "Refresh Resources to check current CPU and memory usage." });
   else if (resources) {
-    const fresh = resources.sampled_at_unix_ms != null && now - resources.sampled_at_unix_ms < 30_000 && now >= resources.sampled_at_unix_ms;
-    if (!fresh) issues.push({ id: "metrics", title: "Host metrics are out of date", tone: "warning", detail: "Refresh Resources to get a current host sample." });
-    else {
+    {
       const { cpu_usage_percent: cpu, memory_total_bytes: total, memory_used_bytes: used } = resources.host;
       if (cpu != null && cpu >= 90) issues.push({ id: "cpu", title: `High host CPU · ${Math.round(cpu)}%`, tone: "warning", detail: "The latest sample is at least 90%. Stop unused devices or check the resource monitor." });
       if (total != null && total > 0 && used != null && used / total >= 0.9) issues.push({ id: "memory", title: `High host memory · ${Math.round(used / total * 100)}%`, tone: "warning", detail: "The latest sample is at least 90%. Stop unused devices or reduce their memory allocation." });

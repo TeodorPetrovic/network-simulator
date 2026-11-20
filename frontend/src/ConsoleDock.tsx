@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { clampFloat, popOutWindow, useFloatingFront } from "./floating";
+import { popOutWindow, useFloatingFront } from "./floating";
 import { FitAddon } from "@xterm/addon-fit";
 import { Terminal as Xterm } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
@@ -56,19 +56,42 @@ export function ConsoleDock({
   const { z, front } = useFloatingFront();
   const resize = useRef<{ x: number; y: number; width: number; height: number; userSelect: string } | null>(null);
   const save = (next: typeof position) => { setPosition(next); try { localStorage.setItem("ns.console.float", JSON.stringify({...next,minimized,open:true})); } catch {} };
+  const PILL = 148;
   const beginDrag = (event: React.PointerEvent) => {
     if (event.button !== 0) return;
-    const start = { x: position.x, y: position.y, px: event.clientX, py: event.clientY };
+    // Anchor on what is drawn: the whole window, or the pill at the window's bottom-right corner.
+    const ox = minimized ? position.width - PILL : 0, oy = minimized ? position.height - 36 : 0;
+    const w = minimized ? PILL : position.width;
+    const start = { x: position.x + ox, y: position.y + oy, px: event.clientX, py: event.clientY };
     let moved = false;
     const move = (pointer: PointerEvent) => {
       if (pointer.buttons === 0) { stop(); return; }
       if (!moved) { if (Math.hypot(pointer.clientX - start.px, pointer.clientY - start.py) < 4) return; moved = true; }
-      setPosition((current) => ({ ...current, ...clampFloat(start.x + pointer.clientX - start.px, start.y + pointer.clientY - start.py, minimized ? 150 : current.width) }));
+      const nx = Math.max(0, Math.min(window.innerWidth - Math.min(w, 120), start.x + pointer.clientX - start.px));
+      const ny = Math.max(0, Math.min(window.innerHeight - 36, start.y + pointer.clientY - start.py));
+      setPosition((current) => ({ ...current, x: nx - ox, y: ny - oy }));
     };
     const stop = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", stop); window.removeEventListener("pointercancel", stop); };
     window.addEventListener("pointermove", move); window.addEventListener("pointerup", stop); window.addEventListener("pointercancel", stop);
   };
-  const PILL = 148;
+  const beginResize = (edge: string) => (e: React.PointerEvent) => {
+    e.preventDefault(); e.stopPropagation();
+    const start = { ...position, px: e.clientX, py: e.clientY, userSelect: document.body.style.userSelect };
+    resize.current = start; document.body.style.userSelect = "none";
+    const MINW = 360, MINH = 160;
+    const move = (event: PointerEvent) => {
+      if (event.buttons === 0) return;
+      const dx = event.clientX - start.px, dy = event.clientY - start.py;
+      let { x, y, width, height } = start;
+      if (edge.includes("e")) width = Math.max(MINW, Math.min(window.innerWidth - x, start.width + dx));
+      if (edge.includes("s")) height = Math.max(MINH, Math.min(window.innerHeight - y, start.height + dy));
+      if (edge.includes("w")) { const nx = Math.max(0, Math.min(start.x + start.width - MINW, start.x + dx)); width = start.x + start.width - nx; x = nx; }
+      if (edge.includes("n")) { const ny = Math.max(0, Math.min(start.y + start.height - MINH, start.y + dy)); height = start.y + start.height - ny; y = ny; }
+      save({ x, y, width, height });
+    };
+    const stop = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", stop); window.removeEventListener("pointercancel", stop); document.body.style.userSelect = start.userSelect; resize.current = null; };
+    window.addEventListener("pointermove", move); window.addEventListener("pointerup", stop); window.addEventListener("pointercancel", stop);
+  };
   const left = minimized ? position.x + position.width - PILL : position.x;
   return <section onPointerDownCapture={front} style={{ left, top: minimized ? position.y + position.height - 36 : position.y, width: minimized ? PILL : position.width, height: minimized ? 36 : position.height, zIndex: z }} className={`fixed z-40 flex flex-col overflow-hidden border border-border bg-card text-card-foreground shadow-xl ${minimized ? "rounded-full" : "rounded-lg"}`} aria-label="Device consoles">
     <header className={`flex select-none touch-none cursor-grab items-stretch justify-between active:cursor-grabbing ${minimized ? "h-9 pl-3 pr-1" : "h-9 border-b border-border"}`} onPointerDown={(event) => { if ((event.target as HTMLElement).closest("button")) return; beginDrag(event); }}>
@@ -90,7 +113,7 @@ export function ConsoleDock({
     <div className={`relative flex min-h-0 flex-1 ${minimized ? "hidden" : ""}`}>
       {targets.length ? targets.map((target) => <ConsoleSession key={target.id} target={target} active={target.id === activeNodeId && !minimized} />) : <div className="grid min-h-0 flex-1 place-items-center text-[11px] text-muted-foreground">Console · Open a device console to start a session.</div>}
     </div>
-    {!minimized && <div className="pointer-events-auto absolute right-0 bottom-0 z-20 size-4.5 cursor-nwse-resize touch-none bg-[linear-gradient(135deg,transparent_50%,var(--muted-foreground)_50%,var(--muted-foreground)_58%,transparent_58%,transparent_70%,var(--muted-foreground)_70%,var(--muted-foreground)_78%,transparent_78%)]" role="separator" aria-label="Resize console dock" onPointerDown={(e) => { e.preventDefault(); e.stopPropagation(); const start = { x: e.clientX, y: e.clientY, width: position.width, height: position.height, userSelect: document.body.style.userSelect }; resize.current = start; document.body.style.userSelect = "none"; const move = (event: PointerEvent) => { if (!resize.current || event.buttons === 0) return; save({ ...position, width: Math.max(360, Math.min(window.innerWidth - position.x, start.width + event.clientX - start.x)), height: Math.max(160, Math.min(window.innerHeight - position.y, start.height + event.clientY - start.y)) }); }; const stop = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", stop); window.removeEventListener("pointercancel", stop); if (resize.current) document.body.style.userSelect = resize.current.userSelect; resize.current = null; }; window.addEventListener("pointermove", move); window.addEventListener("pointerup", stop); window.addEventListener("pointercancel", stop); }} />}
+    {!minimized && <>{([["n", "top-0 left-2 right-2 h-1.5 cursor-ns-resize"], ["s", "bottom-0 left-2 right-2 h-1.5 cursor-ns-resize"], ["e", "right-0 top-2 bottom-2 w-1.5 cursor-ew-resize"], ["w", "left-0 top-2 bottom-2 w-1.5 cursor-ew-resize"], ["nw", "top-0 left-0 size-3 cursor-nwse-resize"], ["ne", "top-0 right-0 size-3 cursor-nesw-resize"], ["sw", "bottom-0 left-0 size-3 cursor-nesw-resize"], ["se", "bottom-0 right-0 size-3 cursor-nwse-resize"]] as const).map(([edge, cls]) => <div key={edge} className={`absolute z-20 touch-none ${cls}`} role="separator" aria-label={edge === "se" ? "Resize console dock" : `Resize console ${edge}`} onPointerDown={beginResize(edge)} />)}</>}
   </section>;
 }
 

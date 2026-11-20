@@ -1,6 +1,18 @@
 import type { CSSProperties } from "react";
 
 export const gns3LabelStyle = { fontFamily: "TypeWriter, monospace", fontSize: 10, fontWeight: 700 } as const;
+/** GNS3 projects store black text; on a dark canvas map near-black colours to the theme foreground. */
+export function themeColor(value: string): string {
+  const v = value.trim().toLowerCase();
+  let rgb: number[] | null = null;
+  const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/.exec(v);
+  if (hex) { const h = hex[1].length === 3 ? hex[1].split("").map((c) => c + c).join("") : hex[1]; rgb = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)); }
+  else if (v === "black") rgb = [0, 0, 0];
+  else { const m = /^rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)/.exec(v); if (m) rgb = [Number(m[1]), Number(m[2]), Number(m[3])]; }
+  if (!rgb) return value;
+  return (0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]) / 255 < 0.3 ? "var(--foreground)" : value;
+}
+
 export function svgTextStyle(value: unknown): CSSProperties {
   if (typeof value !== "string") return gns3LabelStyle;
   const result: CSSProperties = { ...gns3LabelStyle };
@@ -10,7 +22,7 @@ export function svgTextStyle(value: unknown): CSSProperties {
     const key = declaration.slice(0, separator).trim().toLowerCase();
     const content = declaration.slice(separator + 1).trim();
     if (!content) continue;
-    if (key === "fill" || key === "color") result.fill = content;
+    if (key === "fill" || key === "color") result.fill = themeColor(content);
     else if (key === "font-family") result.fontFamily = content;
     else if (key === "font-size") result.fontSize = content;
     else if (key === "font-weight") result.fontWeight = content;

@@ -1,3 +1,4 @@
+import { themeColor } from "./map/linkGeometry";
 import type { ProjectEvent, TopologySnapshot } from "./api";
 
 const idFor = (event: ProjectEvent): string | undefined => {
@@ -88,8 +89,10 @@ export function sanitizeDrawingSvg(source: string): string {
       if (name === "fill" || name === "clip-path") {
         if (/url\(/i.test(value) && !/^url\(#[-\w:.]+\)$/.test(value)) continue;
       }
-      copy.setAttribute(name === "viewbox" ? "viewBox" : attribute.name, value);
+      const themed = name === "fill" || name === "stroke" || name === "stop-color" ? themeColor(value) : value;
+      copy.setAttribute(name === "viewbox" ? "viewBox" : attribute.name, themed);
     }
+    if ((tag === "text" || tag === "tspan") && !copy.hasAttribute("fill")) copy.setAttribute("fill", "var(--foreground)");
     for (const child of Array.from(element.childNodes)) {
       if (child.nodeType === Node.TEXT_NODE) {
         copy.appendChild(document.createTextNode(child.textContent ?? ""));

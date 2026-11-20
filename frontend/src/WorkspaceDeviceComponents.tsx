@@ -1,11 +1,8 @@
 import { useState } from "react";
 import { Activity, Check, Pause, Pencil, Play, Plus, Power, Settings2, Terminal, Trash2 } from "lucide-react";
 import type { Link, Node, RuntimeTemplate } from "./api";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Separator } from "@/components/ui/separator";
 import { canApplyLifecycle } from "./lifecycle";
 import type { LifecycleAction } from "./lifecycle";
 import { TemplateSettingsDialog } from "./TemplateSettingsDialog";
@@ -59,35 +56,23 @@ export function NodeInspector({ node, links, nodes, onLifecycle, onOpenConsole, 
     finally { setSaving(false); }
   }
 
-  return <Card className="mx-2 mb-2 p-3">
-    <div className="flex items-start justify-between gap-2">
-      <div className="min-w-0 flex-1">
-        <div className="mb-2 flex flex-wrap items-center gap-2"><Badge variant="outline" className="capitalize">{node.node_type ?? "device"}</Badge><Badge variant={node.status === "started" ? "default" : "secondary"} className="capitalize">{node.status ?? "stopped"}</Badge>{node.runtime_supported === false && <Badge variant="destructive">Runtime unavailable</Badge>}</div>
-        {node.node_type === "iou" && node.runtime_supported === false && <p role="status" className="mb-2 text-xs text-warning">IOU configuration is saved with this project. Install an IOU runtime binary to start this node.</p>}
-        {editing ? <div className="flex gap-1"><Input data-rename-node autoFocus value={name} onChange={(event) => setName(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") void saveName(); if (event.key === "Escape") { setEditing(false); setName(node.name); } }} aria-label="Device name" /><Button size="icon" disabled={saving || !name.trim()} onClick={() => void saveName()} aria-label="Save device name"><Check /></Button></div> : <div className="flex items-center gap-1"><h3 className="truncate text-sm font-semibold" title={node.name}>{node.name}</h3><Button variant="ghost" size="icon-xs" onClick={() => { setName(node.name); setEditing(true); }} aria-label="Rename device"><Pencil /></Button></div>}
-        <p className="mt-1 truncate text-xs text-muted-foreground">{imageName(node)}</p>
-      </div>
+  const configurable = ["qemu", "docker", "vpcs", "dynamips", "iou", "ethernet_switch", "ethernet_hub", "hub", "cloud", "nat"].includes(node.node_type ?? "");
+  return <div className="border-y bg-accent/20 px-3 py-1.5 text-xs">
+    <div className="flex items-center gap-1">
+      {editing ? <><Input data-rename-node autoFocus className="h-6 text-xs" value={name} onChange={(event) => setName(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") void saveName(); if (event.key === "Escape") { setEditing(false); setName(node.name); } }} aria-label="Device name" /><Button size="icon-xs" disabled={saving || !name.trim()} onClick={() => void saveName()} aria-label="Save device name"><Check /></Button></> : <><h3 className="min-w-0 flex-1 truncate font-semibold" title={node.name}>{node.name}</h3><Button variant="ghost" size="icon-xs" onClick={() => { setName(node.name); setEditing(true); }} aria-label="Rename device"><Pencil /></Button></>}
       <Button variant="ghost" size="icon-xs" onClick={onDelete} aria-label="Delete device"><Trash2 /></Button>
     </div>
-    <div className="mt-3 flex flex-wrap gap-2">
-      {["qemu", "docker", "vpcs", "dynamips", "iou", "ethernet_switch", "ethernet_hub", "hub", "cloud", "nat"].includes(node.node_type ?? "") && <Button variant="outline" size="sm" onClick={onConfigure}><Settings2 />Configure</Button>}
-      {canApplyLifecycle(node, "start") && <Button size="sm" disabled={Boolean(node.runtime_missing)} onClick={() => onLifecycle(node.node_id, "start")}><Play />Start</Button>}
-      {canApplyLifecycle(node, "stop") && <Button variant="outline" size="sm" onClick={() => onLifecycle(node.node_id, "stop")}><Power />Stop</Button>}
-      {canOpenConsole && <Button variant="outline" size="sm" onClick={() => onOpenConsole(node)}><Terminal />Open console</Button>}
-      {canApplyLifecycle(node, "suspend") && <Button variant="outline" size="icon-sm" onClick={() => onLifecycle(node.node_id, "suspend")} aria-label="Suspend device" title="Suspend"><Pause /></Button>}
-      {canApplyLifecycle(node, "reload") && <Button variant="outline" size="icon-sm" onClick={() => onLifecycle(node.node_id, "reload")} aria-label="Restart device" title="Restart"><Activity /></Button>}
+    <p className="truncate text-muted-foreground" title={imageName(node)}>{node.node_type ?? "device"} · {node.status ?? "stopped"} · {imageName(node)} · {portCount(node)} ports · <code className="font-mono text-[10px]">{node.node_id.slice(0, 8)}</code></p>
+    {node.runtime_supported === false && <p role="status" className="text-destructive">Runtime unavailable</p>}
+    {node.node_type === "iou" && node.runtime_supported === false && <p role="status" className="text-warning">IOU configuration is saved with this project. Install an IOU runtime binary to start this node.</p>}
+    <div className="mt-1.5 flex flex-wrap gap-1">
+      {configurable && <Button variant="outline" size="xs" onClick={onConfigure}><Settings2 />Configure</Button>}
+      {canApplyLifecycle(node, "start") && <Button size="xs" disabled={Boolean(node.runtime_missing)} onClick={() => onLifecycle(node.node_id, "start")}><Play />Start</Button>}
+      {canApplyLifecycle(node, "stop") && <Button variant="outline" size="xs" onClick={() => onLifecycle(node.node_id, "stop")}><Power />Stop</Button>}
+      {canOpenConsole && <Button variant="outline" size="xs" onClick={() => onOpenConsole(node)}><Terminal />Open console</Button>}
+      {canApplyLifecycle(node, "suspend") && <Button variant="outline" size="icon-xs" onClick={() => onLifecycle(node.node_id, "suspend")} aria-label="Suspend device" title="Suspend"><Pause /></Button>}
+      {canApplyLifecycle(node, "reload") && <Button variant="outline" size="icon-xs" onClick={() => onLifecycle(node.node_id, "reload")} aria-label="Restart device" title="Restart"><Activity /></Button>}
     </div>
-    <Separator className="my-3" />
-    <div className="space-y-2">
-      <div className="flex justify-between gap-2 text-xs"><span className="text-muted-foreground">Interfaces</span><b>{portCount(node)}</b></div>
-      <div className="flex justify-between gap-2 text-xs"><span className="text-muted-foreground">Node ID</span><code className="font-mono text-[10px]">{node.node_id.slice(0, 8)}</code></div>
-      <section className="rounded-md border p-2">
-        <div className="mb-2 flex justify-between text-xs font-medium"><span>Connections</span><span className="text-muted-foreground">{connections.length}</span></div>
-        {connections.length ? connections.map(({ endpoint, peers, linkId }) => <div className="flex items-center justify-between gap-2 border-t py-2 text-xs last:pb-0" key={`${linkId}:${endpoint.adapter_number}:${endpoint.port_number}`}>
-          <div className="flex min-w-0 flex-col"><b>{portLabel(node, endpoint)}</b><span className="truncate text-muted-foreground">{peers.join(", ")}</span></div>
-          <code>Link {linkId.slice(0, 6)}</code>
-        </div>) : <p className="text-xs text-muted-foreground">No connections yet.</p>}
-      </section>
-    </div>
-  </Card>;
+    {connections.length > 0 && <ul className="mt-1.5 space-y-0.5" aria-label="Connections">{connections.map(({ endpoint, peers, linkId }) => <li className="flex items-center justify-between gap-2" key={`${linkId}:${endpoint.adapter_number}:${endpoint.port_number}`}><span className="truncate"><b>{portLabel(node, endpoint)}</b> <span className="text-muted-foreground">→ {peers.join(", ")}</span></span><code className="shrink-0 text-[10px] text-muted-foreground">{linkId.slice(0, 6)}</code></li>)}</ul>}
+  </div>;
 }
