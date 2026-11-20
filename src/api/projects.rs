@@ -316,6 +316,7 @@ pub(super) async fn set_project_status(
         tx.commit().await?;
         if status == "closed" {
             cleanup_project_web_wireshark(&state, &project_id).await;
+            state.ubridge.release_if_idle().await;
         }
         return Ok(Json(project));
     }
@@ -330,6 +331,7 @@ pub(super) async fn set_project_status(
     tx.commit().await?;
     if status == "closed" {
         cleanup_project_web_wireshark(&state, &project_id).await;
+        state.ubridge.release_if_idle().await;
     }
     for event in node_events {
         state.store.publish(event);

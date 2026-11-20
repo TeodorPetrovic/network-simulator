@@ -53,7 +53,7 @@ impl UbridgeRuntime {
             ));
         }
         self.ensure_started().await?;
-        timeout(COMMAND_TIMEOUT, async {
+        let result = timeout(COMMAND_TIMEOUT, async {
             let stream = UnixStream::connect(&self.socket).await.map_err(|error| {
                 RuntimeError::Unavailable(format!(
                     "Could not connect to the uBridge control socket '{}': {error}",
@@ -108,8 +108,26 @@ impl UbridgeRuntime {
             }
             Ok(reply)
         })
-        .await
-        .map_err(|_| RuntimeError::Unavailable("uBridge command timed out".to_owned()))?
+        .await;
+        match result {
+            Ok(inner) => inner,
+            Err(_) => {
+                // A daemon that stops answering is wedged: drop it so the next command starts a
+                // fresh one instead of every later command timing out too.
+                tracing::warn!("uBridge command timed out; restarting the daemon");
+                let mut daemon = self.daemon.lock().await;
+                if let Some(mut child) = daemon.take() {
+                    let _ = child.start_kill();
+                    let _ = timeout(Duration::from_secs(2), child.wait()).await;
+                }
+                reap_stray_daemons(&self.binary, &self.socket, None);
+                drop(daemon);
+                self.forget_runtime_state().await;
+                Err(RuntimeError::Unavailable(
+                    "uBridge stopped responding and was restarted; start the affected devices again".to_owned(),
+                ))
+            }
+        }
     }
 
     async fn ensure_started(&self) -> Result<(), RuntimeError> {
@@ -130,47 +148,96 @@ impl UbridgeRuntime {
             None => false,
         };
         if owned_daemon_running {
-            if UnixStream::connect(&self.socket).await.is_ok() {
+            if can_connect(&self.socket).await {
                 return Ok(());
             }
-            wait_for_socket(&self.socket).await?;
-            return Ok(());
+            if wait_for_socket(&self.socket).await.is_ok() {
+                return Ok(());
+            }
+            // The daemon we own is alive but wedged: replace it.
+            if let Some(mut child) = daemon.take() {
+                let _ = child.start_kill();
+                let _ = timeout(Duration::from_secs(2), child.wait()).await;
+            }
+            self.forget_runtime_state().await;
         }
 
-        if UnixStream::connect(&self.socket).await.is_ok() {
-            stop_existing_ubridge(&self.socket).await?;
-            self.link_bridges.lock().await.clear();
-            self.host_bridge_taps.lock().await.clear();
+        if can_connect(&self.socket).await {
+            // An orphan from a previous controller instance still answers: ask it to stop.
+            if stop_existing_ubridge(&self.socket).await.is_err() {
+                reap_stray_daemons(&self.binary, &self.socket, None);
+            }
+            self.forget_runtime_state().await;
         }
+        // Anything still serving our socket is wedged or orphaned: kill it before starting fresh.
+        reap_stray_daemons(&self.binary, &self.socket, None);
         if let Some(parent) = self.socket.parent() {
             fs::create_dir_all(parent).map_err(|error| {
                 RuntimeError::Failed(format!("Could not create uBridge state directory: {error}"))
             })?;
         }
+        let mut last_error = None;
+        for _attempt in 0..2 {
+            match fs::remove_file(&self.socket) {
+                Ok(()) => {}
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                Err(error) => {
+                    return Err(RuntimeError::Failed(format!(
+                        "Could not remove stale uBridge socket: {error}"
+                    )));
+                }
+            }
+            let child = Command::new(&self.binary)
+                .arg("-U")
+                .arg(&self.socket)
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .kill_on_drop(true)
+                .spawn()
+                .map_err(|error| {
+                    RuntimeError::Unavailable(format!(
+                        "Could not start upstream uBridge executable '{}': {error}",
+                        self.binary.display()
+                    ))
+                })?;
+            *daemon = Some(child);
+            match wait_for_socket(&self.socket).await {
+                Ok(()) => return Ok(()),
+                Err(error) => {
+                    last_error = Some(error);
+                    if let Some(mut child) = daemon.take() {
+                        let _ = child.start_kill();
+                        let _ = timeout(Duration::from_secs(2), child.wait()).await;
+                    }
+                    reap_stray_daemons(&self.binary, &self.socket, None);
+                }
+            }
+        }
+        Err(last_error.expect("two attempts were made"))
+    }
+
+    async fn forget_runtime_state(&self) {
+        self.link_bridges.lock().await.clear();
+        self.host_bridge_taps.lock().await.clear();
+    }
+
+    /// Stop the daemon once no link endpoint needs it (for example after the last project is
+    /// closed). It is started again on demand, so nothing stale or wedged survives between labs.
+    pub async fn release_if_idle(&self) {
+        if !self.link_bridges.lock().await.is_empty() {
+            return;
+        }
+        let mut daemon = self.daemon.lock().await;
+        if let Some(mut child) = daemon.take() {
+            let _ = child.start_kill();
+            let _ = timeout(Duration::from_secs(3), child.wait()).await;
+        }
+        reap_stray_daemons(&self.binary, &self.socket, None);
         match fs::remove_file(&self.socket) {
             Ok(()) => {}
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-            Err(error) => {
-                return Err(RuntimeError::Failed(format!(
-                    "Could not remove stale uBridge socket: {error}"
-                )));
-            }
+            Err(error) => tracing::warn!(%error, "could not remove uBridge control socket"),
         }
-        let child = Command::new(&self.binary)
-            .arg("-U")
-            .arg(&self.socket)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .kill_on_drop(true)
-            .spawn()
-            .map_err(|error| {
-                RuntimeError::Unavailable(format!(
-                    "Could not start upstream uBridge executable '{}': {error}",
-                    self.binary.display()
-                ))
-            })?;
-        *daemon = Some(child);
-        wait_for_socket(&self.socket).await
     }
 }

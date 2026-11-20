@@ -2,6 +2,7 @@ use super::START_TIMEOUT;
 use crate::runtime::RuntimeError;
 use std::{
     fs,
+    os::unix::ffi::{OsStrExt, OsStringExt},
     net::{Ipv4Addr, SocketAddrV4},
     path::PathBuf,
     time::Duration,
@@ -14,6 +15,46 @@ use tokio::{
 
 pub(super) fn is_final_reply(line: &str) -> bool {
     line.as_bytes().get(3) == Some(&b'-')
+}
+
+/// Whether the control socket accepts a connection promptly. A wedged daemon (busy-looping, not
+/// accepting) times out here instead of blocking the controller.
+pub(super) async fn can_connect(socket: &PathBuf) -> bool {
+    matches!(
+        timeout(Duration::from_secs(1), UnixStream::connect(socket)).await,
+        Ok(Ok(_))
+    )
+}
+
+/// SIGKILL every uBridge process serving `socket` (orphans of an earlier controller instance or a
+/// wedged daemon), except `keep`. The kernel releases their taps and sockets with the process.
+pub(super) fn reap_stray_daemons(binary: &std::path::Path, socket: &std::path::Path, keep: Option<u32>) -> usize {
+    let Ok(entries) = fs::read_dir("/proc") else { return 0 };
+    let name = binary.file_name().map(|n| n.to_os_string());
+    let mut killed = 0;
+    for entry in entries.flatten() {
+        let Some(pid) = entry.file_name().to_str().and_then(|n| n.parse::<u32>().ok()) else { continue };
+        if Some(pid) == keep || pid == std::process::id() {
+            continue;
+        }
+        let Ok(raw) = fs::read(entry.path().join("cmdline")) else { continue };
+        let args: Vec<&[u8]> = raw.split(|b| *b == 0).filter(|a| !a.is_empty()).collect();
+        let program_matches = args.first().is_some_and(|program| {
+            let program = std::path::Path::new(std::ffi::OsStr::from_bytes(program));
+            program.file_name().map(|n| n.to_os_string()) == name
+        });
+        let serves_socket = args
+            .windows(2)
+            .any(|pair| pair[0] == b"-U" && pair[1] == socket.as_os_str().as_bytes());
+        if program_matches && serves_socket {
+            // SAFETY: plain signal delivery to a PID we just matched by command line.
+            if unsafe { libc::kill(pid as libc::pid_t, libc::SIGKILL) } == 0 {
+                tracing::warn!(pid, socket = %socket.display(), "killed stray uBridge daemon");
+                killed += 1;
+            }
+        }
+    }
+    killed
 }
 
 pub(super) async fn wait_for_socket(socket: &PathBuf) -> Result<(), RuntimeError> {
