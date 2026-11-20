@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { canApplyLifecycle } from "./lifecycle";
 import type { LifecycleAction } from "./lifecycle";
 import { TemplateSettingsDialog } from "./TemplateSettingsDialog";
-import { iconForType, imageName, portCount, portLabel, templateDescription } from "./map/TopologyCanvas";
+import { iconForType, imageName, templateDescription } from "./map/TopologyCanvas";
 
 export function DeviceTemplateCard({ template, onAdd, onSave }: { template: RuntimeTemplate; onAdd: () => void; onSave: (id: string, patch: Record<string, unknown>) => Promise<void> }) {
   const Icon = iconForType(template.template_type);
@@ -27,10 +27,8 @@ export function DeviceTemplateCard({ template, onAdd, onSave }: { template: Runt
   </>;
 }
 
-export function NodeInspector({ node, links, nodes, onLifecycle, onOpenConsole, onRename, onConfigure, onDelete }: {
+export function NodeInspector({ node, onLifecycle, onOpenConsole, onRename, onConfigure, onDelete }: {
   node: Node;
-  links: Link[];
-  nodes: Node[];
   onLifecycle: (id: string, action: LifecycleAction) => void;
   onOpenConsole: (node: Node, auxiliary?: boolean) => void;
   onRename: (id: string, name: string) => void;
@@ -40,11 +38,6 @@ export function NodeInspector({ node, links, nodes, onLifecycle, onOpenConsole, 
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(node.name);
   const [saving, setSaving] = useState(false);
-  const connections = links.flatMap((link) => link.nodes.filter((endpoint) => endpoint.node_id === node.node_id).map((endpoint) => ({
-    endpoint,
-    linkId: link.link_id,
-    peers: link.nodes.filter((peer) => peer.node_id !== node.node_id).map((peer) => nodes.find((item) => item.node_id === peer.node_id)?.name ?? "Unknown device"),
-  })));
   const canOpenConsole = ["docker", "qemu", "vpcs", "dynamips"].includes(node.node_type ?? "") && node.status === "started";
 
   async function saveName() {
@@ -57,15 +50,19 @@ export function NodeInspector({ node, links, nodes, onLifecycle, onOpenConsole, 
   }
 
   const configurable = ["qemu", "docker", "vpcs", "dynamips", "iou", "ethernet_switch", "ethernet_hub", "hub", "cloud", "nat"].includes(node.node_type ?? "");
-  return <div className="border-y bg-accent/20 px-3 py-1.5 text-xs">
-    <div className="flex items-center gap-1">
-      {editing ? <><Input data-rename-node autoFocus className="h-6 text-xs" value={name} onChange={(event) => setName(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") void saveName(); if (event.key === "Escape") { setEditing(false); setName(node.name); } }} aria-label="Device name" /><Button size="icon-xs" disabled={saving || !name.trim()} onClick={() => void saveName()} aria-label="Save device name"><Check /></Button></> : <><h3 className="min-w-0 flex-1 truncate font-semibold" title={node.name}>{node.name}</h3><Button variant="ghost" size="icon-xs" onClick={() => { setName(node.name); setEditing(true); }} aria-label="Rename device"><Pencil /></Button></>}
-      <Button variant="ghost" size="icon-xs" onClick={onDelete} aria-label="Delete device"><Trash2 /></Button>
+  const num = (v: unknown) => (typeof v === "number" || (typeof v === "string" && v !== "") ? v : null);
+  const cpus = num(node.cpus ?? (node as Record<string, unknown>).vcpus), ram = num(node.ram ?? node.memory);
+  const resources = [cpus != null ? `${cpus} CPU` : null, ram != null ? `${ram} MB RAM` : null].filter(Boolean).join(" · ") || "Not limited";
+  const rows: [string, string][] = [["Type", node.node_type ?? "device"], ["Image", imageName(node)], ["Resources", resources], ["ID", node.node_id.slice(0, 8)]];
+  const tone = node.status === "started" ? "bg-success/15 text-success" : "bg-muted text-muted-foreground";
+  return <div className="border-y border-l-2 border-l-primary bg-primary/5 px-3 py-2 text-xs">
+    <div className="flex items-center gap-1.5">
+      {editing ? <><Input data-rename-node autoFocus className="h-6 text-xs" value={name} onChange={(event) => setName(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") void saveName(); if (event.key === "Escape") { setEditing(false); setName(node.name); } }} aria-label="Device name" /><Button size="icon-xs" disabled={saving || !name.trim()} onClick={() => void saveName()} aria-label="Save device name"><Check /></Button></> : <><h3 className="min-w-0 truncate text-sm font-semibold" title={node.name}>{node.name}</h3><span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium capitalize ${tone}`}>{node.status ?? "stopped"}</span><span className="ml-auto flex shrink-0"><Button variant="ghost" size="icon-xs" onClick={() => { setName(node.name); setEditing(true); }} aria-label="Rename device"><Pencil /></Button><Button variant="ghost" size="icon-xs" onClick={onDelete} aria-label="Delete device"><Trash2 /></Button></span></>}
     </div>
-    <p className="truncate text-muted-foreground" title={imageName(node)}>{node.node_type ?? "device"} · {node.status ?? "stopped"} · {imageName(node)} · {portCount(node)} ports · <code className="font-mono text-[10px]">{node.node_id.slice(0, 8)}</code></p>
-    {node.runtime_supported === false && <p role="status" className="text-destructive">Runtime unavailable</p>}
-    {node.node_type === "iou" && node.runtime_supported === false && <p role="status" className="text-warning">IOU configuration is saved with this project. Install an IOU runtime binary to start this node.</p>}
-    <div className="mt-1.5 flex flex-wrap gap-1">
+    <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">{rows.map(([k, v]) => <div key={k} className="contents"><dt className="text-muted-foreground">{k}</dt><dd className="min-w-0 break-words font-medium" title={v}>{v}</dd></div>)}</dl>
+    {node.runtime_supported === false && <p role="status" className="mt-1 text-destructive">Runtime unavailable</p>}
+    {node.node_type === "iou" && node.runtime_supported === false && <p role="status" className="mt-1 text-warning">IOU configuration is saved with this project. Install an IOU runtime binary to start this node.</p>}
+    <div className="mt-2 flex flex-wrap gap-1">
       {configurable && <Button variant="outline" size="xs" onClick={onConfigure}><Settings2 />Configure</Button>}
       {canApplyLifecycle(node, "start") && <Button size="xs" disabled={Boolean(node.runtime_missing)} onClick={() => onLifecycle(node.node_id, "start")}><Play />Start</Button>}
       {canApplyLifecycle(node, "stop") && <Button variant="outline" size="xs" onClick={() => onLifecycle(node.node_id, "stop")}><Power />Stop</Button>}
@@ -73,6 +70,5 @@ export function NodeInspector({ node, links, nodes, onLifecycle, onOpenConsole, 
       {canApplyLifecycle(node, "suspend") && <Button variant="outline" size="icon-xs" onClick={() => onLifecycle(node.node_id, "suspend")} aria-label="Suspend device" title="Suspend"><Pause /></Button>}
       {canApplyLifecycle(node, "reload") && <Button variant="outline" size="icon-xs" onClick={() => onLifecycle(node.node_id, "reload")} aria-label="Restart device" title="Restart"><Activity /></Button>}
     </div>
-    {connections.length > 0 && <ul className="mt-1.5 space-y-0.5" aria-label="Connections">{connections.map(({ endpoint, peers, linkId }) => <li className="flex items-center justify-between gap-2" key={`${linkId}:${endpoint.adapter_number}:${endpoint.port_number}`}><span className="truncate"><b>{portLabel(node, endpoint)}</b> <span className="text-muted-foreground">→ {peers.join(", ")}</span></span><code className="shrink-0 text-[10px] text-muted-foreground">{linkId.slice(0, 6)}</code></li>)}</ul>}
   </div>;
 }
