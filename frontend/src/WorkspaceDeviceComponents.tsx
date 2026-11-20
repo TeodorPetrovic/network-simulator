@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Activity, Check, Pause, Pencil, Play, Plus, Power, Settings2, Terminal, Trash2 } from "lucide-react";
-import type { Link, Node, RuntimeTemplate } from "./api";
+import type { Node, RuntimeTemplate } from "./api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { canApplyLifecycle } from "./lifecycle";
