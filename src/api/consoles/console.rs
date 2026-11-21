@@ -16,6 +16,14 @@ pub(crate) async fn controller_telnet_console(
     let node = get_topology_object(state.store.pool(), &project_id, "node", &node_id)
         .await?
         .0;
+    if let Some(compute_id) = remote_compute::is_remote(&node).map(str::to_owned) {
+        let path = format!("/v3/projects/{project_id}/nodes/{node_id}/console/ws");
+        let activity = state.project_activity.clone();
+        return Ok(websocket.on_upgrade(move |socket| async move {
+            let _activity = activity.open_websocket(project_id);
+            remote_compute::bridge_remote_console(state, compute_id, path, socket).await;
+        }));
+    }
     if node["console_type"].as_str().unwrap_or("telnet") != "telnet" {
         return Err(ApiError::conflict(
             "Controller console proxy supports telnet consoles only",

@@ -233,7 +233,14 @@ pub(crate) async fn remote_lifecycle(
     let compute_id = is_remote(node).unwrap_or_default().to_owned();
     let node_id = node["node_id"].as_str().unwrap_or_default().to_owned();
     let client = RemoteClient::for_compute(state, &compute_id).await?;
-    client.ensure_project(state, project_id).await?;
+    if let Err(error) = client.ensure_project(state, project_id).await {
+        if matches!(action, NodeAction::Stop) && error.status == StatusCode::BAD_GATEWAY {
+            // Closing a project must not fail because its compute is offline.
+            tracing::warn!(error = %error.message, %compute_id, %node_id, "remote compute is unreachable; marking the node stopped");
+            return Ok("stopped".to_owned());
+        }
+        return Err(error);
+    }
     let verb = match action {
         NodeAction::Start => "start",
         NodeAction::Stop => "stop",
@@ -393,4 +400,98 @@ pub(crate) async fn remote_delete_link(state: &AppState, project_id: &str, link:
             value["message"].as_str().unwrap_or("request failed")
         )))
     }
+}
+
+/// Deletes the mirror project from every remote compute that hosts one of `nodes` (best effort).
+pub(crate) async fn delete_remote_projects(state: &AppState, project_id: &str, nodes: &[Value]) {
+    let mut computes: Vec<String> = nodes.iter().filter_map(|node| is_remote(node).map(str::to_owned)).collect();
+    computes.sort();
+    computes.dedup();
+    for compute_id in computes {
+        let result = async {
+            let client = RemoteClient::for_compute(state, &compute_id).await?;
+            client
+                .request(reqwest::Method::DELETE, &format!("/v3/projects/{project_id}"), None)
+                .await
+        }
+        .await;
+        if let Err(error) = result {
+            tracing::warn!(error = %error.message, %compute_id, %project_id, "could not remove the mirror project from the remote compute");
+        }
+    }
+}
+
+impl RemoteClient {
+    /// Bearer token for WebSocket upgrades (logs in when the compute needs credentials).
+    async fn bearer(&self) -> Option<String> {
+        if let Some(token) = tokens().lock().unwrap().get(&self.compute_id).cloned() {
+            return Some(token);
+        }
+        self.login().await.ok().flatten()
+    }
+}
+
+/// Bridges a browser console WebSocket to the node's console WebSocket on the remote compute.
+pub(crate) async fn bridge_remote_console(
+    state: AppState,
+    compute_id: String,
+    path: String,
+    socket: axum::extract::ws::WebSocket,
+) {
+    use axum::extract::ws::Message as Local;
+    use futures_util::{SinkExt, StreamExt};
+    use tokio_tungstenite::tungstenite::{client::IntoClientRequest, Message as Remote};
+    let mut socket = socket;
+    let connect = async {
+        let client = RemoteClient::for_compute(&state, &compute_id).await?;
+        let url = client.base.replacen("http", "ws", 1) + &path;
+        let mut request = url.into_client_request().map_err(|e| remote_error(e.to_string()))?;
+        if let Some(token) = client.bearer().await {
+            request.headers_mut().insert(
+                "authorization",
+                format!("Bearer {token}").parse().map_err(|_| remote_error("invalid token"))?,
+            );
+        }
+        tokio_tungstenite::connect_async(request)
+            .await
+            .map_err(|e| remote_error(format!("Could not open the remote console: {e}")))
+    }
+    .await;
+    let (remote, _) = match connect {
+        Ok(pair) => pair,
+        Err(error) => {
+            let _ = socket.send(Local::Text(format!("\r\n[{}]\r\n", error.message).into())).await;
+            return;
+        }
+    };
+    let (mut remote_tx, mut remote_rx) = remote.split();
+    let (mut local_tx, mut local_rx) = socket.split();
+    let to_remote = async {
+        while let Some(Ok(message)) = local_rx.next().await {
+            let forwarded = match message {
+                Local::Text(text) => Remote::Text(text.as_str().into()),
+                Local::Binary(data) => Remote::Binary(data),
+                Local::Close(_) => break,
+                _ => continue,
+            };
+            if remote_tx.send(forwarded).await.is_err() {
+                break;
+            }
+        }
+        let _ = remote_tx.close().await;
+    };
+    let to_local = async {
+        while let Some(Ok(message)) = remote_rx.next().await {
+            let forwarded = match message {
+                Remote::Text(text) => Local::Text(text.as_str().into()),
+                Remote::Binary(data) => Local::Binary(data),
+                Remote::Close(_) => break,
+                _ => continue,
+            };
+            if local_tx.send(forwarded).await.is_err() {
+                break;
+            }
+        }
+    };
+    tokio::select! { _ = to_remote => {}, _ = to_local => {} }
 }

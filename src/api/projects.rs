@@ -162,16 +162,19 @@ pub(super) async fn delete_project(
     let nodes = list_objects(state.store.pool(), &project_id, "node")
         .await?
         .0;
-    for node in &nodes {
+    for node in nodes.iter().filter(|node| remote_compute::is_remote(node).is_none()) {
         stop_runtime_node(&state, &project_id, node).await?;
     }
-    for link in &links {
+    for link in links.iter().filter(|link| link.get("remote_compute_id").is_none()) {
         cleanup_link_runtime(&state, &project_id, link).await?;
     }
     state.web_wireshark.delete_project(&project_id).await;
-    for node in &nodes {
+    for node in nodes.iter().filter(|node| remote_compute::is_remote(node).is_none()) {
         cleanup_node_runtime(&state, node).await?;
     }
+    // Remote computes hold a mirror project; removing it is best effort so an unreachable compute
+    // cannot keep the project from being deleted.
+    remote_compute::delete_remote_projects(&state, &project_id, &nodes).await;
     let mut tx = state.store.begin_write().await?;
     let row = sqlx::query("SELECT project_json FROM projects WHERE project_id = ?")
         .bind(&project_id)
