@@ -29,6 +29,12 @@ pub(super) async fn create_snapshot(
         .map(|row| json!({"node_id": row.get::<String,_>("node_id"), "path": row.get::<String,_>("file_path"), "contents": row.get::<Vec<u8>,_>("contents")})).collect::<Vec<_>>();
     let snapshot = json!({"project":project,"objects":objects,"project_files":project_files,"node_files":node_files});
     let description = body["description"].as_str().unwrap_or("");
+    let runtime_dirs = copy_runtime_data_to_snapshot(&pid, &id).await?;
+    let snapshot = {
+        let mut snapshot = snapshot;
+        snapshot["runtime_dirs"] = json!(runtime_dirs);
+        snapshot
+    };
     sqlx::query("INSERT INTO project_snapshots(snapshot_id,project_id,name,description,topology_json) VALUES(?,?,?,?,?)").bind(&id).bind(&pid).bind(&name).bind(description).bind(serde_json::to_string(&snapshot).map_err(internal_json_error)?).execute(state.store.pool()).await?;
     let row=sqlx::query("SELECT strftime('%s',created_at) AS epoch, created_at FROM project_snapshots WHERE snapshot_id=?").bind(&id).fetch_one(state.store.pool()).await?;
     let answer = json!({"snapshot_id":id,"project_id":pid,"name":name,"description":description,"filename":format!("{id}.snapshot"),"created_at":row.get::<String,_>("epoch").parse::<i64>().unwrap_or(0),"created":date_time(row.get::<String,_>("created_at"))});
@@ -59,6 +65,7 @@ pub(super) async fn delete_snapshot(
     if result.rows_affected() == 0 {
         return Err(ApiError::not_found("Snapshot does not exist"));
     }
+    let _ = tokio::fs::remove_dir_all(snapshot_runtime_root(&project_id.to_string(), &snapshot_id.to_string())).await;
     Ok(StatusCode::NO_CONTENT)
 }
 pub(super) async fn restore_snapshot(
@@ -75,6 +82,23 @@ pub(super) async fn restore_snapshot(
     .await?
     .ok_or_else(|| ApiError::not_found("Snapshot does not exist"))?;
     let snapshot = decode_json(row.get("topology_json"))?;
+    let runtime_dirs: Vec<String> = snapshot["runtime_dirs"]
+        .as_array()
+        .map(|dirs| dirs.iter().filter_map(|d| d.as_str().map(str::to_owned)).collect())
+        .unwrap_or_default();
+    if !runtime_dirs.is_empty() {
+        let running = list_objects(state.store.pool(), &pid, "node")
+            .await?
+            .0
+            .iter()
+            .any(|node| node["status"].as_str().is_some_and(|status| status != "stopped"));
+        if running {
+            return Err(ApiError::conflict(
+                "Stop all nodes of the project before restoring a snapshot",
+            ));
+        }
+        restore_runtime_data_from_snapshot(&pid, &snapshot_id.to_string(), &runtime_dirs).await?;
+    }
     let mut tx = state.store.begin_write().await?;
     sqlx::query("DELETE FROM project_files WHERE project_id=?").bind(&pid).execute(&mut *tx).await?;
     sqlx::query("DELETE FROM node_files WHERE project_id=?").bind(&pid).execute(&mut *tx).await?;
@@ -143,4 +167,80 @@ pub(super) async fn restore_snapshot(
     tx.commit().await?;
     state.store.publish(event);
     Ok(Json(project))
+}
+
+const RUNTIME_KINDS: [&str; 3] = ["qemu", "vpcs", "dynamips"];
+
+fn snapshot_runtime_root(project_id: &str, snapshot_id: &str) -> std::path::PathBuf {
+    crate::image_paths::instance_data_directory()
+        .join("snapshots")
+        .join(project_id)
+        .join(snapshot_id)
+}
+
+async fn copy_tree(from: &std::path::Path, to: &std::path::Path) -> Result<(), ApiError> {
+    if let Some(parent) = to.parent() {
+        tokio::fs::create_dir_all(parent).await.map_err(snapshot_io_error)?;
+    }
+    // cp keeps sparse qcow2 files cheap and uses reflinks where the filesystem supports them.
+    let status = tokio::process::Command::new("cp")
+        .args(["-a", "--reflink=auto", "--"])
+        .arg(from)
+        .arg(to)
+        .status()
+        .await
+        .map_err(snapshot_io_error)?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(ApiError::new(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            format!("could not copy {} for the snapshot", from.display()),
+        ))
+    }
+}
+
+fn snapshot_io_error(error: std::io::Error) -> ApiError {
+    ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, error.to_string())
+}
+
+/// Copies the per-node runtime directories (qcow2 overlays, nvram, startup configs) of a
+/// project into the snapshot store and returns the kinds that were copied.
+async fn copy_runtime_data_to_snapshot(
+    project_id: &str,
+    snapshot_id: &str,
+) -> Result<Vec<String>, ApiError> {
+    let data = crate::image_paths::instance_data_directory();
+    let target = snapshot_runtime_root(project_id, snapshot_id);
+    let mut copied = Vec::new();
+    for kind in RUNTIME_KINDS {
+        let source = data.join(kind).join(project_id);
+        if tokio::fs::metadata(&source).await.is_ok_and(|meta| meta.is_dir()) {
+            copy_tree(&source, &target.join(kind)).await?;
+            copied.push(kind.to_owned());
+        }
+    }
+    Ok(copied)
+}
+
+async fn restore_runtime_data_from_snapshot(
+    project_id: &str,
+    snapshot_id: &str,
+    kinds: &[String],
+) -> Result<(), ApiError> {
+    let data = crate::image_paths::instance_data_directory();
+    let root = snapshot_runtime_root(project_id, snapshot_id);
+    for kind in kinds.iter().filter(|kind| RUNTIME_KINDS.contains(&kind.as_str())) {
+        let live = data.join(kind).join(project_id);
+        let saved = root.join(kind);
+        if tokio::fs::metadata(&saved).await.is_err() {
+            return Err(ApiError::new(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                format!("snapshot data for {kind} is missing on disk"),
+            ));
+        }
+        let _ = tokio::fs::remove_dir_all(&live).await;
+        copy_tree(&saved, &live).await?;
+    }
+    Ok(())
 }
