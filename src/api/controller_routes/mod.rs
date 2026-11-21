@@ -292,7 +292,31 @@ async fn get_settings(State(state): State<AppState>) -> Result<Json<Value>, ApiE
     if settings.get("IOU").is_none() {
         settings["IOU"] = json!({"iourc_content":"","license_check":false,"ethernet_adapters":2,"ram":256,"nvram":256,"l1_keepalives":true,"use_default_iou_values":true,"startup_config_content":"","private_config_content":""});
     }
+    mask_setting_secrets(&mut settings);
     Ok(Json(settings))
+}
+
+fn mask_setting_secrets(value: &mut Value) {
+    match value {
+        Value::Object(map) => for (key, value) in map {
+            let key = key.to_ascii_lowercase();
+            if ["token", "secret", "password", "api_key"].iter().any(|needle| key.contains(needle)) {
+                *value = json!("***");
+            } else { mask_setting_secrets(value); }
+        },
+        Value::Array(items) => for item in items { mask_setting_secrets(item); },
+        _ => {}
+    }
+}
+
+fn settings_schema(section: &str) -> Option<&'static [&'static str]> {
+    Some(match section {
+        "Server" => &["local","enable_http_auth","openapi_include_ai","name","protocol","host","port","secrets_dir","certfile","certkey","enable_ssl","images_path","projects_path","appliances_path","symbols_path","configs_path","resources_path","default_symbol_theme","allow_raw_images","auto_discover_images","image_sync_interval","report_errors","additional_images_paths","console_start_port_range","console_end_port_range","vnc_console_start_port_range","vnc_console_end_port_range","udp_start_port_range","udp_end_port_range","ubridge_path","ubridge_control_transport","marker_listen_host","marker_listen_port","compute_username","compute_password","allowed_interfaces","default_nat_interface","allow_remote_console","enable_builtin_templates","install_builtin_appliances","skills_repo_url","skills_repo_branch","skills_auto_update","mcp_enable_dns_rebinding_protection","mcp_allowed_hosts","mcp_allowed_origins"],
+        "Controller" => &["jwt_algorithm","jwt_access_token_expire_minutes","jwt_refresh_token_expire_minutes","default_admin_username","default_admin_password"],
+        "VPCS" => &["vpcs_path"], "Dynamips" => &["allocate_aux_console_ports","mmap_support","dynamips_path","sparse_memory_support","ghost_ios_support"],
+        "IOU" => &["iourc_path","license_check"], "Qemu" => &["enable_monitor","monitor_host","enable_hardware_acceleration","require_hardware_acceleration","allow_unsafe_options","ovmf_firmware_dir"],
+        "WebWireshark" => &["enabled","image","network_subnet","memory","cpus","pids_limit"], _ => return None,
+    })
 }
 
 async fn get_iou_license(State(state): State<AppState>) -> Result<Json<Value>, ApiError> {
@@ -367,6 +391,7 @@ async fn update_settings(
     let mut settings = decode_json(row)?;
     let target = as_object_mut(&mut settings, "stored settings must be an object")?;
     for (section, value) in patch {
+        let allowed = settings_schema(section).ok_or_else(|| ApiError::bad_request(format!("unknown or deprecated settings section '{section}'")))?;
         if !value.is_object() {
             return Err(ApiError::bad_request(format!(
                 "settings section '{section}' must be an object"
@@ -374,6 +399,8 @@ async fn update_settings(
         }
         let section_target = target.entry(section.clone()).or_insert(json!({}));
         for (key, value) in value.as_object().expect("validated settings section") {
+            if !allowed.contains(&key.as_str()) { return Err(ApiError::bad_request(format!("unknown setting '{section}.{key}'"))); }
+            if value == "***" { continue; }
             section_target[key] = value.clone();
         }
     }
@@ -381,7 +408,9 @@ async fn update_settings(
         .bind(serde_json::to_string(&settings).map_err(internal_json_error)?)
         .execute(state.store.pool())
         .await?;
-    Ok(Json(settings))
+    let mut response = settings.clone();
+    mask_setting_secrets(&mut response);
+    Ok(Json(response))
 }
 
 async fn local_compute(state: &AppState) -> Result<Value, ApiError> {

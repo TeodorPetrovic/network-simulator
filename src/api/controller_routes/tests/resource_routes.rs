@@ -616,3 +616,27 @@ async fn settings_computes_symbols_and_node_file_actions_are_http_accessible() {
         StatusCode::NO_CONTENT
     );
 }
+
+#[tokio::test]
+async fn settings_masks_secrets_and_masked_put_preserves_them() {
+    let (app, _dir, store) = app().await;
+    sqlx::query("UPDATE controller_settings SET settings_json = ? WHERE singleton = 1")
+        .bind(r#"{"Controller":{"default_admin_password":"actual","jwt_secret_key":"jwt"},"Server":{"compute_password":"pass"}}"#)
+        .execute(store.pool()).await.unwrap();
+    let got = json_body(send(&app, Method::GET, "/v3/settings", Body::empty(), None).await).await;
+    assert_eq!(got["Server"]["compute_password"], "***");
+    assert_eq!(got["Controller"]["default_admin_password"], "***");
+    let put = send(&app, Method::PUT, "/v3/settings", Body::from(r#"{"Server":{"compute_password":"***"}}"#), Some("application/json")).await;
+    assert_eq!(put.status(), StatusCode::OK);
+    let stored: String = sqlx::query_scalar("SELECT settings_json FROM controller_settings WHERE singleton = 1").fetch_one(store.pool()).await.unwrap();
+    assert_eq!(json!(stored)["Server"]["compute_password"], "pass");
+}
+
+#[tokio::test]
+async fn settings_rejects_unknown_and_deprecated_sections_and_options() {
+    let (app, _dir, _) = app().await;
+    for body in [r#"{"VirtualBox":{}}"#, r#"{"Bogus":{}}"#, r#"{"Server":{"unknown_option":true}}"#] {
+        let response = send(&app, Method::PUT, "/v3/settings", Body::from(body), Some("application/json")).await;
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    }
+}
