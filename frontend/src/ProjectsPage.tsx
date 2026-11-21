@@ -1,13 +1,12 @@
 import { Suspense, lazy, useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { BookOpen, ArrowDown, ArrowUp, BarChart3, Copy, Download, FileUp, FolderOpen, Pencil, Plus, RefreshCw, Search, Trash2 } from "lucide-react";
+import { BookOpen, BarChart3, Copy, Download, FileUp, FolderOpen, Pencil, Plus, RefreshCw, Search, Trash2 } from "lucide-react";
 import type { Project, ProjectStatistics } from "./api";
 import { api } from "./api";
 import { PagesShell, PageLayout, PageTitle } from "./PagesShell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -16,14 +15,13 @@ import { useConfirm } from "@/components/confirm-dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { SettingsDialog } from "@/components/settings-dialog";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { DataTable, SortHeader } from "@/components/ui/data-table";
 
 const MarketplaceDialog = lazy(() => import("./MarketplaceDialog").then((module) => ({ default: module.MarketplaceDialog })));
 
 import { ProjectHealthIndicator } from "./ProjectHealthIndicator";
 import { useProjectHealth } from "./useProjectHealth";
 
-type SortColumn = "name" | "status" | "created_at";
 type ProjectDraft = {
   name: string;
   scene_width: string;
@@ -87,7 +85,6 @@ function ProjectsPageContent({ navigateProject, onOpenAppliances, embedded = fal
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [query, setQuery] = useState("");
-  const [sort, setSort] = useState<{ column: SortColumn; direction: "asc" | "desc" }>({ column: "name", direction: "asc" });
   const [newName, setNewName] = useState("");
   const [exportOptions, setExportOptions] = useState(loadExportOptions);
   const [importOpen, setImportOpen] = useState(false);
@@ -115,17 +112,8 @@ function ProjectsPageContent({ navigateProject, onOpenAppliances, embedded = fal
 
   const visibleProjects = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase();
-    return projects.filter((project) => !needle || project.name.toLocaleLowerCase().includes(needle))
-      .sort((left, right) => {
-        const a = String(left[sort.column] ?? "").toLocaleLowerCase();
-        const b = String(right[sort.column] ?? "").toLocaleLowerCase();
-        return (a.localeCompare(b) || left.project_id.localeCompare(right.project_id)) * (sort.direction === "asc" ? 1 : -1);
-      });
-  }, [projects, query, sort]);
-
-  function setSortColumn(column: SortColumn) {
-    setSort((current) => ({ column, direction: current.column === column && current.direction === "asc" ? "desc" : "asc" }));
-  }
+    return projects.filter((project) => !needle || project.name.toLocaleLowerCase().includes(needle));
+  }, [projects, query]);
 
   async function createProject(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); if (!newName.trim()) return;
@@ -231,16 +219,19 @@ function ProjectsPageContent({ navigateProject, onOpenAppliances, embedded = fal
 
     <div className="my-5 flex flex-wrap items-center gap-3"><form className="flex min-w-64 flex-1 gap-2" onSubmit={(event) => void createProject(event)}><Input aria-label="New project name" placeholder="Project name" value={newName} onChange={(event) => setNewName(event.target.value)} /><Button type="submit" disabled={working || !newName.trim()}><Plus size={16} />Create project</Button></form><Button variant="outline" onClick={() => { setImportOpen(true); setError(""); }}><FileUp size={16} />Import .gns3project</Button><div className="relative min-w-56 flex-1"><Search size={15} aria-hidden="true" className="pointer-events-none absolute left-2.5 top-2.5 text-muted-foreground" /><Input className="pl-8" aria-label="Search projects by name" placeholder="Search by name…" value={query} onChange={(event) => setQuery(event.target.value)} /></div></div>
 
-    <Card className="overflow-hidden"><Table><TableHeader><TableRow>
-      {([ ["name", "Project"], ["status", "Status"], ["created_at", "Created"] ] as Array<[SortColumn, string]>).map(([key, label]) => <TableHead key={key}><Button variant="ghost" size="sm" className="-ml-2.5 font-medium" onClick={() => setSortColumn(key)}>{label}{sort.column === key && (sort.direction === "asc" ? <ArrowUp size={13} /> : <ArrowDown size={13} />)}</Button></TableHead>)}
-      <TableHead>Health</TableHead><TableHead>Actions</TableHead>
-    </TableRow></TableHeader><TableBody>
-      {busy ? <TableRow><TableCell colSpan={5} className="py-10 text-center text-muted-foreground">Loading projects…</TableCell></TableRow> : visibleProjects.length === 0 ? <TableRow><TableCell colSpan={5} className="py-10 text-center text-muted-foreground">{query ? "No projects match this search." : "No projects yet. Create one or import a .gns3project archive."}</TableCell></TableRow> : visibleProjects.map((project) => <TableRow key={project.project_id}>
-        <TableCell className="w-full max-w-0"><div className="flex items-center gap-2"><FolderOpen size={16} className="shrink-0 text-primary" /><div className="min-w-0"><div className="truncate font-medium" title={project.name}>{project.name}</div><div className="truncate text-xs text-muted-foreground">{project.project_id}</div></div></div></TableCell>
-        <TableCell><Badge variant={project.status === "opened" ? "default" : "secondary"}>{project.status ?? "closed"}</Badge></TableCell>
-        <TableCell>{typeof project.created_at === "string" ? new Date(project.created_at).toLocaleString() : "—"}</TableCell>
-        <TableCell>{healthSnapshots[project.project_id]?.health ? <ProjectHealthIndicator health={healthSnapshots[project.project_id].health!} checkedAt={healthSnapshots[project.project_id].checkedAt} /> : <span className="text-xs text-muted-foreground" title={healthSnapshots[project.project_id]?.error}>{healthSnapshots[project.project_id]?.error ? "Unavailable" : "Checking…"}</span>}</TableCell>
-        <TableCell className="whitespace-nowrap"><div className="flex flex-nowrap items-center justify-end gap-1">
+    <DataTable<Project>
+      data={visibleProjects}
+      getRowId={(project) => project.project_id}
+      loading={busy}
+      loadingMessage="Loading projects…"
+      emptyMessage={query ? "No projects match this search." : "No projects yet. Create one or import a .gns3project archive."}
+      initialSorting={[{ id: "name", desc: false }]}
+      columns={[
+        { id: "name", accessorFn: (project) => project.name.toLocaleLowerCase(), header: ({ column }) => <SortHeader column={column}>Project</SortHeader>, meta: { className: "w-full max-w-0" }, cell: ({ row }) => { const project = row.original; return (<div className="flex items-center gap-2"><FolderOpen size={16} className="shrink-0 text-primary" /><div className="min-w-0"><div className="truncate font-medium" title={project.name}>{project.name}</div><div className="truncate text-xs text-muted-foreground">{project.project_id}</div></div></div>); } },
+        { id: "status", accessorFn: (project) => project.status ?? "closed", header: ({ column }) => <SortHeader column={column}>Status</SortHeader>, cell: ({ row }) => <Badge variant={row.original.status === "opened" ? "default" : "secondary"}>{row.original.status ?? "closed"}</Badge> },
+        { id: "created_at", accessorFn: (project) => typeof project.created_at === "string" ? project.created_at : "", header: ({ column }) => <SortHeader column={column}>Created</SortHeader>, cell: ({ row }) => typeof row.original.created_at === "string" ? new Date(row.original.created_at).toLocaleString() : "—" },
+        { id: "health", header: "Health", enableSorting: false, cell: ({ row }) => { const project = row.original; return (<>{healthSnapshots[project.project_id]?.health ? <ProjectHealthIndicator health={healthSnapshots[project.project_id].health!} checkedAt={healthSnapshots[project.project_id].checkedAt} /> : <span className="text-xs text-muted-foreground" title={healthSnapshots[project.project_id]?.error}>{healthSnapshots[project.project_id]?.error ? "Unavailable" : "Checking…"}</span>}</>); } },
+        { id: "actions", header: "Actions", enableSorting: false, meta: { className: "whitespace-nowrap" }, cell: ({ row }) => { const project = row.original; return (<div className="flex flex-nowrap items-center justify-end gap-1">
           <Button size="sm" onClick={() => navigateProject(project.project_id)}><FolderOpen size={14} />Open project</Button>
           {project.status === "opened" && <Button size="sm" variant="outline" disabled={working} onClick={() => void closeProject(project)}>Close project</Button>}
           <Button size="icon-sm" variant="ghost" title="Project settings" aria-label={`Settings for ${project.name}`} onClick={() => openSettings(project)}><Pencil size={15} /></Button>
@@ -258,9 +249,9 @@ function ProjectsPageContent({ navigateProject, onOpenAppliances, embedded = fal
           </DropdownMenu>
           <Button size="icon-sm" variant="ghost" title="Duplicate project" aria-label={`Duplicate ${project.name}`} onClick={() => { setDuplicateTarget(project); setDuplicateName(`${project.name} copy`); }}><Copy size={15} /></Button>
           <Button size="icon-sm" variant="ghost" title="Delete project" aria-label={`Delete ${project.name}`} onClick={() => void deleteProject(project)}><Trash2 size={15} /></Button>
-        </div></TableCell>
-      </TableRow>)}
-    </TableBody></Table></Card>
+        </div>); } },
+      ]}
+    />
 
     <Dialog open={importOpen} onOpenChange={setImportOpen}><DialogContent><DialogHeader><DialogTitle>Import project</DialogTitle><DialogDescription>Import a GNS3 portable project archive (.gns3project or .gns3p).</DialogDescription></DialogHeader><form className="grid gap-4" onSubmit={(event) => void importProject(event)}><div className="grid gap-1.5"><Label htmlFor="project-import-file">Project archive</Label><Input id="project-import-file" type="file" accept=".gns3project,.gns3p" onChange={(event) => { const file = event.target.files?.[0] ?? null; setImportFile(file); if (file && !importName) setImportName(file.name.replace(/\.(gns3project|gns3p)$/i, "")); }} /></div><div className="grid gap-1.5"><Label htmlFor="project-import-name">Project name</Label><Input id="project-import-name" value={importName} onChange={(event) => setImportName(event.target.value)} required /></div>{error && <p role="alert" className="text-sm text-destructive">{error}</p>}<DialogFooter><Button type="button" variant="ghost" onClick={() => setImportOpen(false)}>Cancel</Button><Button type="submit" disabled={working || !importFile || !importName.trim()}>{working ? "Importing…" : "Import project"}</Button></DialogFooter></form></DialogContent></Dialog>
 
