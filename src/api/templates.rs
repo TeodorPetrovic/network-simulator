@@ -382,6 +382,27 @@ mod image_template_tests {
     }
 
     #[test]
+    fn dynamips_templates_are_inferred_from_platform_tokens_in_temp_image_files() {
+        let directory = tempfile::tempdir().unwrap();
+        for (filename, platform, chassis) in [
+            ("1700-adventerprisek9.image", "c1700", ""),
+            ("3620-adventerprisek9.image", "c3600", "3620"),
+            ("3640-adventerprisek9.image", "c3600", "3640"),
+            ("3725-adventerprisek9.image", "c3725", ""),
+            ("3745-adventerprisek9.image", "c3745", ""),
+            ("7200-adventerprisek9.image", "c7200", ""),
+        ] {
+            let path = directory.path().join(filename);
+            std::fs::write(&path, b"IOS").unwrap();
+            let detected = crate::marketplace::detect_dynamips_platform(filename).unwrap();
+            assert_eq!(detected, (platform, chassis), "{filename}");
+            let template = generated_image_template("dynamips", filename, &path);
+            assert_eq!(template["platform"], platform, "{filename}");
+            assert_eq!(template["chassis"], if chassis.is_empty() { Value::Null } else { json!(chassis) });
+        }
+    }
+
+    #[test]
     fn missing_images_are_reported_on_templates() {
         let mut templates = vec![generated_image_template(
             "dynamips",

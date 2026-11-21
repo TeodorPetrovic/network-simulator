@@ -391,6 +391,13 @@ pub(crate) fn detect_dynamips_platform(filename: &str) -> Option<(&'static str, 
         ("c7200", "c7200", ""),
         ("c1700", "c1700", ""),
         ("c1710", "c1700", ""),
+        // Some IOS archives omit the leading `c` from the platform token.
+        ("1700", "c1700", ""),
+        ("3620", "c3600", "3620"),
+        ("3640", "c3600", "3640"),
+        ("3725", "c3725", ""),
+        ("3745", "c3745", ""),
+        ("7200", "c7200", ""),
     ];
     platforms
         .into_iter()
