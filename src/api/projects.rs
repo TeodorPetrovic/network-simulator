@@ -6,12 +6,19 @@ pub(super) async fn list_projects(
     axum::Extension(principal): axum::Extension<auth::Principal>,
 ) -> Result<Json<Vec<Value>>, ApiError> {
     let rows =
-        sqlx::query("SELECT project_id, project_json FROM projects ORDER BY name, project_id")
+        sqlx::query("SELECT project_id, project_json, strftime('%Y-%m-%dT%H:%M:%SZ', created_at) AS created FROM projects ORDER BY name, project_id")
             .fetch_all(state.store.pool())
             .await?;
     let mut projects = Vec::new();
     for row in rows {
-        let project = decode_json(row.get::<String, _>("project_json"))?;
+        let mut project = decode_json(row.get::<String, _>("project_json"))?;
+        if project.get("created_at").is_none() {
+            if let (Some(object), Some(created)) =
+                (project.as_object_mut(), row.get::<Option<String>, _>("created"))
+            {
+                object.insert("created_at".into(), json!(created));
+            }
+        }
         let project_id: String = row.get("project_id");
         if auth::can_audit_project(state.store.pool(), &principal, &project_id).await
             && query
@@ -53,6 +60,10 @@ pub(super) async fn create_project(
         (name, project_id)
     };
 
+    let created: String = sqlx::query_scalar("SELECT strftime('%Y-%m-%dT%H:%M:%SZ', 'now')")
+        .fetch_one(state.store.pool())
+        .await?;
+    project["created_at"] = json!(created);
     let project_json = serde_json::to_string(&project)
         .map_err(|error| ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?;
     let mut tx = state.store.begin_write().await?;
