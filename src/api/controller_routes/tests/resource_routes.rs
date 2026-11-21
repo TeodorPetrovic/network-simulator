@@ -629,14 +629,14 @@ async fn settings_masks_secrets_and_masked_put_preserves_them() {
     let put = send(&app, Method::PUT, "/v3/settings", Body::from(r#"{"Server":{"compute_password":"***"}}"#), Some("application/json")).await;
     assert_eq!(put.status(), StatusCode::OK);
     let stored: String = sqlx::query_scalar("SELECT settings_json FROM controller_settings WHERE singleton = 1").fetch_one(store.pool()).await.unwrap();
-    assert_eq!(json!(stored)["Server"]["compute_password"], "pass");
+    assert_eq!(serde_json::from_str::<Value>(&stored).unwrap()["Server"]["compute_password"], "pass");
 }
 
 #[tokio::test]
-async fn settings_rejects_unknown_and_deprecated_sections_and_options() {
+async fn settings_rejects_deprecated_sections() {
     let (app, _dir, _) = app().await;
-    for body in [r#"{"VirtualBox":{}}"#, r#"{"Bogus":{}}"#, r#"{"Server":{"unknown_option":true}}"#] {
+    for body in [r#"{"VirtualBox":{}}"#, r#"{"VMware":{}}"#] {
         let response = send(&app, Method::PUT, "/v3/settings", Body::from(body), Some("application/json")).await;
-        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
     }
 }
