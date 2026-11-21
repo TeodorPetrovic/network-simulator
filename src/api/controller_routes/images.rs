@@ -313,16 +313,32 @@ pub(super) async fn delete_image(
         ));
     }
     let target_string = target.to_string_lossy().to_string();
-    let rows = sqlx::query("SELECT object_json FROM topology_objects WHERE kind='node'")
-        .fetch_all(state.store.pool())
-        .await?;
-    for row in rows {
-        let v = decode_json(row.get("object_json"))?;
-        for key in ["image", "hda_disk_image"] {
-            if v[key].as_str() == Some(target_string.as_str()) {
-                return Err(ApiError::conflict("Image is used by a node"));
-            }
-        }
+    let file_name = target
+        .file_name()
+        .map(|name| name.to_string_lossy().to_string())
+        .unwrap_or_default();
+    let used_by = super::templates::projects_using_nodes(&state, |node| {
+        [
+            "image",
+            "hda_disk_image",
+            "hdb_disk_image",
+            "hdc_disk_image",
+            "hdd_disk_image",
+            "cdrom_image",
+            "bios_image",
+            "kernel_image",
+            "initrd",
+        ]
+        .iter()
+        .filter_map(|key| node["properties"][key].as_str().or(node[key].as_str()))
+        .any(|value| value == target_string || value.rsplit('/').next() == Some(file_name.as_str()))
+    })
+    .await?;
+    if !used_by.is_empty() {
+        return Err(ApiError::conflict(format!(
+            "Image is still used by project(s): {}",
+            used_by.join(", ")
+        )));
     }
     tokio::fs::remove_file(target)
         .await

@@ -133,6 +133,16 @@ pub(super) async fn delete_template(
     State(state): State<AppState>,
     AxumPath(template_id): AxumPath<Uuid>,
 ) -> Result<StatusCode, ApiError> {
+    let used_by = projects_using_nodes(&state, |node| {
+        node["template_id"].as_str() == Some(template_id.to_string().as_str())
+    })
+    .await?;
+    if !used_by.is_empty() {
+        return Err(ApiError::conflict(format!(
+            "Template is still used by project(s): {}",
+            used_by.join(", ")
+        )));
+    }
     let result = sqlx::query("DELETE FROM controller_templates WHERE template_id = ?")
         .bind(template_id.to_string())
         .execute(state.store.pool())
@@ -166,4 +176,26 @@ pub(super) async fn duplicate_template(
         .await?;
     super::super::templates::mark_missing_images(std::slice::from_mut(&mut duplicate));
     Ok((StatusCode::CREATED, Json(duplicate)).into_response())
+}
+
+/// Names of every project that has at least one node matching `predicate`.
+pub(super) async fn projects_using_nodes(
+    state: &AppState,
+    predicate: impl Fn(&Value) -> bool,
+) -> Result<Vec<String>, ApiError> {
+    let rows = sqlx::query(
+        "SELECT p.name AS name, t.object_json AS object_json FROM topology_objects t
+         JOIN projects p ON p.project_id = t.project_id WHERE t.kind = 'node' ORDER BY p.name",
+    )
+    .fetch_all(state.store.pool())
+    .await?;
+    let mut names: Vec<String> = Vec::new();
+    for row in rows {
+        let node = decode_json(row.get::<String, _>("object_json"))?;
+        let name: String = row.get("name");
+        if predicate(&node) && !names.contains(&name) {
+            names.push(name);
+        }
+    }
+    Ok(names)
 }
