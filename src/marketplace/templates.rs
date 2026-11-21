@@ -359,7 +359,8 @@ pub(crate) fn default_dynamips_slot0(platform: &str, chassis: &str) -> &'static 
             "2611" => "C2600-MB-2E",
             "2620" | "2610XM" | "2620XM" | "2650XM" => "C2600-MB-1FE",
             "2621" | "2611XM" | "2621XM" | "2651XM" => "C2600-MB-2FE",
-            _ => "C2600-MB-1FE",
+            // Dynamips' default 2600 chassis (2610) has a single Ethernet motherboard.
+            _ => "C2600-MB-1E",
         },
         "c2691" | "c3725" | "c3745" => "GT96100-FE",
         "c3600" if chassis == "3660" => "Leopard-2FE",

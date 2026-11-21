@@ -21,6 +21,7 @@ impl super::AppState {
     /// nodes that were running keep their `started` status so `resume_interrupted_nodes` can
     /// bring VPCS and Dynamips back on the next start.
     pub async fn shutdown_runtimes(&self) {
+        super::recovery::SHUTTING_DOWN.store(true, std::sync::atomic::Ordering::SeqCst);
         self.dynamips.kill_all().await;
         self.ubridge.shutdown().await;
         self.vpcs.kill_all().await;
@@ -50,9 +51,10 @@ impl super::AppState {
             let Ok(node) = decode_json(row.get::<String, _>("object_json")) else {
                 continue;
             };
-            if !matches!(
+            // A missing process reports either "stopped" or an unreachable hypervisor error.
+            if matches!(
                 super::inspected_node_status(self, &node).await,
-                Some(Ok(status)) if status == "stopped"
+                Some(Ok(status)) if status == "started" || status == "suspended"
             ) {
                 continue;
             }

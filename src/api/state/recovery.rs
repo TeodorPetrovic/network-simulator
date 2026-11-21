@@ -189,6 +189,9 @@ impl super::AppState {
     }
 
     pub async fn reconcile_node_statuses(&self) {
+        if SHUTTING_DOWN.load(std::sync::atomic::Ordering::SeqCst) {
+            return;
+        }
         let rows = match sqlx::query(
             "SELECT project_id, object_id, object_json FROM topology_objects
              WHERE kind = 'node' AND json_extract(object_json, '$.status') != 'stopped'",
@@ -252,6 +255,11 @@ impl super::AppState {
     }
 }
 
+
+/// Set once the controller starts shutting down, so the liveness monitor does not record the
+/// nodes whose processes shutdown itself kills as stopped (they are resumed on the next start).
+pub(crate) static SHUTTING_DOWN: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
 
 pub(crate) async fn inspected_node_status(
     state: &AppState,

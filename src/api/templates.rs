@@ -210,6 +210,15 @@ fn repair_ishare_platform(template: &mut Value) -> bool {
     let Some((platform, chassis)) = crate::marketplace::detect_dynamips_platform(filename) else {
         return false;
     };
+    if platform == "c2600"
+        && template["chassis"].is_null()
+        && template["slot0"] == "C2600-MB-1FE"
+    {
+        // Older generated templates paired the default 2610 chassis with a 1FE motherboard,
+        // which Dynamips rejects.
+        template["slot0"] = json!("C2600-MB-1E");
+        return true;
+    }
     let chassis_label_needs_repair = !chassis.is_empty()
         && template["name"].as_str().is_some_and(|name| {
             name.starts_with(&format!("Cisco {} ·", platform.trim_start_matches('c')))
@@ -353,7 +362,7 @@ mod image_template_tests {
             std::path::Path::new("/images/ishare-3-c2600-[1]-adventerprisek9.image"),
         );
         assert_eq!(c2600["platform"], "c2600");
-        assert_eq!(c2600["slot0"], "C2600-MB-1FE");
+        assert_eq!(c2600["slot0"], "C2600-MB-1E");
         let c2691 = generated_image_template(
             "dynamips",
             "ishare-6-c2691-[1]-adventerprisek9.image",
@@ -394,7 +403,7 @@ mod image_template_tests {
         template["name"] = json!("Cisco 7200 · ishare-3-c2600-[1]-adventerprisek9.image");
         assert!(repair_ishare_platform(&mut template));
         assert_eq!(template["platform"], "c2600");
-        assert_eq!(template["slot0"], "C2600-MB-1FE");
+        assert_eq!(template["slot0"], "C2600-MB-1E");
         assert!(!repair_ishare_platform(&mut template));
 
         let mut c3660 = generated_image_template(
