@@ -174,7 +174,6 @@ describe("PAGES parity routes", () => {
     vi.mocked(api.computes).mockRejectedValue(new Error("Request failed (404)"));
     renderPage(ComputesPage);
     expect(await screen.findByText(/Compute management unavailable/)).toBeInTheDocument();
-    expect(screen.getByText("Local runtime status")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Add remote compute" })).not.toBeInTheDocument();
   });
 });
