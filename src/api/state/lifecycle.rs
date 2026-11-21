@@ -65,9 +65,13 @@ impl super::AppState {
             };
             let mut stopped = node.clone();
             stopped["status"] = json!("stopped");
-            let _ = sqlx::query("UPDATE topology_objects SET object_json = ? WHERE project_id = ? AND kind = 'node' AND object_id = ?")
+            // Only claim the row if nobody changed it since it was read.
+            let claimed = sqlx::query("UPDATE topology_objects SET object_json = ? WHERE project_id = ? AND kind = 'node' AND object_id = ? AND json_extract(object_json, '$.status') = 'started'")
                 .bind(stopped.to_string()).bind(&project_id).bind(&node_id)
                 .execute(self.store.pool()).await;
+            if !matches!(claimed, Ok(ref done) if done.rows_affected() == 1) {
+                continue;
+            }
             match change_node_runtime_state(self.clone(), project_uuid, node_uuid, NodeAction::Start).await {
                 Ok(_) => tracing::info!(%project_id, %node_id, "resumed node after controller restart"),
                 Err(error) => tracing::warn!(error = %error.message, %project_id, %node_id, "could not resume node after controller restart"),
