@@ -51,7 +51,17 @@ impl QemuRuntime {
         let _ = fs::remove_file(&vm.pid_file);
         let _ = fs::remove_file(&vm.log_file);
         let runtime_arguments = qemu_runtime_arguments(vm)?;
-        let mut command = Command::new(&self.binary);
+        let binary = match vm.qemu_path.as_ref() {
+            Some(path) if path.is_file() => path.clone(),
+            Some(path) => {
+                return Err(RuntimeError::Failed(format!(
+                    "qemu_path '{}' does not exist or is not a file",
+                    path.display()
+                )));
+            }
+            None => self.binary.clone(),
+        };
+        let mut command = Command::new(&binary);
         command
             .arg("-daemonize")
             .arg("-pidfile")

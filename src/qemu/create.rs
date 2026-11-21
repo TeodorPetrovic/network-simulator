@@ -328,6 +328,7 @@ impl QemuRuntime {
             adapter_ports: self.adapter_udp_ports(&node_id.to_string(), adapters)?,
             
             mac_base: None,
+            qemu_path: None,
             adapter_type: adapter_type.to_owned(),
             disk_interface: disk_interface.to_owned(),
             boot_priority: boot_priority.to_owned(),

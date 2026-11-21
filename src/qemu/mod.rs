@@ -55,6 +55,8 @@ pub struct QemuVm {
     pub adapter_ports: Vec<(u16, u16)>,
     /// Base MAC address (GNS3 `mac_address`); adapter N adds N to its last octet.
     pub mac_base: Option<String>,
+    /// Per-node QEMU executable (GNS3 `qemu_path`); falls back to the configured binary.
+    pub qemu_path: Option<PathBuf>,
     pub adapter_type: String,
     pub disk_interface: String,
     pub boot_priority: String,
