@@ -8,7 +8,7 @@ const sections = [
   { to: "/", label: "Projects", icon: FolderOpen },
   { to: "/preferences", label: "Preferences", icon: Boxes },
   { to: "/appliances", label: "Appliances", icon: HardDrive },
-  { to: "/computes", label: "Servers", icon: Network },
+  { to: "/computes", label: "Computes", icon: Network },
   { to: "/settings", label: "Settings", icon: Settings2 },
   { to: "/access/users", label: "Access", icon: ShieldCheck },
   { to: "/user-settings", label: "My account", icon: UserRound },

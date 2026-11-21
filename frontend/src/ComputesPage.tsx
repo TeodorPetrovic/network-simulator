@@ -1,11 +1,10 @@
 import { useEffect, useState } from "react";
-import { Plus, RefreshCw } from "lucide-react";
+import { Pencil, Plus, RefreshCw, Search, Server, Trash2 } from "lucide-react";
 import type { Compute } from "./api";
 import { api } from "./api";
 import { PagesShell, PageLayout, PageTitle } from "./PagesShell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { DataTable, SortHeader } from "@/components/ui/data-table";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -19,6 +18,7 @@ export function ComputesPage() {
   const [computeError, setComputeError] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [query, setQuery] = useState("");
   const [editing, setEditing] = useState<Compute | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [formError, setFormError] = useState("");
@@ -49,27 +49,27 @@ export function ComputesPage() {
     try { await api.deleteCompute(compute.compute_id); await refresh(); } catch (reason) { setComputeError(errorMessage(reason)); }
   }
 
-  return <PagesShell active="Servers"><PageLayout>{confirmDialog}
-    <PageTitle eyebrow="CONTROLLER" title="Servers and computes" description="Inspect computes registered with this controller and its local runtime services." actions={<Button variant="outline" size="sm" onClick={() => void refresh()} disabled={busy}><RefreshCw size={15} />Refresh</Button>} />
+  const visible = computes.filter((compute) => { const needle = query.trim().toLocaleLowerCase(); return !needle || `${compute.name} ${compute.compute_id} ${compute.host ?? ""}`.toLocaleLowerCase().includes(needle); });
+  return <PagesShell active="Computes"><PageLayout>{confirmDialog}
+    <PageTitle eyebrow="CONTROLLER" title="Computes" description="Register and inspect the compute endpoints used by this controller." actions={<Button variant="outline" onClick={() => void refresh()} disabled={busy}><RefreshCw size={15} />Refresh computes</Button>} />
     {error && <div role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</div>}
-    <Card className="overflow-hidden"><div className="flex items-center justify-between gap-4 p-4"><div><h2 className="text-base font-semibold">Registered computes</h2><p className="mt-0.5 text-sm text-muted-foreground">Compute endpoints reported by the controller.</p></div><Button size="sm" onClick={() => openForm()}><Plus size={15} />Add compute</Button></div>{computeError && <div role="alert" className="m-4 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">{computeError}</div>}<DataTable<Compute>
-      bordered={false}
-      data={computes}
+    {computeError && <div role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">{computeError}</div>}
+    <div className="my-5 flex flex-wrap items-center gap-3"><Button onClick={() => openForm()}><Plus size={16} />Add compute</Button><div className="relative min-w-56 flex-1"><Search size={15} aria-hidden="true" className="pointer-events-none absolute left-2.5 top-2.5 text-muted-foreground" /><Input className="pl-8" aria-label="Search computes by name" placeholder="Search by name…" value={query} onChange={(event) => setQuery(event.target.value)} /></div></div>
+    <DataTable<Compute>
+      data={visible}
       getRowId={(compute) => compute.compute_id}
       loading={busy && !computes.length}
       loadingMessage="Loading computes…"
-      emptyMessage={computeError ? "" : "No registered computes were returned."}
+      emptyMessage={computeError ? "" : query ? "No computes match this search." : "No registered computes were returned."}
       initialSorting={[{ id: "name", desc: false }]}
       columns={[
-        { id: "id", accessorFn: (compute) => compute.compute_id, header: ({ column }) => <SortHeader column={column}>ID</SortHeader>, meta: { className: "font-mono text-xs" }, cell: ({ row }) => row.original.compute_id },
-        { id: "name", accessorFn: (compute) => compute.name.toLocaleLowerCase(), header: ({ column }) => <SortHeader column={column}>Name</SortHeader>, meta: { className: "font-medium" }, cell: ({ row }) => row.original.name },
+        { id: "name", accessorFn: (compute) => compute.name.toLocaleLowerCase(), header: ({ column }) => <SortHeader column={column}>Compute</SortHeader>, meta: { className: "w-full max-w-0" }, cell: ({ row }) => { const compute = row.original; return (<div className="flex items-center gap-2"><Server size={16} className="shrink-0 text-primary" /><div className="min-w-0"><div className="truncate font-medium" title={compute.name}>{compute.name}</div><div className="truncate text-xs text-muted-foreground">{compute.compute_id}</div>{typeof compute.last_error === "string" && <div className="truncate text-xs text-destructive" title={compute.last_error}>{compute.last_error}</div>}</div></div>); } },
         { id: "location", accessorFn: (compute) => compute.compute_id === "local" ? "Local" : "Remote", header: ({ column }) => <SortHeader column={column}>Location</SortHeader> },
-        { id: "host", accessorFn: (compute) => compute.host ?? "—", header: ({ column }) => <SortHeader column={column}>Host</SortHeader> },
-        { id: "port", accessorFn: (compute) => compute.port ?? "—", header: ({ column }) => <SortHeader column={column}>Port</SortHeader> },
-        { id: "connection", accessorFn: (compute) => compute.connected ? "Connected" : "Disconnected", header: ({ column }) => <SortHeader column={column}>Connection</SortHeader>, cell: ({ row }) => { const compute = row.original; return (<><Badge variant={compute.connected ? "default" : "secondary"}>{compute.connected ? "Connected" : "Disconnected"}</Badge>{typeof compute.last_error === "string" && <div className="mt-1 max-w-56 text-xs text-destructive">{compute.last_error}</div>}</>); } },
-        { id: "actions", header: "Actions", enableSorting: false, cell: ({ row }) => { const compute = row.original; return (<div className="flex gap-2"><Button size="sm" variant="outline" disabled={compute.compute_id === "local"} onClick={() => openForm(compute)}>Edit</Button><Button size="sm" variant="outline" disabled={compute.compute_id === "local"} onClick={() => void removeCompute(compute)}>Delete</Button></div>); } },
+        { id: "endpoint", accessorFn: (compute) => compute.host ? `${compute.host}:${compute.port ?? ""}` : "—", header: ({ column }) => <SortHeader column={column}>Endpoint</SortHeader> },
+        { id: "connection", accessorFn: (compute) => compute.connected ? "Connected" : "Disconnected", header: ({ column }) => <SortHeader column={column}>Status</SortHeader>, cell: ({ row }) => <Badge variant={row.original.connected ? "default" : "secondary"}>{row.original.connected ? "Connected" : "Disconnected"}</Badge> },
+        { id: "actions", header: "Actions", enableSorting: false, meta: { className: "whitespace-nowrap" }, cell: ({ row }) => { const compute = row.original; return (<div className="flex flex-nowrap items-center justify-end gap-1"><Button size="icon-sm" variant="ghost" title="Edit compute" aria-label={`Edit ${compute.name}`} disabled={compute.compute_id === "local"} onClick={() => openForm(compute)}><Pencil size={15} /></Button><Button size="icon-sm" variant="ghost" title="Delete compute" aria-label={`Delete ${compute.name}`} disabled={compute.compute_id === "local"} onClick={() => void removeCompute(compute)}><Trash2 size={15} /></Button></div>); } },
       ]}
-    /></Card>
+    />
     <Dialog open={formOpen} onOpenChange={(open) => { if (!open) { setEditing(null); setFormError(""); setFormOpen(false); } }}><DialogContent aria-label={editing ? "Edit compute" : "Add compute"}><DialogHeader><DialogTitle>{editing ? "Edit compute" : "Add compute"}</DialogTitle><DialogDescription>Configure the compute endpoint registered with the controller.</DialogDescription></DialogHeader><form onSubmit={saveCompute} className="space-y-3">{formError && <p role="alert" className="text-sm text-destructive">{formError}</p>}{([ ["Name","name"], ["Host","host"], ["Port","port"], ["Protocol","protocol"], ["User","user"], ["Password","password"], ["Compute ID","compute_id"] ] as const).map(([label,key]) => <Label key={key} className="grid gap-1 text-sm">{label}<Input required={key === "name" || key === "host" || key === "port"} type={key === "password" ? "password" : key === "port" ? "number" : "text"} min={key === "port" ? 1 : undefined} max={key === "port" ? 65535 : undefined} value={form[key]} onChange={(event) => setForm({ ...form, [key]: event.target.value })} /></Label>)}<DialogFooter><Button type="button" variant="outline" onClick={() => { setEditing(null); setFormError(""); setFormOpen(false); }}>Cancel</Button><Button type="submit">Save</Button></DialogFooter></form></DialogContent></Dialog>
   </PageLayout></PagesShell>;
 }
