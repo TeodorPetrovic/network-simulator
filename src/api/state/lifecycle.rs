@@ -16,50 +16,61 @@ impl super::AppState {
         }
     }
 
-    /// Terminate processes this controller owns that cannot outlive it.
+    /// Terminate only the processes this controller owns that cannot outlive it (VPCS, Dynamips,
+    /// uBridge). Docker containers and daemonized QEMU keep running across a controller restart;
+    /// nodes that were running keep their `started` status so `resume_interrupted_nodes` can
+    /// bring VPCS and Dynamips back on the next start.
     pub async fn shutdown_runtimes(&self) {
+        self.dynamips.kill_all().await;
+        self.ubridge.shutdown().await;
+        self.vpcs.kill_all().await;
+    }
+
+    /// Start VPCS and Dynamips nodes that were running when the previous controller process
+    /// exited. Their processes cannot outlive the controller, so the user should not have to
+    /// stop and start them by hand after a restart.
+    pub async fn resume_interrupted_nodes(&self) {
         let rows = match sqlx::query(
             "SELECT project_id, object_id, object_json FROM topology_objects
-             WHERE kind = 'node' AND json_extract(object_json, '$.status') IN ('started', 'suspended')",
+             WHERE kind = 'node' AND json_extract(object_json, '$.status') = 'started'
+               AND json_extract(object_json, '$.node_type') IN ('vpcs', 'dynamips')",
         )
         .fetch_all(self.store.pool())
         .await
         {
             Ok(rows) => rows,
             Err(error) => {
-                tracing::error!(%error, "could not load running nodes for graceful shutdown");
-                Vec::new()
+                tracing::error!(%error, "could not load nodes to resume after restart");
+                return;
             }
         };
         for row in rows {
             let project_id: String = row.get("project_id");
             let node_id: String = row.get("object_id");
-            let node = match decode_json(row.get::<String, _>("object_json")) {
-                Ok(node) => node,
-                Err(error) => {
-                    tracing::warn!(error = %error.message, %project_id, %node_id, "skipping invalid node during graceful shutdown");
-                    continue;
-                }
+            let Ok(node) = decode_json(row.get::<String, _>("object_json")) else {
+                continue;
             };
-            if !controller_routes::bulk_node_action_applies(&node, NodeAction::Stop) {
+            if !matches!(
+                super::inspected_node_status(self, &node).await,
+                Some(Ok(status)) if status == "stopped"
+            ) {
                 continue;
             }
             let (Ok(project_uuid), Ok(node_uuid)) =
                 (Uuid::parse_str(&project_id), Uuid::parse_str(&node_id))
             else {
-                tracing::warn!(%project_id, %node_id, "skipping node with an invalid ID during graceful shutdown");
                 continue;
             };
-            if let Err(error) =
-                change_node_runtime_state(self.clone(), project_uuid, node_uuid, NodeAction::Stop)
-                    .await
-            {
-                tracing::error!(error = %error.message, %project_id, %node_id, "could not stop node during graceful shutdown");
+            let mut stopped = node.clone();
+            stopped["status"] = json!("stopped");
+            let _ = sqlx::query("UPDATE topology_objects SET object_json = ? WHERE project_id = ? AND kind = 'node' AND object_id = ?")
+                .bind(stopped.to_string()).bind(&project_id).bind(&node_id)
+                .execute(self.store.pool()).await;
+            match change_node_runtime_state(self.clone(), project_uuid, node_uuid, NodeAction::Start).await {
+                Ok(_) => tracing::info!(%project_id, %node_id, "resumed node after controller restart"),
+                Err(error) => tracing::warn!(error = %error.message, %project_id, %node_id, "could not resume node after controller restart"),
             }
         }
-        self.dynamips.kill_all().await;
-        self.ubridge.shutdown().await;
-        self.vpcs.kill_all().await;
     }
 
     pub(crate) fn start_idle_stop_worker(&self) {
