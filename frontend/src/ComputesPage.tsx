@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Pencil, Plus, RefreshCw, Search, Server, Trash2 } from "lucide-react";
+import { Plug, Unplug, Pencil, Plus, RefreshCw, Search, Server, Trash2 } from "lucide-react";
 import type { Compute } from "./api";
 import { api } from "./api";
 import { PagesShell, PageLayout, PageTitle } from "./PagesShell";
@@ -44,6 +44,11 @@ export function ComputesPage() {
     try { if (editing) await api.updateCompute(editing.compute_id, payload); else await api.createCompute(payload); setEditing(null); setFormOpen(false); await refresh(); }
     catch (reason) { setFormError(errorMessage(reason)); }
   }
+  async function toggleConnection(compute: Compute) {
+    try { if (compute.connected) await api.disconnectCompute(compute.compute_id); else await api.connectCompute(compute.compute_id); setComputeError(""); }
+    catch (reason) { setComputeError(errorMessage(reason)); }
+    await refresh();
+  }
   async function removeCompute(compute: Compute) {
     if (!(await confirm({ title: "Delete compute?", description: `Delete compute ${compute.name}?`, confirmLabel: "Delete", destructive: true }))) return;
     try { await api.deleteCompute(compute.compute_id); await refresh(); } catch (reason) { setComputeError(errorMessage(reason)); }
@@ -67,7 +72,7 @@ export function ComputesPage() {
         { id: "location", accessorFn: (compute) => compute.compute_id === "local" ? "Local" : "Remote", header: ({ column }) => <SortHeader column={column}>Location</SortHeader> },
         { id: "endpoint", accessorFn: (compute) => compute.host ? `${compute.host}:${compute.port ?? ""}` : "—", header: ({ column }) => <SortHeader column={column}>Endpoint</SortHeader> },
         { id: "connection", accessorFn: (compute) => compute.connected ? "Connected" : "Disconnected", header: ({ column }) => <SortHeader column={column}>Status</SortHeader>, cell: ({ row }) => <Badge variant={row.original.connected ? "default" : "secondary"}>{row.original.connected ? "Connected" : "Disconnected"}</Badge> },
-        { id: "actions", header: "Actions", enableSorting: false, meta: { className: "whitespace-nowrap" }, cell: ({ row }) => { const compute = row.original; return (<div className="flex flex-nowrap items-center justify-end gap-1"><Button size="icon-sm" variant="ghost" title="Edit compute" aria-label={`Edit ${compute.name}`} disabled={compute.compute_id === "local"} onClick={() => openForm(compute)}><Pencil size={15} /></Button><Button size="icon-sm" variant="ghost" title="Delete compute" aria-label={`Delete ${compute.name}`} disabled={compute.compute_id === "local"} onClick={() => void removeCompute(compute)}><Trash2 size={15} /></Button></div>); } },
+        { id: "actions", header: "Actions", enableSorting: false, meta: { className: "whitespace-nowrap" }, cell: ({ row }) => { const compute = row.original; return (<div className="flex flex-nowrap items-center justify-end gap-1"><Button size="icon-sm" variant="ghost" title={compute.connected ? "Disconnect compute" : "Connect compute"} aria-label={`${compute.connected ? "Disconnect" : "Connect"} ${compute.name}`} disabled={compute.compute_id === "local"} onClick={() => void toggleConnection(compute)}>{compute.connected ? <Unplug size={15} /> : <Plug size={15} />}</Button><Button size="icon-sm" variant="ghost" title="Edit compute" aria-label={`Edit ${compute.name}`} disabled={compute.compute_id === "local"} onClick={() => openForm(compute)}><Pencil size={15} /></Button><Button size="icon-sm" variant="ghost" title="Delete compute" aria-label={`Delete ${compute.name}`} disabled={compute.compute_id === "local"} onClick={() => void removeCompute(compute)}><Trash2 size={15} /></Button></div>); } },
       ]}
     />
     <Dialog open={formOpen} onOpenChange={(open) => { if (!open) { setEditing(null); setFormError(""); setFormOpen(false); } }}><DialogContent aria-label={editing ? "Edit compute" : "Add compute"}><DialogHeader><DialogTitle>{editing ? "Edit compute" : "Add compute"}</DialogTitle><DialogDescription>Configure the compute endpoint registered with the controller.</DialogDescription></DialogHeader><form onSubmit={saveCompute} className="space-y-3">{formError && <p role="alert" className="text-sm text-destructive">{formError}</p>}{([ ["Name","name"], ["Host","host"], ["Port","port"], ["Protocol","protocol"], ["User","user"], ["Password","password"], ["Compute ID","compute_id"] ] as const).map(([label,key]) => <Label key={key} className="grid gap-1 text-sm">{label}<Input required={key === "name" || key === "host" || key === "port"} type={key === "password" ? "password" : key === "port" ? "number" : "text"} min={key === "port" ? 1 : undefined} max={key === "port" ? 65535 : undefined} value={form[key]} onChange={(event) => setForm({ ...form, [key]: event.target.value })} /></Label>)}<DialogFooter><Button type="button" variant="outline" onClick={() => { setEditing(null); setFormError(""); setFormOpen(false); }}>Cancel</Button><Button type="submit">Save</Button></DialogFooter></form></DialogContent></Dialog>

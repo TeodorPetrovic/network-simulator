@@ -266,6 +266,9 @@ pub(crate) async fn inspected_node_status(
     node: &Value,
 ) -> Option<Result<String, RuntimeError>> {
     let id = node["node_id"].as_str().unwrap_or_default();
+    if super::super::remote_compute::is_remote(node).is_some() {
+        return None;
+    }
     match node["node_type"].as_str()? {
         "docker" => Some(
             state

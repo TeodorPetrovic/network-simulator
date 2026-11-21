@@ -61,6 +61,9 @@ pub(super) async fn create_link(
     ensure_project_exists(&mut validation, &project_id).await?;
     validate_link_in_tx(&mut validation, &project_id, &link).await?;
     validation.rollback().await?;
+    if let Some(compute_id) = super::remote_compute::link_remote_compute(&state, &project_id, &link).await? {
+        return super::remote_compute::create_remote_link(&state, &project_id, &compute_id, link).await;
+    }
     let runtime_endpoints =
         super::link_runtime::link_runtime_endpoints(state.store.pool(), &project_id, &link).await?;
     let endpoints = link["nodes"].as_array_mut().expect("validated nodes array");

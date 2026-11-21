@@ -158,6 +158,7 @@ fn router_with_client_dir(state: AppState, client_dir: &FsPath) -> Router {
         )
         .route("/v3/runtimes", get(system::runtimes))
         .route("/v3/resources/monitor", get(system::resource_monitor))
+        .route("/v3/docker/images", get(runtime_templates::list_docker_images))
         .route(
             "/v3/docker/images/pull",
             post(runtime_templates::pull_docker_image),
@@ -472,6 +473,7 @@ mod objects;
 mod project_store;
 mod projects;
 mod qemu_node;
+mod remote_compute;
 mod runtime_templates;
 mod template_profile_fields;
 mod template_profiles;

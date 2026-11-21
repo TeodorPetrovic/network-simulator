@@ -383,6 +383,28 @@ pub(super) async fn auto_idlepc(
             "Dynamips operations require a Dynamips node",
         ));
     }
+    if let Some(compute_id) = super::super::remote_compute::is_remote(&node) {
+        let client = super::super::remote_compute::RemoteClient::for_compute(&state, compute_id).await?;
+        let result = client
+            .call(
+                reqwest::Method::GET,
+                &format!("/v3/projects/{project_id}/nodes/{node_id}/dynamips/auto_idlepc"),
+                None,
+            )
+            .await?;
+        if let Some(idlepc) = result["idlepc"].as_str() {
+            let _ = update_topology_object(
+                state,
+                project_id.to_string(),
+                node_id.to_string(),
+                "node",
+                "node_id",
+                json!({"idlepc": idlepc}),
+            )
+            .await;
+        }
+        return Ok(Json(result));
+    }
     let vm = state
         .dynamips
         .vm_from_node(&node)
@@ -418,6 +440,22 @@ pub(super) async fn idlepc_proposals(
     if node["node_type"].as_str() != Some("dynamips") {
         return Err(ApiError::bad_request(
             "Dynamips operations require a Dynamips node",
+        ));
+    }
+    if let Some(compute_id) = super::super::remote_compute::is_remote(&node) {
+        let client = super::super::remote_compute::RemoteClient::for_compute(&state, compute_id).await?;
+        let result = client
+            .call(
+                reqwest::Method::GET,
+                &format!("/v3/projects/{project_id}/nodes/{node_id}/dynamips/idlepc_proposals"),
+                None,
+            )
+            .await?;
+        return Ok(Json(
+            result
+                .as_array()
+                .map(|items| items.iter().filter_map(|item| item.as_str().map(str::to_owned)).collect())
+                .unwrap_or_default(),
         ));
     }
     let vm = state

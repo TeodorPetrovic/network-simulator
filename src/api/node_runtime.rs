@@ -6,6 +6,9 @@ pub(super) async fn apply_node_lifecycle(
     node: &mut Value,
     action: NodeAction,
 ) -> Result<String, ApiError> {
+    if remote_compute::is_remote(node).is_some() {
+        return remote_compute::remote_lifecycle(state, project_id, node, action).await;
+    }
     let node_type = node
         .get("node_type")
         .and_then(Value::as_str)
@@ -343,6 +346,10 @@ pub(super) async fn stop_runtime_node(
 }
 
 pub(super) async fn cleanup_node_runtime(state: &AppState, node: &Value) -> Result<(), ApiError> {
+    if remote_compute::is_remote(node).is_some() {
+        let project_id = node["project_id"].as_str().unwrap_or_default();
+        return remote_compute::remote_delete_node(state, project_id, node).await;
+    }
     let node_type = node
         .get("node_type")
         .and_then(Value::as_str)
@@ -543,6 +550,9 @@ pub(super) async fn cleanup_link_runtime(
     project_id: &str,
     link: &Value,
 ) -> Result<(), ApiError> {
+    if link.get("remote_compute_id").and_then(Value::as_str).is_some() {
+        return remote_compute::remote_delete_link(state, project_id, link).await;
+    }
     let runtime_endpoints = link_runtime_endpoints(state.store.pool(), project_id, link)
         .await
         .unwrap_or_default();

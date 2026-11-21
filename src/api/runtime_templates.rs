@@ -22,6 +22,13 @@ pub(super) fn validate_docker_extra_configs_api(
     Ok(configs)
 }
 
+pub(super) async fn list_docker_images(
+    State(state): State<AppState>,
+) -> Result<Json<Value>, ApiError> {
+    let images = state.runtime.list_images().await.map_err(runtime_api_error)?;
+    Ok(Json(json!(images)))
+}
+
 pub(super) async fn pull_docker_image(
     State(state): State<AppState>,
     Json(body): Json<Value>,

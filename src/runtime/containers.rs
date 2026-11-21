@@ -378,6 +378,23 @@ impl DockerRuntime {
         Ok((replacement_id, image_id))
     }
 
+    /// Lists the local Docker images as `{image, image_id}` rows (dangling images are skipped).
+    pub async fn list_images(&self) -> Result<Vec<serde_json::Value>, RuntimeError> {
+        let output = self
+            .command(
+                ["images", "--no-trunc", "--format", "{{.Repository}}:{{.Tag}}\t{{.ID}}"],
+                DOCKER_TIMEOUT,
+            )
+            .await?;
+        Ok(output
+            .lines()
+            .filter_map(|line| {
+                let (image, id) = line.split_once('\t')?;
+                (!image.starts_with("<none>")).then(|| serde_json::json!({"image": image, "image_id": id}))
+            })
+            .collect())
+    }
+
     pub async fn pull_image(&self, image: &str) -> Result<String, RuntimeError> {
         validate_docker_image_reference(image)?;
         // Images built or loaded locally have no registry to pull from; use them as they are.

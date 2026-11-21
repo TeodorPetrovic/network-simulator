@@ -51,6 +51,9 @@ impl super::AppState {
             let Ok(node) = decode_json(row.get::<String, _>("object_json")) else {
                 continue;
             };
+            if super::super::remote_compute::is_remote(&node).is_some() {
+                continue;
+            }
             // A missing process reports either "stopped" or an unreachable hypervisor error.
             if matches!(
                 super::inspected_node_status(self, &node).await,

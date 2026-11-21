@@ -216,6 +216,22 @@ pub const ROUTE_RULES: &[RouteRule] = rules![
         "/docker/images/pull",
         RouteClass::Privilege("Compute.Modify")
     ),
+    ("GET", "/docker/images", RouteClass::Privilege("Compute.Audit")),
+    (
+        "POST",
+        "/computes/{compute_id}/connect",
+        RouteClass::Privilege("Compute.Modify")
+    ),
+    (
+        "GET",
+        "/computes/{compute_id}/docker/images",
+        RouteClass::Privilege("Compute.Audit")
+    ),
+    (
+        "POST",
+        "/computes/{compute_id}/docker/images/pull",
+        RouteClass::Privilege("Compute.Modify")
+    ),
     (
         "GET",
         "/marketplace/ishare2/images",

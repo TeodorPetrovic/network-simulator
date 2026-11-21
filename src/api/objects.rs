@@ -36,6 +36,9 @@ pub(super) async fn refresh_node_statuses(
         let Some(node_id) = node.get("node_id").and_then(Value::as_str) else {
             continue;
         };
+        if remote_compute::is_remote(node).is_some() {
+            continue;
+        }
         match node.get("node_type").and_then(Value::as_str) {
             Some("docker") if node.get("container_id").is_some() => {
                 let Some(statuses) = statuses.as_ref() else {
@@ -118,6 +121,7 @@ pub(super) async fn refresh_node_statuses(
         }
     }
     annotate_missing_images(state, &mut nodes).await;
+    remote_compute::refresh_remote_statuses(state, project_id, &mut nodes).await;
     nodes
 }
 
@@ -127,6 +131,9 @@ async fn annotate_missing_images(state: &AppState, nodes: &mut [Value]) {
     let qemu_dir = std::path::PathBuf::from(state.qemu.info().await.image_directory);
     let dynamips_dir = std::path::PathBuf::from(state.dynamips.info().await.image_directory);
     for node in nodes.iter_mut() {
+        if remote_compute::is_remote(node).is_some() {
+            continue;
+        }
         let (keys, dir): (&[&str], &std::path::Path) = match node["node_type"].as_str() {
             Some("qemu") => (
                 &["hda_disk_image", "hdb_disk_image", "hdc_disk_image", "hdd_disk_image", "cdrom_image", "bios_image", "kernel_image", "initrd"],

@@ -87,6 +87,9 @@ pub(super) fn router() -> Router<AppState> {
             "/v3/computes/{compute_id}/disconnect",
             post(disconnect_compute),
         )
+        .route("/v3/computes/{compute_id}/connect", post(connect_compute))
+        .route("/v3/computes/{compute_id}/docker/images", get(compute_docker_images))
+        .route("/v3/computes/{compute_id}/docker/images/pull", post(compute_pull_docker_image))
         .route("/v3/projects/load", post(load_project))
         .route("/v3/projects/{project_id}/stats", get(project_stats))
         .route(
@@ -428,12 +431,17 @@ async fn list_computes(State(state): State<AppState>) -> Result<Json<Vec<Value>>
         .get("computes")
         .and_then(Value::as_object)
     {
-        computes.extend(
-            items
-                .iter()
-                .filter(|(id, _)| id.as_str() != "local")
-                .map(|(_, value)| value.clone()),
-        );
+        let remotes: Vec<Value> = items
+            .iter()
+            .filter(|(id, _)| id.as_str() != "local")
+            .map(|(_, value)| value.clone())
+            .collect();
+        let live = futures_util::future::join_all(remotes.into_iter().map(|compute| {
+            let state = state.clone();
+            async move { live_remote_compute(&state, compute).await }
+        }))
+        .await;
+        computes.extend(live);
     }
     Ok(Json(computes))
 }
@@ -496,13 +504,32 @@ async fn mutate_remote_compute(
         return Err(ApiError::bad_request("compute already exists"));
     }
     let mut compute = body;
+    if !create {
+        // An empty password in an edit form means "keep the stored one".
+        let keep = compute["password"].as_str().is_none_or(str::is_empty);
+        if let Some(old) = computes.get(&id) {
+            if keep && old["password"].is_string() {
+                compute["password"] = old["password"].clone();
+            }
+            for key in ["connected", "auto_connect"] {
+                if compute.get(key).is_none() && old.get(key).is_some() {
+                    compute[key] = old[key].clone();
+                }
+            }
+        }
+    }
     compute["compute_id"] = json!(id);
-    compute["connected"] = json!(false);
+    if compute.get("connected").is_none() {
+        compute["connected"] = json!(false);
+    }
     computes.insert(id, compute.clone());
     sqlx::query("UPDATE controller_settings SET settings_json = ? WHERE singleton = 1")
         .bind(serde_json::to_string(&settings).map_err(internal_json_error)?)
         .execute(state.store.pool())
         .await?;
+    if let Some(object) = compute.as_object_mut() {
+        object.remove("password");
+    }
     Ok(Json(compute))
 }
 async fn create_compute(
@@ -572,21 +599,125 @@ async fn get_compute(
     if compute_id == "local" {
         Ok(Json(local_compute(&state).await?))
     } else {
-        Err(ApiError::not_found(format!(
-            "Compute {compute_id} does not exist"
-        )))
+        Ok(Json(live_remote_compute(&state, stored_compute(&state, &compute_id).await?).await))
     }
+}
+
+async fn stored_compute(state: &AppState, compute_id: &str) -> Result<Value, ApiError> {
+    let stored: String =
+        sqlx::query_scalar("SELECT settings_json FROM controller_settings WHERE singleton = 1")
+            .fetch_one(state.store.pool())
+            .await?;
+    decode_json(stored)?
+        .pointer(&format!("/computes/{compute_id}"))
+        .cloned()
+        .ok_or_else(|| ApiError::not_found(format!("Compute {compute_id} does not exist")))
+}
+
+/// Adds the live connection state of a remote compute (never exposes the stored password).
+async fn live_remote_compute(state: &AppState, mut compute: Value) -> Value {
+    let id = compute["compute_id"].as_str().unwrap_or_default().to_owned();
+    if let Some(object) = compute.as_object_mut() {
+        object.remove("password");
+    }
+    let enabled = compute["connected"].as_bool().unwrap_or(false)
+        || compute["auto_connect"].as_bool().unwrap_or(false);
+    if !enabled {
+        compute["connected"] = json!(false);
+        return compute;
+    }
+    let probe = async {
+        let client = super::remote_compute::RemoteClient::for_compute(state, &id).await?;
+        tokio::time::timeout(std::time::Duration::from_secs(4), client.probe())
+            .await
+            .map_err(|_| ApiError::new(StatusCode::GATEWAY_TIMEOUT, "compute did not answer in time"))?
+    }
+    .await;
+    match probe {
+        Ok(version) => {
+            compute["connected"] = json!(true);
+            compute["version"] = version["version"].clone();
+            compute["last_error"] = Value::Null;
+        }
+        Err(error) => {
+            compute["connected"] = json!(false);
+            compute["last_error"] = json!(error.message);
+        }
+    }
+    compute
+}
+
+async fn connect_compute(
+    State(state): State<AppState>,
+    AxumPath(compute_id): AxumPath<String>,
+) -> Result<Json<Value>, ApiError> {
+    let row: String =
+        sqlx::query_scalar("SELECT settings_json FROM controller_settings WHERE singleton = 1")
+            .fetch_one(state.store.pool())
+            .await?;
+    let mut settings = decode_json(row)?;
+    let entry = settings
+        .as_object_mut()
+        .ok_or_else(|| ApiError::bad_request("settings must be an object"))?
+        .entry("computes")
+        .or_insert(json!({}))
+        .as_object_mut()
+        .ok_or_else(|| ApiError::bad_request("computes settings must be an object"))?
+        .entry(compute_id.clone())
+        .or_insert(if compute_id == "local" { json!({}) } else { Value::Null });
+    if entry.is_null() {
+        return Err(ApiError::not_found(format!("Compute {compute_id} does not exist")));
+    }
+    entry["connected"] = json!(true);
+    if compute_id != "local" {
+        entry["auto_connect"] = json!(true);
+    }
+    sqlx::query("UPDATE controller_settings SET settings_json = ? WHERE singleton = 1")
+        .bind(serde_json::to_string(&settings).map_err(internal_json_error)?)
+        .execute(state.store.pool())
+        .await?;
+    if compute_id == "local" {
+        return Ok(Json(local_compute(&state).await?));
+    }
+    let compute = live_remote_compute(&state, stored_compute(&state, &compute_id).await?).await;
+    if compute["connected"] != json!(true) {
+        // Report why the connection failed instead of pretending it worked.
+        return Err(ApiError::new(
+            StatusCode::BAD_GATEWAY,
+            compute["last_error"].as_str().unwrap_or("compute is unreachable").to_owned(),
+        ));
+    }
+    Ok(Json(compute))
+}
+
+async fn compute_docker_images(
+    State(state): State<AppState>,
+    AxumPath(compute_id): AxumPath<String>,
+) -> Result<Json<Value>, ApiError> {
+    if compute_id == "local" {
+        let images = state.runtime.list_images().await.map_err(runtime_api_error)?;
+        return Ok(Json(json!(images)));
+    }
+    let client = super::remote_compute::RemoteClient::for_compute(&state, &compute_id).await?;
+    Ok(Json(client.call(reqwest::Method::GET, "/v3/docker/images", None).await?))
+}
+
+async fn compute_pull_docker_image(
+    State(state): State<AppState>,
+    AxumPath(compute_id): AxumPath<String>,
+    Json(body): Json<Value>,
+) -> Result<Json<Value>, ApiError> {
+    if compute_id == "local" {
+        return super::runtime_templates::pull_docker_image(State(state), Json(body)).await;
+    }
+    let client = super::remote_compute::RemoteClient::for_compute(&state, &compute_id).await?;
+    Ok(Json(client.call(reqwest::Method::POST, "/v3/docker/images/pull", Some(&body)).await?))
 }
 
 async fn disconnect_compute(
     State(state): State<AppState>,
     AxumPath(compute_id): AxumPath<String>,
 ) -> Result<Json<Value>, ApiError> {
-    if compute_id != "local" {
-        return Err(ApiError::not_found(format!(
-            "Compute {compute_id} does not exist"
-        )));
-    }
     let row: String =
         sqlx::query_scalar("SELECT settings_json FROM controller_settings WHERE singleton = 1")
             .fetch_one(state.store.pool())
@@ -594,19 +725,32 @@ async fn disconnect_compute(
     let mut settings = decode_json(row)?;
     let obj = as_object_mut(&mut settings, "stored settings must be an object")?;
     let computes = obj.entry("computes").or_insert(json!({}));
+    let known = compute_id == "local"
+        || computes.get(&compute_id).is_some_and(|compute| !compute.is_null());
+    if !known {
+        return Err(ApiError::not_found(format!("Compute {compute_id} does not exist")));
+    }
     let local = computes
         .as_object_mut()
         .ok_or_else(|| ApiError::bad_request("computes settings must be an object"))?
-        .entry("local")
+        .entry(compute_id.clone())
         .or_insert(json!({}));
-    let local = as_object_mut(local, "local compute settings must be an object")?;
+    let local = as_object_mut(local, "compute settings must be an object")?;
     local.insert("connected".into(), json!(false));
-    local.entry("auto_connect").or_insert(json!(true));
+    if compute_id == "local" {
+        local.entry("auto_connect").or_insert(json!(true));
+    } else {
+        local.insert("auto_connect".into(), json!(false));
+    }
     sqlx::query("UPDATE controller_settings SET settings_json = ? WHERE singleton = 1")
         .bind(serde_json::to_string(&settings).map_err(internal_json_error)?)
         .execute(state.store.pool())
         .await?;
-    Ok(Json(local_compute(&state).await?))
+    if compute_id == "local" {
+        Ok(Json(local_compute(&state).await?))
+    } else {
+        Ok(Json(live_remote_compute(&state, stored_compute(&state, &compute_id).await?).await))
+    }
 }
 
 #[cfg(test)]

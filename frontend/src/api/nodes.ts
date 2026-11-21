@@ -3,6 +3,15 @@ import type { Node } from "../api-types";
 import { request, jsonBody, fetchWithAuth, handleUnauthorized } from "./client";
 
 
+const TARGET_COMPUTE_KEY = "ns.targetCompute";
+/** Compute that new devices are placed on (a remote compute runs them on another host). */
+export function getTargetCompute(): string {
+  try { return window.localStorage.getItem(TARGET_COMPUTE_KEY) || "local"; } catch { return "local"; }
+}
+export function setTargetCompute(id: string) {
+  try { window.localStorage.setItem(TARGET_COMPUTE_KEY, id); } catch { /* storage unavailable */ }
+}
+
 export const nodesApi = {
     /** A file kept with the node (for Docker, `etc/network/interfaces`); null when it was never written. */
     readNodeFile: async (projectId: string, nodeId: string, path: string): Promise<string | null> => {
@@ -25,7 +34,7 @@ export const nodesApi = {
     createNode: (projectId: string, node: Omit<Node, "node_id">) =>
     request<Node>(`/projects/${projectId}/nodes`, jsonBody(node)),
     createNodeFromTemplate: (projectId: string, templateId: string, usage: { name: string; x: number; y: number; start_command?: string; startup_script?: string; idlepc?: string; mmap?: boolean; sparsemem?: boolean; auto_delete_disks?: boolean; ghost_ios?: boolean; console_auto_start?: boolean; startup_config?: string }) =>
-    request<Node>(`/projects/${projectId}/templates/${templateId}`, jsonBody(usage)),
+    request<Node>(`/projects/${projectId}/templates/${templateId}`, jsonBody({ ...(getTargetCompute() !== "local" ? { compute_id: getTargetCompute() } : {}), ...usage })),
     uploadDynamipsImage: async (file: File) => {
     const response = await fetchWithAuth(`/v3/dynamips/images/${encodeURIComponent(file.name)}`, {
       method: "POST",

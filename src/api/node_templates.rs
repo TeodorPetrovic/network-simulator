@@ -5,6 +5,9 @@ pub(super) async fn create_node(
     Path(project_id): Path<Uuid>,
     Json(node): Json<Value>,
 ) -> Result<impl IntoResponse, ApiError> {
+    if let Some(compute_id) = super::remote_compute::is_remote(&node).map(str::to_owned) {
+        return super::remote_compute::create_remote_node(&state, &project_id.to_string(), &compute_id, node).await;
+    }
     match node.get("node_type").and_then(Value::as_str) {
         Some("docker") => {
             super::docker_node::create_docker_node(state, project_id.to_string(), node).await
