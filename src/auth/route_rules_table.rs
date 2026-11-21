@@ -217,6 +217,12 @@ pub const ROUTE_RULES: &[RouteRule] = rules![
         RouteClass::Privilege("Compute.Modify")
     ),
     ("GET", "/docker/images", RouteClass::Privilege("Compute.Audit")),
+    ("GET", "/wireguard", RouteClass::Privilege("Compute.Audit")),
+    (
+        "PUT",
+        "/projects/{project_id}/links/{link_id}/wg-endpoint",
+        RouteClass::Privilege("Link.Allocate")
+    ),
     (
         "POST",
         "/computes/{compute_id}/connect",

@@ -1,6 +1,11 @@
 use super::*;
 
 impl super::AppState {
+    /// Restarts the WireGuard relays of stored cross-compute link endpoints.
+    pub async fn restore_wg_relays(&self) {
+        super::super::wg_links::restore_wg_relays(self).await;
+    }
+
     /// Reattach links for runtimes that survived a controller restart. Nodes
     /// that were stopped with the controller are attached later by their
     /// normal start lifecycle path.
@@ -44,6 +49,9 @@ impl super::AppState {
                 }
             };
             for endpoint in link["nodes"].as_array().into_iter().flatten() {
+                if endpoint.get("remote_compute_id").is_some() {
+                    continue;
+                }
                 let node_id = endpoint["node_id"].as_str().unwrap_or_default();
                 let Some(runtime_endpoint) = endpoints
                     .iter()

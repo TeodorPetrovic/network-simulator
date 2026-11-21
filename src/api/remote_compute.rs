@@ -326,13 +326,19 @@ pub(crate) async fn refresh_remote_statuses(state: &AppState, project_id: &str, 
     }
 }
 
-/// Returns the remote compute that hosts both endpoints of a link, `None` when both are local, and
-/// a conflict when the endpoints live on different computes (cross-compute tunnels are not supported).
-pub(crate) async fn link_remote_compute(
+pub(crate) enum LinkPlacement {
+    Local,
+    SameRemote(String),
+    /// Endpoints on different computes; entry `i` is the compute hosting endpoint `i`.
+    Cross(Vec<String>),
+}
+
+/// Decides where a link is built from the computes of its two endpoint nodes.
+pub(crate) async fn link_placement(
     state: &AppState,
     project_id: &str,
     link: &Value,
-) -> Result<Option<String>, ApiError> {
+) -> Result<LinkPlacement, ApiError> {
     let mut computes: Vec<String> = Vec::new();
     for endpoint in link["nodes"].as_array().into_iter().flatten() {
         let node_id = endpoint["node_id"].as_str().unwrap_or_default();
@@ -350,14 +356,12 @@ pub(crate) async fn link_remote_compute(
         computes.push(is_remote(&node).unwrap_or("local").to_owned());
     }
     if computes.iter().all(|id| id == "local") {
-        return Ok(None);
+        return Ok(LinkPlacement::Local);
     }
-    if computes.windows(2).all(|pair| pair[0] == pair[1]) {
-        return Ok(computes.into_iter().next());
+    if computes.len() == 2 && computes[0] != computes[1] {
+        return Ok(LinkPlacement::Cross(computes));
     }
-    Err(ApiError::conflict(
-        "Links between nodes on different computes are not supported yet; place both nodes on the same compute",
-    ))
+    Ok(LinkPlacement::SameRemote(computes.into_iter().next().unwrap_or_default()))
 }
 
 /// Creates the link on the remote compute that hosts both endpoints and records it locally.

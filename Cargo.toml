@@ -28,6 +28,7 @@ tokio-tungstenite = "0.29"
 hyper = { version = "1", features = ["client", "http1", "server"] }
 hyper-util = { version = "0.1", features = ["tokio"] }
 http-body-util = "0.1"
+boringtun = { version = "0.7.1", default-features = false }
 
 [dev-dependencies]
 http-body-util = "0.1"

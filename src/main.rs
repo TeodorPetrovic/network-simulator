@@ -11,6 +11,7 @@ mod runtime;
 mod storage;
 mod ubridge;
 mod vpcs;
+mod wg;
 mod web_wireshark;
 
 use std::{env, net::SocketAddr, path::Path};
@@ -65,6 +66,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     state.reconcile_node_statuses().await;
     state.open_auto_open_projects().await;
     state.reattach_running_links().await;
+    state.restore_wg_relays().await;
     let monitor_state = state.clone();
     tokio::spawn(async move {
         monitor_state.monitor_node_liveness().await;

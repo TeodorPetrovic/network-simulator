@@ -553,6 +553,7 @@ pub(super) async fn cleanup_link_runtime(
     if link.get("remote_compute_id").and_then(Value::as_str).is_some() {
         return remote_compute::remote_delete_link(state, project_id, link).await;
     }
+    wg_links::teardown_wg_link(state, project_id, link).await;
     let runtime_endpoints = link_runtime_endpoints(state.store.pool(), project_id, link)
         .await
         .unwrap_or_default();
@@ -562,6 +563,9 @@ pub(super) async fn cleanup_link_runtime(
         .into_iter()
         .flatten()
     {
+        if endpoint.get("remote_compute_id").is_some() {
+            continue;
+        }
         let node_id = endpoint["node_id"].as_str().unwrap_or_default();
         if let Some(runtime_endpoint) = runtime_endpoints
             .iter()

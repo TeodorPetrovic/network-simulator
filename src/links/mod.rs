@@ -334,6 +334,7 @@ fn link_udp_ports(link: &Value) -> Vec<u16> {
     for endpoint in link["nodes"].as_array().into_iter().flatten() {
         for key in [
             "runtime_link_port",
+            "runtime_peer_link_port",
             "runtime_adapter_port",
             "runtime_udp_port",
         ] {

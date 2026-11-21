@@ -159,6 +159,11 @@ fn router_with_client_dir(state: AppState, client_dir: &FsPath) -> Router {
         .route("/v3/runtimes", get(system::runtimes))
         .route("/v3/resources/monitor", get(system::resource_monitor))
         .route("/v3/docker/images", get(runtime_templates::list_docker_images))
+        .route("/v3/wireguard", get(wg_links::get_wireguard))
+        .route(
+            "/v3/projects/{project_id}/links/{link_id}/wg-endpoint",
+            put(wg_links::put_wg_endpoint),
+        )
         .route(
             "/v3/docker/images/pull",
             post(runtime_templates::pull_docker_image),
@@ -482,6 +487,7 @@ pub(crate) mod templates;
 mod topology;
 mod topology_listing;
 mod vpcs_node;
+mod wg_links;
 mod web_proxy;
 use consoles::parse_docker_resize_control;
 use dynamips_node::dynamips_options_from_template;
@@ -564,7 +570,12 @@ async fn validate_link_in_tx(
         .get("nodes")
         .and_then(Value::as_array)
         .ok_or_else(|| ApiError::bad_request("link must contain a nodes array"))?;
-    validate_link_shape(endpoints)?;
+    // A cross-compute half link holds only this compute's endpoint; the peer lives elsewhere.
+    if link["wg_half"].as_bool() == Some(true) && endpoints.len() == 1 {
+        validate_link_shape(&[endpoints[0].clone(), json!({"node_id": "wg-relay", "adapter_number": 0, "port_number": 0})])?;
+    } else {
+        validate_link_shape(endpoints)?;
+    }
     for endpoint in endpoints {
         let node_id = endpoint
             .get("node_id")
