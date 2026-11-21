@@ -117,7 +117,36 @@ pub(super) async fn refresh_node_statuses(
             }
         }
     }
+    annotate_missing_images(state, &mut nodes).await;
     nodes
+}
+
+/// Flags nodes whose disk/IOS images are gone so the project still opens (degraded) and the UI
+/// can show which node cannot start until the image is restored (GNS3 3.1 behaviour).
+async fn annotate_missing_images(state: &AppState, nodes: &mut [Value]) {
+    let qemu_dir = std::path::PathBuf::from(state.qemu.info().await.image_directory);
+    let dynamips_dir = std::path::PathBuf::from(state.dynamips.info().await.image_directory);
+    for node in nodes.iter_mut() {
+        let (keys, dir): (&[&str], &std::path::Path) = match node["node_type"].as_str() {
+            Some("qemu") => (
+                &["hda_disk_image", "hdb_disk_image", "hdc_disk_image", "hdd_disk_image", "cdrom_image", "bios_image", "kernel_image", "initrd"],
+                &qemu_dir,
+            ),
+            Some("dynamips") => (&["image"], &dynamips_dir),
+            _ => continue,
+        };
+        let missing: Vec<String> = keys
+            .iter()
+            .filter_map(|key| node[*key].as_str().filter(|value| !value.is_empty()))
+            .filter(|value| {
+                let path = std::path::Path::new(value);
+                !(if path.is_absolute() { path.is_file() } else { dir.join(path).is_file() })
+            })
+            .map(str::to_owned)
+            .collect();
+        node["image_missing"] = json!(!missing.is_empty());
+        node["missing_images"] = json!(missing);
+    }
 }
 
 pub(super) async fn list_objects_in_tx(

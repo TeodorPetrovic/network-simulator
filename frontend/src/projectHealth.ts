@@ -6,7 +6,7 @@ export type DeviceState = "running" | "stopped" | "suspended" | "unavailable" | 
 export type ProjectHealth = { label: string; tone: HealthTone; summary: string; counts: Record<DeviceState, number>; issues: HealthIssue[] };
 
 export function deviceState(node: Node): DeviceState {
-  if (node.runtime_missing === true || node.runtime_supported === false || ["error", "failed", "crashed", "dead"].includes(node.status ?? "")) return "unavailable";
+  if (node.runtime_missing === true || node.image_missing === true || node.runtime_supported === false || ["error", "failed", "crashed", "dead"].includes(node.status ?? "")) return "unavailable";
   if (node.status === "started") return "running";
   if (node.status === "stopped") return "stopped";
   if (node.status === "suspended") return "suspended";
@@ -19,7 +19,7 @@ export function projectHealth(topology: TopologySnapshot, connection = "connecte
   for (const node of topology.nodes) {
     const state = deviceState(node);
     counts[state]++;
-    if (state === "unavailable") issues.push({ id: node.node_id, title: node.name, nodeId: node.node_id, tone: "danger", detail: node.runtime_missing === true ? "Runtime data is missing. Check the device image or container before starting it." : node.runtime_supported === false ? "This runtime is unavailable. Check runtime support on the controller." : "The device reported a failure. Inspect its configuration and project log." });
+    if (state === "unavailable") issues.push({ id: node.node_id, title: node.name, nodeId: node.node_id, tone: "danger", detail: node.image_missing === true ? `Image missing: ${(Array.isArray(node.missing_images) ? node.missing_images : []).join(", ")}. The project is open, but this device cannot start until the image is restored.` : node.runtime_missing === true ? "Runtime data is missing. Check the device image or container before starting it." : node.runtime_supported === false ? "This runtime is unavailable. Check runtime support on the controller." : "The device reported a failure. Inspect its configuration and project log." });
     else if (state === "unknown") issues.push({ id: node.node_id, title: node.name, nodeId: node.node_id, tone: "warning", detail: `Device state is ${node.status || "unknown"}. Refresh the topology to check its current state.` });
     else if (state === "suspended") issues.push({ id: node.node_id, title: node.name, nodeId: node.node_id, tone: "warning", detail: "Device is suspended. Resume it when you want it to participate in the lab." });
     if (node.isolated === true) issues.push({ id: `${node.node_id}-isolated`, title: node.name, nodeId: node.node_id, tone: "warning", detail: "Device interfaces are isolated. Reconnect them from the device menu when ready." });

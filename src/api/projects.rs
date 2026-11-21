@@ -208,12 +208,17 @@ pub(super) async fn open_project_lifecycle(
         .await?
         .0;
     if project["auto_start"].as_bool().unwrap_or(false) {
-        controller_routes::bulk_nodes(
+        // A node that cannot start (for example a missing image) must not stop the project from
+        // opening: the project opens degraded and the other nodes still start.
+        if let Err(error) = controller_routes::bulk_nodes(
             axum::extract::State(state),
             axum::extract::Path(project_id),
             NodeAction::Start,
         )
-        .await?;
+        .await
+        {
+            tracing::warn!(error = %error.message, %project_id, "some nodes could not start while opening the project");
+        }
     }
     Ok(project)
 }

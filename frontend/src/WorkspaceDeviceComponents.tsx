@@ -64,7 +64,7 @@ export function NodeInspector({ node, onLifecycle, onOpenConsole, onRename, onCo
     {node.node_type === "iou" && node.runtime_supported === false && <p role="status" className="mt-1 text-warning">IOU configuration is saved with this project. Install an IOU runtime binary to start this node.</p>}
     <div className="mt-2 grid grid-cols-2 gap-1 [&>button]:w-full">
       {configurable && <Button variant="outline" size="xs" onClick={onConfigure}><Settings2 />Configure</Button>}
-      {canApplyLifecycle(node, "start") && <Button size="xs" disabled={Boolean(node.runtime_missing)} onClick={() => onLifecycle(node.node_id, "start")}><Play />Start</Button>}
+      {canApplyLifecycle(node, "start") && <Button size="xs" disabled={Boolean(node.runtime_missing || node.image_missing)} onClick={() => onLifecycle(node.node_id, "start")}><Play />Start</Button>}
       {canApplyLifecycle(node, "stop") && <Button variant="outline" size="xs" onClick={() => onLifecycle(node.node_id, "stop")}><Power />Stop</Button>}
       {canOpenConsole && <Button variant="outline" size="xs" onClick={() => onOpenConsole(node)}><Terminal />Open console</Button>}
       {canApplyLifecycle(node, "suspend") && <Button variant="outline" size="xs" onClick={() => onLifecycle(node.node_id, "suspend")} aria-label="Suspend device"><Pause />Suspend</Button>}

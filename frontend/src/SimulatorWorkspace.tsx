@@ -376,7 +376,7 @@ export function SimulatorWorkspace(props: SimulatorWorkspaceProps) {
     try {
       for (const source of copied.nodes) {
         const payload: Record<string, unknown> = { ...source };
-        for (const key of ["node_id", "project_id", "container_id", "image_digest", "status", "locked", "runtime_missing", "runtime_overlay", "runtime_qmp_socket", "runtime_serial_socket", "runtime_pid_file", "runtime_log_file", "console_host", "console_port"]) delete payload[key];
+        for (const key of ["node_id", "project_id", "container_id", "image_digest", "status", "locked", "runtime_missing", "image_missing", "missing_images", "runtime_overlay", "runtime_qmp_socket", "runtime_serial_socket", "runtime_pid_file", "runtime_log_file", "console_host", "console_port"]) delete payload[key];
         const baseName = `${source.name} copy`;
         const names = new Set([...topology.nodes, ...created].map((node) => node.name));
         let name = baseName, suffix = 2;
