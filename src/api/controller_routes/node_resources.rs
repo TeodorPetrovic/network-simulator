@@ -41,7 +41,43 @@ pub(super) async fn duplicate_node(
     sqlx::query("INSERT INTO node_files(project_id,node_id,file_path,contents) SELECT ?,?,file_path,contents FROM node_files WHERE project_id=? AND node_id=?")
         .bind(project_id.to_string()).bind(new_node_id).bind(project_id.to_string()).bind(node_id.to_string())
         .execute(state.store.pool()).await?;
+    copy_node_runtime_data(&project_id.to_string(), &node_id.to_string(), new_node_id).await?;
     Ok((StatusCode::CREATED, Json(created)).into_response())
+}
+
+/// Gives a duplicated node its own copy of the source node's runtime directory (qcow2 overlay,
+/// nvram, startup-config), so the two nodes never share disk state.
+pub(super) async fn copy_node_runtime_data(
+    project_id: &str,
+    source_node_id: &str,
+    new_node_id: &str,
+) -> Result<(), ApiError> {
+    let data = crate::image_paths::instance_data_directory();
+    for kind in snapshots::RUNTIME_KINDS {
+        let source = data.join(kind).join(project_id).join(source_node_id);
+        let target = data.join(kind).join(project_id).join(new_node_id);
+        if !tokio::fs::metadata(&source).await.is_ok_and(|meta| meta.is_dir()) {
+            continue;
+        }
+        let _ = tokio::fs::remove_dir_all(&target).await;
+        snapshots::copy_tree(&source, &target).await?;
+        clean_copied_runtime_dir(&target, source_node_id, new_node_id).await;
+    }
+    Ok(())
+}
+/// Drops stale process files from a copied runtime directory and renames files named after the
+/// source node (for example the `<node_id>.qcow2` overlay) to the new node id.
+pub(super) async fn clean_copied_runtime_dir(target: &std::path::Path, source_node_id: &str, new_node_id: &str) {
+    let Ok(mut entries) = tokio::fs::read_dir(target).await else { return };
+    while let Ok(Some(entry)) = entries.next_entry().await {
+        let name = entry.file_name().to_string_lossy().to_string();
+        let path = entry.path();
+        if name.ends_with(".pid") || name.ends_with(".sock") || name.ends_with(".log") {
+            let _ = tokio::fs::remove_file(&path).await;
+        } else if name.contains(source_node_id) {
+            let _ = tokio::fs::rename(&path, path.with_file_name(name.replace(source_node_id, new_node_id))).await;
+        }
+    }
 }
 pub(super) async fn set_node_isolated(
     State(state): State<AppState>,

@@ -169,7 +169,7 @@ pub(super) async fn restore_snapshot(
     Ok(Json(project))
 }
 
-const RUNTIME_KINDS: [&str; 3] = ["qemu", "vpcs", "dynamips"];
+pub(super) const RUNTIME_KINDS: [&str; 3] = ["qemu", "vpcs", "dynamips"];
 
 fn snapshot_runtime_root(project_id: &str, snapshot_id: &str) -> std::path::PathBuf {
     crate::image_paths::instance_data_directory()
@@ -178,7 +178,7 @@ fn snapshot_runtime_root(project_id: &str, snapshot_id: &str) -> std::path::Path
         .join(snapshot_id)
 }
 
-async fn copy_tree(from: &std::path::Path, to: &std::path::Path) -> Result<(), ApiError> {
+pub(super) async fn copy_tree(from: &std::path::Path, to: &std::path::Path) -> Result<(), ApiError> {
     if let Some(parent) = to.parent() {
         tokio::fs::create_dir_all(parent).await.map_err(snapshot_io_error)?;
     }

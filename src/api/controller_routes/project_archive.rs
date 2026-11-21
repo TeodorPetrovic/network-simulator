@@ -458,6 +458,14 @@ pub(super) async fn duplicate_project(
             Uuid::new_v4().to_string(),
         );
     }
+    let node_copies: Vec<(String, String)> = rows
+        .iter()
+        .filter(|row| row.get::<String, _>("kind") == "node")
+        .filter_map(|row| {
+            let old = row.get::<String, _>("object_id");
+            ids.get(&old).map(|new| (old, new.clone()))
+        })
+        .collect();
     let mut tx = state.store.begin_write().await?;
     let name = new_project["name"].as_str().unwrap_or("Project");
     sqlx::query("INSERT INTO projects(project_id,name,status,project_json) VALUES(?,?,?,?)")
@@ -517,7 +525,33 @@ pub(super) async fn duplicate_project(
     let event = Store::append_event(&mut tx, &new_id, "project.created", &new_project).await?;
     tx.commit().await?;
     state.store.publish(event);
+    for (old_node, new_node) in &node_copies {
+        copy_project_node_runtime_data(&pid, &new_id, old_node, new_node).await?;
+    }
     Ok((StatusCode::CREATED, Json(new_project)).into_response())
+}
+
+/// Copies one node's runtime directory from the source project into the duplicated project.
+async fn copy_project_node_runtime_data(
+    source_project: &str,
+    new_project: &str,
+    source_node: &str,
+    new_node: &str,
+) -> Result<(), ApiError> {
+    let data = crate::image_paths::instance_data_directory();
+    for kind in snapshots::RUNTIME_KINDS {
+        let source = data.join(kind).join(source_project).join(source_node);
+        if !tokio::fs::metadata(&source).await.is_ok_and(|meta| meta.is_dir()) {
+            continue;
+        }
+        let target = data.join(kind).join(new_project).join(new_node);
+        if let Some(parent) = target.parent() {
+            let _ = tokio::fs::create_dir_all(parent).await;
+        }
+        snapshots::copy_tree(&source, &target).await?;
+        node_resources::clean_copied_runtime_dir(&target, source_node, new_node).await;
+    }
+    Ok(())
 }
 
 /// Move `<node_type>/<old node id>/<path>` entries out of the project files and key them by the
