@@ -3,7 +3,7 @@ import { Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { NativeSelect } from "@/components/ui/native-select";
+import { OptionSelect } from "@/components/ui/option-select";
 import { api } from "../api";
 import type { LlmConfig, LlmProvider } from "../api";
 
@@ -38,7 +38,7 @@ export function CopilotSettings({ configs, onChanged, onDone }: { configs: LlmCo
       <Button size="icon-xs" variant="ghost" aria-label={`Delete ${config.name}`} onClick={() => void api.deleteLlmConfig(config.config_id).then(onChanged)}><Trash2 /></Button>
     </div>)}
     <h3 className="text-sm font-semibold">Add a model</h3>
-    <Label className="grid gap-2">Provider<NativeSelect value={provider} onChange={(event) => choose(event.target.value as LlmProvider)}><option value="anthropic">Anthropic</option><option value="openai">OpenAI-compatible</option><option value="ollama">Ollama (local)</option></NativeSelect></Label>
+    <Label className="grid gap-2">Provider<OptionSelect value={provider} onValueChange={(value) => choose(value as LlmProvider)} options={[{ value: "anthropic", label: "Anthropic" }, { value: "openai", label: "OpenAI-compatible" }, { value: "ollama", label: "Ollama (local)" }]} /></Label>
     <Label className="grid gap-2">Model<Input value={model} onChange={(event) => setModel(event.target.value)} /></Label>
     {provider !== "anthropic" && <Label className="grid gap-2">Base URL<Input value={baseUrl} placeholder="https://api.openai.com/v1" onChange={(event) => setBaseUrl(event.target.value)} /></Label>}
     <Label className="grid gap-2">API key<Input type="password" autoComplete="off" value={apiKey} placeholder={PRESETS[provider].hint} onChange={(event) => setApiKey(event.target.value)} /></Label>

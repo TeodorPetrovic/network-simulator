@@ -17,7 +17,6 @@ import { Route as ConnectRouteImport } from './routes/connect'
 import { Route as ConsoleRouteImport } from './routes/console'
 import { Route as DesktopRouteImport } from './routes/desktop'
 import { Route as EmbedRouteImport } from './routes/embed'
-import { Route as InstalledSoftwareRouteImport } from './routes/installed-software'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as PreferencesRouteImport } from './routes/preferences'
 import { Route as SettingsRouteImport } from './routes/settings'
@@ -71,11 +70,6 @@ const DesktopRoute = DesktopRouteImport.update({
 const EmbedRoute = EmbedRouteImport.update({
   id: '/embed',
   path: '/embed',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const InstalledSoftwareRoute = InstalledSoftwareRouteImport.update({
-  id: '/installed-software',
-  path: '/installed-software',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LoginRoute = LoginRouteImport.update({
@@ -159,7 +153,6 @@ export interface FileRoutesByFullPath {
   '/console': typeof ConsoleRoute
   '/desktop': typeof DesktopRoute
   '/embed': typeof EmbedRoute
-  '/installed-software': typeof InstalledSoftwareRoute
   '/login': typeof LoginRoute
   '/preferences': typeof PreferencesRoute
   '/settings': typeof SettingsRoute
@@ -184,7 +177,6 @@ export interface FileRoutesByTo {
   '/console': typeof ConsoleRoute
   '/desktop': typeof DesktopRoute
   '/embed': typeof EmbedRoute
-  '/installed-software': typeof InstalledSoftwareRoute
   '/login': typeof LoginRoute
   '/preferences': typeof PreferencesRoute
   '/settings': typeof SettingsRoute
@@ -210,7 +202,6 @@ export interface FileRoutesById {
   '/console': typeof ConsoleRoute
   '/desktop': typeof DesktopRoute
   '/embed': typeof EmbedRoute
-  '/installed-software': typeof InstalledSoftwareRoute
   '/login': typeof LoginRoute
   '/preferences': typeof PreferencesRoute
   '/settings': typeof SettingsRoute
@@ -237,7 +228,6 @@ export interface FileRouteTypes {
     | '/console'
     | '/desktop'
     | '/embed'
-    | '/installed-software'
     | '/login'
     | '/preferences'
     | '/settings'
@@ -262,7 +252,6 @@ export interface FileRouteTypes {
     | '/console'
     | '/desktop'
     | '/embed'
-    | '/installed-software'
     | '/login'
     | '/preferences'
     | '/settings'
@@ -287,7 +276,6 @@ export interface FileRouteTypes {
     | '/console'
     | '/desktop'
     | '/embed'
-    | '/installed-software'
     | '/login'
     | '/preferences'
     | '/settings'
@@ -313,7 +301,6 @@ export interface RootRouteChildren {
   ConsoleRoute: typeof ConsoleRoute
   DesktopRoute: typeof DesktopRoute
   EmbedRoute: typeof EmbedRoute
-  InstalledSoftwareRoute: typeof InstalledSoftwareRoute
   LoginRoute: typeof LoginRoute
   PreferencesRoute: typeof PreferencesRoute
   SettingsRoute: typeof SettingsRoute
@@ -385,13 +372,6 @@ declare module '@tanstack/react-router' {
       path: '/embed'
       fullPath: '/embed'
       preLoaderRoute: typeof EmbedRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/installed-software': {
-      id: '/installed-software'
-      path: '/installed-software'
-      fullPath: '/installed-software'
-      preLoaderRoute: typeof InstalledSoftwareRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/login': {
@@ -515,7 +495,6 @@ const rootRouteChildren: RootRouteChildren = {
   ConsoleRoute: ConsoleRoute,
   DesktopRoute: DesktopRoute,
   EmbedRoute: EmbedRoute,
-  InstalledSoftwareRoute: InstalledSoftwareRoute,
   LoginRoute: LoginRoute,
   PreferencesRoute: PreferencesRoute,
   SettingsRoute: SettingsRoute,

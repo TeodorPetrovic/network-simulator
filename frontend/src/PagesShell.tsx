@@ -2,7 +2,7 @@ import { Brand } from "@/components/brand";
 import type { ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { cn } from "@/lib/utils";
-import { Activity, Boxes, Cpu, FolderOpen, HardDrive, Network, Settings2, ShieldCheck, UserRound } from "lucide-react";
+import { Activity, Boxes, FolderOpen, HardDrive, Network, Settings2, ShieldCheck, UserRound } from "lucide-react";
 
 const sections = [
   { to: "/", label: "Projects", icon: FolderOpen },
@@ -13,7 +13,6 @@ const sections = [
   { to: "/access/users", label: "Access", icon: ShieldCheck },
   { to: "/user-settings", label: "My account", icon: UserRound },
   { to: "/system-status", label: "System status", icon: Activity },
-  { to: "/installed-software", label: "Installed software", icon: Cpu },
 ] as const;
 
 export function PagesShell({ children, active, fromProject }: { children: ReactNode; active: string; fromProject?: string }) {

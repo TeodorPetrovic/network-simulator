@@ -7,7 +7,6 @@ import { ProjectsPage } from "./ProjectsPage";
 import { PreferencesPage } from "./PreferencesPage";
 import { SettingsPage } from "./SettingsPage";
 import { SystemStatusPage } from "./SystemStatusPage";
-import { InstalledSoftwarePage } from "./InstalledSoftwarePage";
 import { ComputesPage } from "./ComputesPage";
 
 const it = (name: string, fn: any, timeout = 15_000) => registerTest(name, fn, timeout);
@@ -167,13 +166,8 @@ describe("PAGES parity routes", () => {
   it("shows live status metrics and installed binary availability", async () => {
     renderPage(SystemStatusPage);
     expect(await screen.findByText("22.0%", { exact: true })).toBeInTheDocument();
-    expect(await screen.findByText("Runtime availability")).toBeInTheDocument();
-    cleanup();
-    renderPage(InstalledSoftwarePage);
+    expect(await screen.findByText("Installed software")).toBeInTheDocument();
     expect(await screen.findByText("Docker Engine")).toBeInTheDocument();
-    const installButtons = screen.getAllByRole("button", { name: /Install unavailable/ });
-    expect(installButtons.length).toBeGreaterThan(0);
-    installButtons.forEach((button) => expect(button).toBeDisabled());
   });
 
   it("reports compute management as unavailable when the backend route is not ready", async () => {
