@@ -32,6 +32,16 @@ describe("floating console dock", () => {
     fireEvent.click(screen.getAllByRole("button", { name: "Restore console dock" }).at(-1)!);
     expect(minimized.onRestore).toHaveBeenCalledOnce();
   });
+  it("pulls an off-screen saved position back into the window and resets on demand", () => {
+    localStorage.setItem("ns.console.float", JSON.stringify({ x: 99999, y: -500, width: 620, height: 300 }));
+    render(<ConsoleDock {...props()} />);
+    const dock = screen.getByLabelText("Device consoles");
+    expect(parseInt(dock.style.left)).toBeLessThanOrEqual(window.innerWidth - 620);
+    expect(parseInt(dock.style.top)).toBeGreaterThanOrEqual(0);
+    fireEvent.click(screen.getByRole("button", { name: "Reset console position" }));
+    expect(JSON.parse(localStorage.getItem("ns.console.float")!).x).toBeGreaterThanOrEqual(0);
+    expect(screen.getByLabelText("Move console dock")).toBeTruthy();
+  });
 });
 
 describe("Docker console resize control frame", () => {

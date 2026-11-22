@@ -3,7 +3,7 @@ import { popOutWindow, useFloatingFront } from "./floating";
 import { FitAddon } from "@xterm/addon-fit";
 import { Terminal as Xterm } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
-import { ChevronDown, ChevronUp, Terminal, X, ExternalLink } from "lucide-react";
+import { ChevronDown, ChevronUp, Terminal, X, ExternalLink, RotateCcw } from "lucide-react";
 import { dockerAuxConsoleUrl, dockerConsoleUrl, dynamipsConsoleUrl, qemuConsoleUrl, vpcsConsoleUrl } from "./api";
 import { Button } from "@/components/ui/button";
 
@@ -51,12 +51,34 @@ export function ConsoleDock({
   onClose: (nodeId: string) => void;
 }) {
   const defaultPosition = () => { const width = 620, height = 300; const w = typeof window === "undefined" ? 1500 : window.innerWidth; const h = typeof window === "undefined" ? 900 : window.innerHeight; return { x: Math.max(8, w - width - 270), y: Math.max(8, h - height - 48), width, height }; };
-  const [position, setPosition] = useState(() => { const d = defaultPosition(); try { const v = JSON.parse(localStorage.getItem("ns.console.float") ?? "{}"); return { x: v.x ?? d.x, y: v.y ?? d.y, width: v.width ?? d.width, height: v.height ?? d.height }; } catch { return d; } });
+  const clampPos = (p: { x: number; y: number; width: number; height: number }) => {
+    const vw = typeof window === "undefined" ? 1500 : window.innerWidth, vh = typeof window === "undefined" ? 900 : window.innerHeight;
+    const width = Math.max(Math.min(360, vw), Math.min(p.width, vw)), height = Math.max(Math.min(160, vh), Math.min(p.height, vh - 8));
+    return { x: Math.max(0, Math.min(vw - width, p.x)), y: Math.max(0, Math.min(vh - height, p.y)), width, height };
+  };
+  const [position, setPosition] = useState(() => { const d = defaultPosition(); try { const v = JSON.parse(localStorage.getItem("ns.console.float") ?? "{}"); return clampPos({ x: v.x ?? d.x, y: v.y ?? d.y, width: v.width ?? d.width, height: v.height ?? d.height }); } catch { return clampPos(d); } });
   useEffect(() => { try { localStorage.setItem("ns.console.float", JSON.stringify({...position,minimized,open:true})); } catch {} }, [position, minimized]);
   const { z, front } = useFloatingFront();
   const resize = useRef<{ x: number; y: number; width: number; height: number; userSelect: string } | null>(null);
   const save = (next: typeof position) => { setPosition(next); try { localStorage.setItem("ns.console.float", JSON.stringify({...next,minimized,open:true})); } catch {} };
   const PILL = 148;
+  const snap = (mode: "reset" | "left" | "right" | "bottom" | "max") => {
+    const vw = window.innerWidth, vh = window.innerHeight;
+    const d = defaultPosition();
+    save(clampPos(mode === "reset" ? d : mode === "left" ? { x: 0, y: 0, width: vw / 2, height: vh } : mode === "right" ? { x: vw / 2, y: 0, width: vw / 2, height: vh }
+      : mode === "bottom" ? { x: 0, y: vh * 0.55, width: vw, height: vh * 0.45 } : { x: 0, y: 0, width: vw, height: vh }));
+  };
+  useEffect(() => {
+    const onResize = () => setPosition((p) => clampPos(p));
+    // Ctrl+Alt+Home resets the dock; Ctrl+Alt+Left/Right/Down/Up snap it to the left half, right half, bottom or whole window.
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey && e.altKey)) return;
+      const mode = ({ Home: "reset", ArrowLeft: "left", ArrowRight: "right", ArrowDown: "bottom", ArrowUp: "max" } as const)[e.key as "Home"];
+      if (mode) { e.preventDefault(); snap(mode); }
+    };
+    window.addEventListener("resize", onResize); window.addEventListener("keydown", onKey);
+    return () => { window.removeEventListener("resize", onResize); window.removeEventListener("keydown", onKey); };
+  });
   const beginDrag = (event: React.PointerEvent) => {
     if (event.button !== 0) return;
     // Anchor on what is drawn: the whole window, or the pill at the window's bottom-right corner.
@@ -94,7 +116,7 @@ export function ConsoleDock({
   };
   const left = minimized ? position.x + position.width - PILL : position.x;
   return <section onPointerDownCapture={front} style={{ left, top: position.y, width: minimized ? PILL : position.width, height: minimized ? 36 : position.height, zIndex: z }} className={`fixed z-40 flex flex-col overflow-hidden border border-border bg-card text-card-foreground shadow-xl ${minimized ? "rounded-full" : "rounded-lg"}`} aria-label="Device consoles">
-    <header className={`flex select-none touch-none cursor-grab items-stretch justify-between active:cursor-grabbing ${minimized ? "h-9 pl-3 pr-1" : "h-9 border-b border-border"}`} onPointerDown={(event) => { if ((event.target as HTMLElement).closest("button")) return; beginDrag(event); }}>
+    <header className={`flex select-none touch-none cursor-grab items-stretch justify-between active:cursor-grabbing ${minimized ? "h-9 pl-3 pr-1" : "h-9 border-b border-border"}`} onDoubleClick={(event) => { if (!(event.target as HTMLElement).closest("button")) snap("reset"); }} onPointerDown={(event) => { if ((event.target as HTMLElement).closest("button")) return; beginDrag(event); }}>
       {minimized
         ? <div className="flex items-center gap-2 whitespace-nowrap text-xs text-muted-foreground"><Terminal size={14} />Console{targets.length ? ` · ${targets.length}` : ""}</div>
         : <div className="flex min-w-0 overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="tablist" aria-label="Open consoles">
@@ -104,6 +126,7 @@ export function ConsoleDock({
           </div>)}
         </div>}
       <div className="flex items-center gap-0.5 px-1">
+        <Button variant="ghost" size="icon-sm" aria-label="Reset console position" title="Snap back to default size and position (Ctrl+Alt+Home)" onClick={() => snap("reset")}><RotateCcw /></Button>
         {!minimized && activeNodeId && <Button variant="ghost" size="icon-sm" aria-label="Pop out console" title="Open this console in a new window" onClick={() => { const t = targets.find((item) => item.id === activeNodeId); if (!t) return; const q = new URLSearchParams({ projectId: t.projectId, nodeId: t.nodeId, nodeName: t.nodeName, nodeType: t.nodeType, ...(t.auxiliary ? { auxiliary: "1" } : {}) }); popOutWindow(`/console?${q}`, 820, 520, t.nodeName); onClose(t.id); }}><ExternalLink /></Button>}
         {minimized
           ? <Button variant="ghost" size="icon-sm" className="rounded-full" onClick={onRestore} aria-label="Restore console dock"><ChevronUp /></Button>
@@ -113,6 +136,7 @@ export function ConsoleDock({
     <div className={`relative flex min-h-0 flex-1 ${minimized ? "hidden" : ""}`}>
       {targets.length ? targets.map((target) => <ConsoleSession key={target.id} target={target} active={target.id === activeNodeId && !minimized} />) : <div className="grid min-h-0 flex-1 place-items-center text-[11px] text-muted-foreground">Console · Open a device console to start a session.</div>}
     </div>
+    {!minimized && <footer className="flex h-5 shrink-0 cursor-grab touch-none select-none items-center justify-between border-t border-border bg-muted/40 px-2 text-[10px] text-muted-foreground active:cursor-grabbing" aria-label="Move console dock" onDoubleClick={() => snap("reset")} onPointerDown={beginDrag}><span>Drag to move · double-click to reset</span><span>Ctrl+Alt+Home reset · Ctrl+Alt+←/→/↓/↑ snap</span></footer>}
     {!minimized && <>{([["n", "top-0 left-2 right-2 h-1.5 cursor-ns-resize"], ["s", "bottom-0 left-2 right-2 h-1.5 cursor-ns-resize"], ["e", "right-0 top-2 bottom-2 w-1.5 cursor-ew-resize"], ["w", "left-0 top-2 bottom-2 w-1.5 cursor-ew-resize"], ["nw", "top-0 left-0 size-3 cursor-nwse-resize"], ["ne", "top-0 right-0 size-3 cursor-nesw-resize"], ["sw", "bottom-0 left-0 size-3 cursor-nesw-resize"], ["se", "bottom-0 right-0 size-3 cursor-nwse-resize"]] as const).map(([edge, cls]) => <div key={edge} className={`absolute z-20 touch-none ${cls}`} role="separator" aria-label={edge === "se" ? "Resize console dock" : `Resize console ${edge}`} onPointerDown={beginResize(edge)} />)}</>}
   </section>;
 }
