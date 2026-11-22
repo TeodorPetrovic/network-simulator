@@ -142,6 +142,8 @@ export function ConsoleDock({
   </section>;
 }
 
+const SERIAL_COLUMNS = 80;
+
 export function ConsoleSession({ target, active }: { target: ConsoleTarget; active: boolean }) {
   const terminalElement = useRef<HTMLDivElement>(null);
   const fitRef = useRef<FitAddon | null>(null);
@@ -153,6 +155,7 @@ export function ConsoleSession({ target, active }: { target: ConsoleTarget; acti
   const auxiliary = Boolean(target.auxiliary);
   const vpcs = target.nodeType === "vpcs";
   const dynamips = target.nodeType === "dynamips";
+  const serialFixedWidth = !docker && !vpcs && !dynamips;
 
   useEffect(() => {
     if (!terminalElement.current) return;
@@ -180,7 +183,12 @@ export function ConsoleSession({ target, active }: { target: ConsoleTarget; acti
     };
     const fitVisibleTerminal = () => {
       if (terminalElement.current?.offsetWidth && terminalElement.current.offsetHeight) {
-        fit.fit();
+        if (serialFixedWidth) {
+          // A serial console (RouterOS, ...) measures the terminal once at login and never again. Any other width makes
+          // its line editor redraw at the wrong column, so backspace in the middle of a command duplicates text.
+          const size = fit.proposeDimensions?.();
+          if (size && Number.isFinite(size.rows)) terminal.resize(SERIAL_COLUMNS, Math.max(5, size.rows));
+        } else fit.fit();
         sendResize();
       }
     };
@@ -245,7 +253,7 @@ export function ConsoleSession({ target, active }: { target: ConsoleTarget; acti
       fitRef.current = null;
       terminalRef.current = null;
     };
-  }, [auxiliary, docker, dynamips, target.nodeId, target.projectId, vpcs]);
+  }, [auxiliary, docker, dynamips, serialFixedWidth, target.nodeId, target.projectId, vpcs]);
 
   useEffect(() => {
     if (target.reconnect) reconnectRef.current?.();

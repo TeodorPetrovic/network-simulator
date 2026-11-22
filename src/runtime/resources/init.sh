@@ -50,4 +50,16 @@ done
 # configure network interfaces
 ifup -a -f
 
+# Without a default route Linux refuses to send to 255.255.255.255 (ENETUNREACH). Tools that discover or
+# connect over broadcast (WinBox "MAC" connections, DHCP/MNDP clients) then time out, so give the first
+# addressed interface a limited-broadcast route.
+if [ -z "$(ip -4 route show default 2>/dev/null)" ]; then
+	sed -n 's/^ *\(eth[0-9]*\):.*/\1/p' < /proc/net/dev | while read dev; do
+		if ip -4 addr show dev $dev 2>/dev/null | grep -q 'inet '; then
+			ip route add 255.255.255.255/32 dev $dev 2>/dev/null
+			break
+		fi
+	done
+fi
+
 exec su ${GNS3_USER-root} -p -- /gns3/run-cmd.sh "$OLD_PATH" "$@"
