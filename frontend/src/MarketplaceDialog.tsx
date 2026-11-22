@@ -161,7 +161,7 @@ export function MarketplaceDialog({ onClose }: { onClose: () => void }) {
                 {loading && <p className="py-5 text-center text-xs text-muted-foreground">Searching GNS3 catalog…</p>}
               </div>
             </ScrollArea>
-            <ScrollArea className="h-full min-h-0 min-w-0"><div className="p-5">
+            <ScrollArea className="h-full min-h-0 min-w-0 [&_[data-radix-scroll-area-viewport]>div]:!block"><div className="p-5">
               {selectedAppliance ? <ApplianceDetails appliance={selectedAppliance} localTemplates={localTemplates} suggestions={imageSuggestions} suggestionsLoading={suggestionsLoading} downloading={downloading} downloadResult={downloadResult} downloadedRequirement={downloadedRequirement} importing={importing} importResult={importResult} onDownload={(image, filename) => void downloadImage(image, filename)} onImport={() => void importDefinition()} /> : <EmptySearch text="Choose an appliance to inspect its runtime, image files, and import status." />}
             </div></ScrollArea>
           </div>
@@ -178,7 +178,7 @@ export function MarketplaceDialog({ onClose }: { onClose: () => void }) {
                 {loading && <p className="py-5 text-center text-xs text-muted-foreground">Searching iShare2 catalog…</p>}
               </div>
             </ScrollArea>
-            <ScrollArea className="h-full min-h-0 min-w-0"><div className="space-y-4 p-5">
+            <ScrollArea className="h-full min-h-0 min-w-0 [&_[data-radix-scroll-area-viewport]>div]:!block"><div className="space-y-4 p-5">
               <div><Badge variant="outline">iShare2 / LabHub</Badge><h3 className="mt-3 text-base font-semibold">Global image downloads</h3><p className="mt-2 text-sm leading-relaxed text-muted-foreground">Supported QEMU disks and Dynamips IOS images are downloaded into this controller’s global image library and validated locally.</p></div>
               <Card className="p-3 text-xs leading-relaxed text-muted-foreground shadow-none">Only download images you are licensed to use. IOL search is catalog metadata only; this simulator does not run IOL images. GNS3 appliance definitions remain separate from vendor disk files.</Card>
               {downloadResult && <Card className="p-3 text-xs leading-relaxed" role="status"><b>Download complete: {downloadResult.name}</b><p className="mt-1">Files: {downloadResult.files.join(", ")}</p><p>Saved to {downloadResult.image_directory}. Reopen Add device to use the new image.</p></Card>}

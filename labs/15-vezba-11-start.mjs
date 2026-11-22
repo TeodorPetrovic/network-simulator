@@ -28,7 +28,7 @@ export async function build(lab) {
   await frr("spine2", "SPINE2", 150, -150, "multilayer_switch");
   await frr("leaf1r", "LEAF1-R", -330, 0, "router");
   await frr("leaf2r", "LEAF2-R", 330, 0, "router");
-  await lab.imageDevice("gw", "ns-labs/frr-lab:latest", { name: "GW", x: 0, y: -300, set: { adapters: 3 } });
+  await lab.device("gw", "frr-docker.gns3a", { name: "GW", x: 0, y: -300, set: { adapters: 3 } });
   await symbol(lab, "gw", "router_firewall");
   await lab.imageDevice("ext", "ns-labs/services:latest", { name: "EXT", x: 0, y: -450, set: { adapters: 1 } });
   await symbol(lab, "ext", "cloud");

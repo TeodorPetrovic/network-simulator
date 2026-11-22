@@ -1,13 +1,13 @@
 
 export const id = "14-vezba-10-start";
 export const title = "Vežba 10 – BGP (početni projekat)";
-export const summary = "Topologija Vežbe 10 sa kablovima, bez ikakvog podešavanja: FRR1-3 (frrouting/frr), MikroTik CHR R-A, PC1 i WEB (VPCS).";
-export const appliances = [];
-export const needs = ["frrouting/frr:latest"];
-export const readme = `Čvorovi i kablovi su postavljeni kao u tabeli Vežbe 10; ništa nije podešeno. FRR čvorovi su frrouting/frr sa komandom /bin/sh, R-A je CHR 7.x.`;
+export const summary = "Topologija Vežbe 10 sa kablovima, bez ikakvog podešavanja: FRR1-3 (FRRDocker (gns3/frr)), MikroTik CHR R-A, PC1 i WEB (VPCS).";
+export const appliances = ["frr-docker.gns3a"];
+export const needs = [];
+export const readme = `Čvorovi i kablovi su postavljeni kao u tabeli Vežbe 10; ništa nije podešeno. FRR čvorovi su appliance FRRDocker (gns3/frr), R-A je CHR 7.x.`;
 
 export async function build(lab) {
-  const frr = (key, name, adapters, x, y) => lab.docker(key, { name, image: "frrouting/frr:latest", adapters, start: "/bin/sh", x, y });
+  const frr = (key, name, adapters, x, y) => lab.device(key, "frr-docker.gns3a", { name, x, y, set: { adapters } });
   await lab.vpcs("pc1", { name: "PC1", x: -420, y: 0 });
   await frr("frr1", "FRR1", 3, -220, 0);
   await lab.chr("ra", { name: "R-A", adapters: 2, x: 40, y: -140 });
