@@ -72,6 +72,14 @@
 </table>
 <p>Podrazumevano FRR kod dve jednako dobre eBGP putanje bira stariju, da se saobraćaj ne prebacuje bez razloga; opcija <code>bgp bestpath compare-routerid</code> preskače tu proveru i odlučuje po router-id-ju. Za sve što je bolje od „najkraćeg puta“ koriste se atributi: <em>local preference</em> bira izlaz iz sopstvenog AS-a, a <em>AS-path prepending</em> (dodavanje sopstvenog AS-a više puta) pravi putanju dužom da bi drugi AS izabrao drugu ulaznu tačku.</p>
 
+<p>U vežbi se na izbor putanje utiče na dva načina, i oni su različiti po tome na čiji saobraćaj deluju:</p>
+<table style="break-inside:avoid">
+<tr><th style="width:20%">Alat</th><th style="width:27%">Gde se postavlja</th><th style="width:27%">Čiji saobraćaj usmerava</th><th>Napomena</th></tr>
+<tr><td><em>Local preference</em> (<code>set local-preference</code>)</td><td>na ruteru koji bira putanju, na ulazu (<code>route-map ... in</code>)</td><td>odlazni saobraćaj iz sopstvenog AS-a (kuda mi šaljemo)</td><td>pravilo 2: pobeđuje čak i duži AS-path; ne napušta AS</td></tr>
+<tr><td><em>AS-path prepending</em> (<code>set as-path prepend</code>)</td><td>na ruteru koji objavljuje, na izlazu (<code>route-map ... out</code>)</td><td>dolazni saobraćaj (kuda nam drugi šalju)</td><td>pravilo 4: samo čini putanju manje privlačnom; drugi AS može da je ignoriše</td></tr>
+</table>
+<p>Zato su u vežbi oba potrebna: prepending na FRR3 pomera izbor kraćom putanjom ka R-A (korak 6), a local preference na FRR1 to poništava samo za jedan prefiks (korak 7), jer se local preference proverava pre dužine AS-path-a.</p>
+
 <h3>5. Sprečavanje petlji i filtriranje</h3>
 <p>Ruter koji u primljenoj putanji pronađe sopstveni AS odbacuje je. To je zaštita od petlji, jer UPDATE koji je krenuo iz AS-a ne sme da se u njega vrati. BGP po defaultu prosleđuje najbolju rutu svakom susedu, pa bi višestruko povezan klijent (FRR1) mogao postati <em>tranzit</em> između svojih provajdera i preusmeriti tuđi saobraćaj preko sebe. Zato se na ulazu i izlazu primenjuje politika: <code>ip prefix-list</code> opisuje prefikse (tačno ili opsegom <code>ge</code>/<code>le</code>), a <code>route-map</code> (nizu <code>permit</code>/<code>deny</code> pravila sa <code>match</code> i <code>set</code>) bira rute i menja im atribute. Rutu koju nijedno pravilo ne propusti route-map odbija. Na MikroTik-u RouterOS 7 istu ulogu ima <code>/routing filter rule</code>.</p>
 <p>FRR od verzije 8 ima zaštitu: za eBGP sesiju bez politike <strong>ne prima i ne šalje ništa</strong> (<code>bgp ebgp-requires-policy</code>, stanje se vidi kao <code>(Policy)</code> u <code>show ip bgp summary</code>). Ili se na sesiju postavi route-map (<code>in</code>, <code>out</code>), ili se zaštita isključi sa <code>no bgp ebgp-requires-policy</code>; u vežbi se isključuje, a za FRR1 se politika dodaje u zadatku 8.</p>

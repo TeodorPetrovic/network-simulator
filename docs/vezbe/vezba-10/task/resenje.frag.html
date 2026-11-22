@@ -375,6 +375,13 @@ router bgp 65004
 end
 clear ip bgp 10.0.34.1 soft out
 write memory</code></pre>
+<p>Šta rade komande:</p>
+<ul>
+<li><code>route-map PREPEND-B permit 10</code> pravi route-map sa imenom PREPEND-B i jednim redom (redni broj 10, akcija <code>permit</code>). Route-map je lista redova koji se proveravaju po rednom broju; red bez <code>match</code> važi za sve rute, pa ovaj menja svaku rutu koja kroz njega prođe.</li>
+<li><code>set as-path prepend 65004 65004</code> dodaje AS 65004 još dva puta na početak AS-path-a. Putanja 65004 zato postaje 65004 65004 65004 (dužina 3 umesto 1), a FRR2 je dalje prosleđuje FRR1 kao 65003 65004 65004 65004.</li>
+<li><code>neighbor 10.0.34.1 route-map PREPEND-B out</code> primenjuje route-map na rute koje FRR3 šalje (<code>out</code>) susedu FRR2. Ka R-A se ništa ne menja, pa kroz R-A ostaje kraća putanja.</li>
+<li><code>clear ip bgp 10.0.34.1 soft out</code> ponovo šalje već objavljene rute susedu uz novu politiku, bez rušenja sesije. Bez toga bi se promena videla tek pri sledećoj promeni rute.</li>
+</ul>
 <p>Provera na FRR1:</p>
 <pre data-dev="frr1" data-wait="k6"><code>show ip bgp 203.0.113.0/24
 show ip bgp</code></pre>
@@ -433,6 +440,15 @@ router bgp 65001
 end
 clear ip bgp 10.0.13.2 soft in
 write memory</code></pre>
+<p>Šta rade komande:</p>
+<ul>
+<li><code>ip prefix-list WEB seq 5 permit 203.0.113.0/24</code> pravi listu prefiksa koja prepoznaje samo tu mrežu; <code>seq 5</code> je redni broj reda u listi.</li>
+<li><code>route-map FROM-B permit 10</code> sa <code>match ip address prefix-list WEB</code> bira rute čiji prefiks je u listi WEB, a <code>set local-preference 200</code> im postavlja local preference 200 (podrazumevano je 100, veći pobeđuje).</li>
+<li><code>route-map FROM-B permit 20</code> je drugi red bez <code>match</code>: propušta sve ostale rute nepromenjene. Na kraju svakog route-map-a stoji nevidljivo odbijanje svega što nijedan red nije prihvatio, pa bi bez ovog reda sve ostale rute iz FRR2 bile odbačene.</li>
+<li><code>neighbor 10.0.13.2 route-map FROM-B in</code> primenjuje route-map na rute koje FRR1 prima (<code>in</code>) od FRR2.</li>
+<li><code>clear ip bgp 10.0.13.2 soft in</code> ponovo primenjuje ulaznu politiku na već primljene rute, bez ponovnog uspostavljanja sesije.</li>
+</ul>
+<p>Zašto local preference pobeđuje duži AS-path: u tabeli izbora (uvod, odeljak 4) local preference je pravilo 2, a dužina AS-path-a tek pravilo 4, pa se AS-path ni ne poredi kad se local preference razlikuje.</p>
 <pre data-dev="frr1" data-wait="k7"><code>show ip bgp 203.0.113.0/24
 show ip bgp 198.51.100.0/24</code></pre>
 <pre class="out"><code>FRR1# show ip bgp 203.0.113.0/24
@@ -521,6 +537,13 @@ Displayed 3 routes and 8 total paths</code></pre>
 /routing bgp connection set [find name=to-FRR1] input.filter=from-FRR1
 /routing bgp connection disable [find name=to-FRR1]
 /routing bgp connection enable [find name=to-FRR1]</code></pre>
+<p>Šta rade komande:</p>
+<ul>
+<li><code>/routing filter rule add chain=from-FRR1 rule="if (dst == 192.168.10.0/24) { accept }"</code> dodaje u lanac pravila (chain) imena from-FRR1 pravilo: ako je odredišni prefiks tačno 192.168.10.0/24, ruta se prihvata.</li>
+<li><code>/routing filter rule add chain=from-FRR1 rule="reject"</code> je drugo pravilo istog lanca: odbija sve što prvo pravilo nije prihvatilo. Pravila se proveravaju redom kojim su dodata.</li>
+<li><code>/routing bgp connection set [find name=to-FRR1] input.filter=from-FRR1</code> povezuje lanac sa vezom prema FRR1 kao ulazni filter. <code>[find name=to-FRR1]</code> bira vezu po imenu.</li>
+<li><code>disable</code> pa <code>enable</code> ponovo podižu sesiju, da se filter primeni na sve primljene rute.</li>
+</ul>
 <p>Provera filtera na R-A (posle nekoliko sekundi): od FRR1 je ostao samo prefiks 192.168.10.0/24.</p>
 <pre data-dev="ra" data-wait="k8"><code>/ip route print where bgp</code></pre>
 <pre class="out"><code>Flags: D - DYNAMIC; A - ACTIVE; b - BGP
@@ -545,6 +568,13 @@ router bgp 65001
 end
 clear ip bgp * soft out
 write memory</code></pre>
+<p>Šta rade komande:</p>
+<ul>
+<li><code>ip prefix-list LAN seq 5 permit 192.168.10.0/24</code> pravi listu sa samo mrežom klijenta.</li>
+<li><code>route-map TO-PROV permit 10</code> sa <code>match ip address prefix-list LAN</code> propušta samo rute iz te liste. Ne postoji drugi red, pa se sve ostalo odbija (nevidljivo odbijanje na kraju route-map-a).</li>
+<li><code>neighbor ... route-map TO-PROV out</code> (u address-family bloku, za oba provajdera) primenjuje route-map na ono što FRR1 šalje.</li>
+<li><code>clear ip bgp * soft out</code> ponovo šalje objave svim susedima sa novom politikom.</li>
+</ul>
 <p>Provera:</p>
 <pre data-dev="ra" data-wait="k8"><code>/ip route print where bgp</code></pre>
 <pre class="out"><code>Flags: D - DYNAMIC; A - ACTIVE; b - BGP
