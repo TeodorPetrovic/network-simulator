@@ -288,7 +288,7 @@ B&gt;* 10.255.1.2/32 [20/0] via 10.0.0.0, eth0, weight 1, 00:00:38
 B&gt;* 10.255.2.1/32 [20/0] via 10.0.0.0, eth0, weight 1, 00:00:37
   *                      via 10.0.0.4, eth1, weight 1, 00:00:37</code></pre>
 <p>Filter se zadaje u <code>vtysh</code>; prefiksna lista odbija loopback adrese (<code>10.255.0.0/16</code> do /32), a sve ostalo propušta:</p>
-<pre data-dev="leaf1r"><code>vtysh &lt;&lt;'EOF'
+<pre data-dev="leaf1r"><code>vtysh
 configure terminal
 ip prefix-list NO-LOOPBACKS seq 10 deny 10.255.0.0/16 le 32
 ip prefix-list NO-LOOPBACKS seq 20 permit any
@@ -299,8 +299,7 @@ router bgp 65101
  exit-address-family
 end
 clear bgp ipv4 unicast * soft in
-exit
-EOF</code></pre>
+exit</code></pre>
 <pre class="out"><code>Hello, this is FRRouting (version 10.3).
 Copyright 1996-2005 Kunihiro Ishiguro, et al.
 
@@ -340,7 +339,7 @@ B&gt;* 0.0.0.0/0 [20/0] via 10.0.0.0, eth0, weight 1, 00:00:05
 round-trip min/avg/max = 52.642/62.289/71.858 ms</code></pre>
 <p>LEAF1-R više nema loopback adrese ostalih rutera, ali podrazumevana ruta (sa dva sledeća skoka) ostaje, pa SRV1 i dalje stiže do EXT. <code>(DUP!)</code> u prvom odgovoru može da se pojavi zato što je okvir stigao dvaput: kada Open vSwitch ne zna odredišnu MAC adresu, šalje okvir na sve portove, i na peer-link, a emulirani MLAG nema pravilo koje bi to sprečilo; nije greška.</p>
 <p>Uklanjanje filtera:</p>
-<pre data-dev="leaf1r"><code>vtysh &lt;&lt;'EOF'
+<pre data-dev="leaf1r"><code>vtysh
 configure terminal
 router bgp 65101
  address-family ipv4 unicast
@@ -350,8 +349,7 @@ router bgp 65101
 no ip prefix-list NO-LOOPBACKS
 end
 clear bgp ipv4 unicast * soft in
-exit
-EOF</code></pre>
+exit</code></pre>
 
 <h3>Korak 8 – otkazi</h3>
 <p>Na SRV1 pokrenite <code>ping -c 60 -W 1 100.64.0.50 &gt; /tmp/p.txt &amp;</code>, posle šest sekundi izazovite otkaz, vratite interfejse i sačekajte kraj pinga; rezultat su poslednja četiri reda izlaza (<code>tail -4 /tmp/p.txt</code>).</p>

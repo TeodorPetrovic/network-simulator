@@ -1,6 +1,6 @@
 <h2>Vežba 10, Zadatak – Rešenje (komande)</h2>
 
-<p>Blokovi za FRR1, FRR2 i FRR3 se lepe u konzolu čvora (ljuska slike <code>frrouting/frr</code>); <code>vtysh &lt;&lt;'EOF'</code> šalje FRR-u celu konfiguraciju odjednom, što je isto kao ručni unos komandi posle <code>vtysh</code> i <code>configure terminal</code>. Blokovi za R-A su RouterOS 7 komande, a za PC1 i WEB komande VPCS-a. Redosled blokova je redosled koraka. Prikazani izlazi su stvarni izlazi iz simulatora (FRR 8.4, RouterOS 7.23.8); vremena, PID-ovi i brojevi verzija tabele će se kod vas razlikovati.</p>
+<p>Blokovi za FRR1, FRR2 i FRR3 se lepe u konzolu čvora (ljuska slike <code>frrouting/frr</code>); FRR blokovi počinju komandom <code>vtysh</code>; sve posle nje se kuca u vtysh ljusci, a <code>exit</code> na kraju vraća u ljusku čvora. Blokovi za R-A su RouterOS 7 komande, a za PC1 i WEB komande VPCS-a. Redosled blokova je redosled koraka. Prikazani izlazi su stvarni izlazi iz simulatora (FRR 8.4, RouterOS 7.23.8); vremena, PID-ovi i brojevi verzija tabele će se kod vas razlikovati.</p>
 
 <h3>Korak 1 – pokretanje FRR-a (FRR1, FRR2, FRR3)</h3>
 <pre data-dev="frr1 frr2 frr3"><code>sed -i 's/^bgpd=no/bgpd=yes/' /etc/frr/daemons
@@ -26,7 +26,7 @@ Started watchfrr
 
 <h3>Korak 2 – adrese, loopback-ovi i router-id</h3>
 <p><strong>FRR1</strong></p>
-<pre data-dev="frr1"><code>vtysh &lt;&lt;'EOF'
+<pre data-dev="frr1"><code>vtysh
 configure terminal
 hostname FRR1
 interface lo
@@ -39,10 +39,10 @@ interface eth2
  ip address 10.0.13.1/30
 end
 write memory
-EOF</code></pre>
+exit</code></pre>
 
 <p><strong>FRR2</strong></p>
-<pre data-dev="frr2"><code>vtysh &lt;&lt;'EOF'
+<pre data-dev="frr2"><code>vtysh
 configure terminal
 hostname FRR2
 interface lo
@@ -53,10 +53,10 @@ interface eth1
  ip address 10.0.34.1/30
 end
 write memory
-EOF</code></pre>
+exit</code></pre>
 
 <p><strong>FRR3</strong> (203.0.113.0/24 je mreža veb servera, 198.51.100.0/24 je drugi prefiks na loopback-u)</p>
-<pre data-dev="frr3"><code>vtysh &lt;&lt;'EOF'
+<pre data-dev="frr3"><code>vtysh
 configure terminal
 hostname FRR3
 interface lo
@@ -70,7 +70,7 @@ interface eth2
  ip address 203.0.113.1/24
 end
 write memory
-EOF</code></pre>
+exit</code></pre>
 
 <p><strong>R-A</strong> (RouterOS 7 već ima ugrađen loopback interfejs <code>lo</code>, pa se samo dodaje adresa)</p>
 <pre data-dev="ra"><code>/system identity set name=R-A
@@ -135,7 +135,7 @@ ping -c 2 10.0.34.1</code></pre>
 <h3>Korak 3 – eBGP FRR1–FRR2 i FRR2–FRR3</h3>
 <p><code>no bgp ebgp-requires-policy</code> isključuje FRR-ovu zaštitu (vidi uvod); <code>timers 3 9</code> su keepalive i hold time u sekundama, a <code>timers connect 5</code> je interval ponovnog pokušaja TCP veze.</p>
 <p><strong>FRR1</strong></p>
-<pre data-dev="frr1"><code>vtysh &lt;&lt;'EOF'
+<pre data-dev="frr1"><code>vtysh
 configure terminal
 router bgp 65001
  bgp router-id 1.1.1.1
@@ -145,10 +145,10 @@ router bgp 65001
  neighbor 10.0.13.2 timers connect 5
 end
 write memory
-EOF</code></pre>
+exit</code></pre>
 
 <p><strong>FRR2</strong></p>
-<pre data-dev="frr2"><code>vtysh &lt;&lt;'EOF'
+<pre data-dev="frr2"><code>vtysh
 configure terminal
 router bgp 65003
  bgp router-id 3.3.3.3
@@ -161,10 +161,10 @@ router bgp 65003
  neighbor 10.0.34.2 timers connect 5
 end
 write memory
-EOF</code></pre>
+exit</code></pre>
 
 <p><strong>FRR3</strong></p>
-<pre data-dev="frr3"><code>vtysh &lt;&lt;'EOF'
+<pre data-dev="frr3"><code>vtysh
 configure terminal
 router bgp 65004
  bgp router-id 4.4.4.4
@@ -174,7 +174,7 @@ router bgp 65004
  neighbor 10.0.34.1 timers connect 5
 end
 write memory
-EOF</code></pre>
+exit</code></pre>
 
 <p>Provera na FRR2 (posle nekoliko sekundi):</p>
 <pre data-dev="frr2" data-wait="bgp-up"><code>vtysh -c 'show ip bgp summary'</code></pre>
@@ -208,7 +208,7 @@ Total number of neighbors 2</code></pre>
 <p>U starijim verzijama izlaz komande <code>/routing bgp session print</code> nema red <code>instance=…</code>; sve ostalo (oznaka <code>E</code>, adrese, tajmeri) je isto. WinBox: <em>Routing → BGP → Connections → +</em>; u starijim verzijama su <em>AS</em> i <em>Router ID</em> polja u samoj konekciji, a od 7.20 se umesto toga bira instanca u polju <em>Instance</em> (instancu najlakše napravite komandom iznad).</p>
 
 <p><strong>FRR1</strong> i <strong>FRR3</strong> dodaju sused R-A:</p>
-<pre data-dev="frr1"><code>vtysh &lt;&lt;'EOF'
+<pre data-dev="frr1"><code>vtysh
 configure terminal
 router bgp 65001
  neighbor 10.0.12.2 remote-as 65002
@@ -216,8 +216,8 @@ router bgp 65001
  neighbor 10.0.12.2 timers connect 5
 end
 write memory
-EOF</code></pre>
-<pre data-dev="frr3"><code>vtysh &lt;&lt;'EOF'
+exit</code></pre>
+<pre data-dev="frr3"><code>vtysh
 configure terminal
 router bgp 65004
  neighbor 10.0.24.1 remote-as 65002
@@ -225,7 +225,7 @@ router bgp 65004
  neighbor 10.0.24.1 timers connect 5
 end
 write memory
-EOF</code></pre>
+exit</code></pre>
 
 <p>Provera:</p>
 <pre data-dev="ra" data-wait="bgp-up"><code>/routing bgp session print</code></pre>
@@ -270,7 +270,7 @@ Total number of neighbors 2</code></pre>
 <h3>Korak 5 – objava prefiksa i provera od kraja do kraja</h3>
 <p><code>network</code> objavljuje prefiks koji je već u tabeli rutiranja; kod MikroTik-a prefiks se dodaje u address-listu <code>bgp-out</code>. Podrazumevani izbor među jednakim eBGP putanjama (starija putanja, pa router-id) se ne menja, da bi se u koraku 6 videla razlika.</p>
 <p><strong>FRR1</strong>, <strong>FRR2</strong>, <strong>FRR3</strong></p>
-<pre data-dev="frr1"><code>vtysh &lt;&lt;'EOF'
+<pre data-dev="frr1"><code>vtysh
 configure terminal
 router bgp 65001
  address-family ipv4 unicast
@@ -278,8 +278,8 @@ router bgp 65001
  exit-address-family
 end
 write memory
-EOF</code></pre>
-<pre data-dev="frr2"><code>vtysh &lt;&lt;'EOF'
+exit</code></pre>
+<pre data-dev="frr2"><code>vtysh
 configure terminal
 router bgp 65003
  address-family ipv4 unicast
@@ -287,8 +287,8 @@ router bgp 65003
  exit-address-family
 end
 write memory
-EOF</code></pre>
-<pre data-dev="frr3"><code>vtysh &lt;&lt;'EOF'
+exit</code></pre>
+<pre data-dev="frr3"><code>vtysh
 configure terminal
 router bgp 65004
  address-family ipv4 unicast
@@ -297,7 +297,7 @@ router bgp 65004
  exit-address-family
 end
 write memory
-EOF</code></pre>
+exit</code></pre>
 <p><strong>R-A</strong></p>
 <pre data-dev="ra"><code>/ip firewall address-list add list=bgp-out address=2.2.2.2/32</code></pre>
 
@@ -386,7 +386,7 @@ Paths: (2 available, best #2, table default)
       Last update: Fri Nov 20 11:43:01 2026</code></pre>
 <p>Putanje su jednake po Weight-u, LocPrf-u, dužini AS-path-a (2), Origin-u i IGP metrici do sledećeg skoka (povezane mreže), pa odlučuju poslednja pravila izbora: starija putanja (<code>best (Older Path)</code>) ili, ako stignu praktično istovremeno, manji router-id (<code>best (Router ID)</code>, 2.2.2.2 &lt; 3.3.3.3). Koji će se razlog ispisati zavisi od redosleda kojim su putanje stigle; u oba slučaja je izabran Provajder A. Sada FRR3 pravi putanju kroz FRR2 dužom:</p>
 <p><strong>FRR3</strong></p>
-<pre data-dev="frr3"><code>vtysh &lt;&lt;'EOF'
+<pre data-dev="frr3"><code>vtysh
 configure terminal
 route-map PREPEND-B permit 10
  set as-path prepend 65004 65004
@@ -397,7 +397,7 @@ router bgp 65004
 end
 clear ip bgp 10.0.34.1 soft out
 write memory
-EOF</code></pre>
+exit</code></pre>
 <p>Provera na FRR1:</p>
 <pre data-dev="frr1" data-wait="k6"><code>vtysh -c 'show ip bgp 203.0.113.0/24'
 vtysh -c 'show ip bgp'</code></pre>
@@ -441,7 +441,7 @@ Displayed  5 routes and 7 total paths</code></pre>
 <h3>Korak 7 – local preference na FRR1</h3>
 <p>Prefix-lista bez <code>ge</code>/<code>le</code> poklapa samo tačno taj prefiks. Drugi red route-map-a (<code>permit 20</code> bez <code>match</code>) propušta sve ostale rute nepromenjene; bez njega bi route-map odbio sve ostalo.</p>
 <p><strong>FRR1</strong></p>
-<pre data-dev="frr1"><code>vtysh &lt;&lt;'EOF'
+<pre data-dev="frr1"><code>vtysh
 configure terminal
 ip prefix-list WEB seq 5 permit 203.0.113.0/24
 route-map FROM-B permit 10
@@ -455,7 +455,7 @@ router bgp 65001
 end
 clear ip bgp 10.0.13.2 soft in
 write memory
-EOF</code></pre>
+exit</code></pre>
 <pre data-dev="frr1" data-wait="k7"><code>vtysh -c 'show ip bgp 203.0.113.0/24'
 vtysh -c 'show ip bgp 198.51.100.0/24'</code></pre>
 <pre class="out"><code>BGP routing table entry for 203.0.113.0/24, version 6
@@ -552,7 +552,7 @@ DAb 198.51.100.0/24  10.0.24.2  main                 20
 DAb 203.0.113.0/24   10.0.24.2  main                 20</code></pre>
 <p><strong>(c)</strong> Klijent objavljuje samo svoju mrežu; ostalo odbija implicitni <code>deny</code> na kraju route-map-a:</p>
 <p><strong>FRR1</strong></p>
-<pre data-dev="frr1"><code>vtysh &lt;&lt;'EOF'
+<pre data-dev="frr1"><code>vtysh
 configure terminal
 ip prefix-list LAN seq 5 permit 192.168.10.0/24
 route-map TO-PROV permit 10
@@ -565,7 +565,7 @@ router bgp 65001
 end
 clear ip bgp * soft out
 write memory
-EOF</code></pre>
+exit</code></pre>
 <p>Provera:</p>
 <pre data-dev="ra" data-wait="k8"><code>/ip route print where bgp</code></pre>
 <pre class="out"><code>Flags: D - DYNAMIC; A - ACTIVE; b - BGP
