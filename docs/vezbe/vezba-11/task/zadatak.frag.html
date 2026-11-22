@@ -64,18 +64,18 @@
 </svg>
 <p class="caption">Slika 1. Topologija vežbe. Crvene oznake su interfejsi, na krajevima kabla koji ih spaja (kompletna lista u Tabeli 2).</p>
 
-<p>Zadatak se radi u simulatoru, u projektu „Lab 15 – Vežba 11 – spine-leaf (početni projekat)“. Projekat sadrži svih deset čvorova (Docker kontejneri) i svih 15 kablova, ali nijedan čvor nije podešen. Zadatak je da fabriku podesite od nule, zatim je pokrenete, proverite i objasnite svaki njen deo i na kraju izmerite šta se dešava pri otkazima.</p>
+<p>Zadatak se radi u simulatoru, u projektu „Lab 15 – Vežba 11 – spine-leaf (početni projekat)“. Projekat sadrži svih deset čvorova (Docker containers) i svih 15 kablova, ali nijedan čvor nije podešen. Zadatak je da fabriku podesite od nule, zatim je pokrenete, proverite i objasnite svaki njen deo i na kraju izmerite šta se dešava pri otkazima.</p>
 
 
 <table style="break-inside:avoid">
 <caption style="caption-side:top;text-align:left;font-weight:bold;padding:2px 0 4px">Tabela 1. Čvorovi</caption>
-<tr><th>Čvor</th><th>Uloga</th><th>Slika</th><th>AS</th><th>Loopback</th></tr>
-<tr><td>SPINE1, SPINE2</td><td>FRR ruter</td><td><code>gns3/frr</code></td><td>65001, 65002</td><td>10.255.0.1/32, 10.255.0.2/32</td></tr>
-<tr><td>LEAF1-R, LEAF2-R</td><td>FRR ruter, anycast gateway</td><td><code>gns3/frr</code></td><td>65101, 65102</td><td>10.255.1.1/32, 10.255.1.2/32</td></tr>
-<tr><td>GW</td><td>FRR ruter, ivica ka „Internetu“</td><td><code>gns3/frr</code></td><td>65200</td><td>10.255.2.1/32</td></tr>
-<tr><td>LEAF1-OVS, LEAF2-OVS</td><td>Open vSwitch, VLAN 10</td><td><code>gns3/openvswitch</code></td><td>–</td><td>–</td></tr>
-<tr><td>SRV1, SRV2</td><td>Linux server, bond0</td><td><code>ns-labs/services</code></td><td>–</td><td>–</td></tr>
-<tr><td>EXT</td><td>„Internet“ (Linux čvor)</td><td><code>ns-labs/services</code></td><td>–</td><td>–</td></tr>
+<tr><th>Čvor</th><th>Uloga</th><th>Appliance</th><th>AS</th><th>Loopback</th></tr>
+<tr><td>SPINE1, SPINE2</td><td>FRR ruter</td><td>FRRDocker</td><td>65001, 65002</td><td>10.255.0.1/32, 10.255.0.2/32</td></tr>
+<tr><td>LEAF1-R, LEAF2-R</td><td>FRR ruter, anycast gateway</td><td>FRRDocker</td><td>65101, 65102</td><td>10.255.1.1/32, 10.255.1.2/32</td></tr>
+<tr><td>GW</td><td>FRR ruter, ivica ka „Internetu“</td><td>FRRDocker</td><td>65200</td><td>10.255.2.1/32</td></tr>
+<tr><td>LEAF1-OVS, LEAF2-OVS</td><td>Open vSwitch, VLAN 10</td><td>Open vSwitch</td><td>–</td><td>–</td></tr>
+<tr><td>SRV1, SRV2</td><td>Linux server, bond0</td><td>Linux (Docker)</td><td>–</td><td>–</td></tr>
+<tr><td>EXT</td><td>„Internet“ (Linux čvor)</td><td>Linux (Docker)</td><td>–</td><td>–</td></tr>
 </table>
 
 <table>
