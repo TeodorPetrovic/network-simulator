@@ -15,7 +15,7 @@ mogu označiti HTML komentarom `TO-VALIDATE`.
 
 | Čvor | Slika / šablon | Adapteri | Napomena |
 |---|---|---|---|
-| FRR1 | `frrouting/frr:latest` (Docker), start komanda `/bin/sh` | 3 (eth0 LAN, eth1 R-A, eth2 FRR2) | ~100 MB RAM |
+| FRR1 | appliance FRRDocker (`frr-docker.gns3a`, slika `gns3/frr:latest`, FRR 10.3), bez početne komande | 3 (eth0 LAN, eth1 R-A, eth2 FRR2) | ~100 MB RAM; konzola je vtysh |
 | FRR2 | isto | 2 (eth0 FRR1, eth1 FRR3) | |
 | FRR3 | isto | 3 (eth0 R-A, eth1 FRR2, eth2 WEB) | |
 | R-A | MikroTik CHR 7.x (QEMU) | 2 (ether1 FRR1, ether2 FRR3) | 256 MB RAM, `admin` bez lozinke, nova lozinka `Vezba10admin` |
@@ -25,16 +25,15 @@ U simulatoru Docker čvor povezuje kabl kao adapter 0 / port N (ethN), QEMU čvo
 
 Sa `docker`-om se pokreću samo FRR slike i VPCS; ukupno ~0,5 GB RAM-a uz CHR.
 Blokovi `<pre data-dev="frr1 frr2 frr3|ra|pc1|web">` u `resenje.frag.html` izvršavaju se doslovno redom (FRR blokovi u
-ljusci čvora, `ra` kroz RouterOS konzolu, `pc1`/`web` red po red kroz VPCS). `data-wait="..."` označava da se pre bloka
+vtysh-u čvora, a blokovi sa `exit` ... `vtysh` u ljusci, `ra` kroz RouterOS konzolu, `pc1`/`web` red po red kroz VPCS). `data-wait="..."` označava da se pre bloka
 čeka (do ~60 s) da BGP sesije/rute stignu u očekivano stanje.
 
 ## Plan testa (za simulator)
 
 1. Napraviti topologiju: 4 rutera, PC1, WEB, kablovi prema tabeli u zadatku. Pokrenuti sve čvorove.
    PASS: svi čvorovi Running; R-A traži promenu lozinke pri prvoj prijavi.
-2. FRR1/FRR2/FRR3: blok iz koraka 1 (bgpd=yes, `frrinit.sh start`). PASS: `show daemons` ispisuje `zebra bgpd staticd`;
-   ako `frrinit.sh` ne radi iz ljuske, zapisati tačnu proceduru (start komanda, `/usr/lib/frr/docker-start`) i ispraviti
-   zadatak i rešenje.
+2. FRR1/FRR2/FRR3: blok iz koraka 1 (`exit`, petlja `rp_filter=0`, `vtysh`). PASS: čvor sam pokreće zebra/bgpd/ospfd/staticd
+   (`show daemons`), konzola je u vtysh-u; bez petlje `trace` ispisuje `* * *` za treći hop, sa petljom 10.0.24.2.
 3. Korak 2 (adrese). PASS: `show interface brief` ima sve adrese iz tabele (posebno `lo` 198.51.100.1/24 na FRR3);
    `ping` FRR1-10.0.12.2, FRR1-10.0.13.2, FRR3-10.0.24.1, FRR3-10.0.34.1, PC1-192.168.10.1 uspevaju.
 4. Korak 3 (FRR1–FRR2–FRR3). PASS: `show ip bgp summary` na FRR2 ima dva suseda Established (PfxRcd 0).

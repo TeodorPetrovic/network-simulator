@@ -28,7 +28,7 @@ function checkPre(html, name) {
 
 const cover = `<div class="cover">
 <h2>Vežba 10 – BGP: FRR ruteri i MikroTik</h2>
-<p>Ova vežba ima jedan zadatak. U laboratoriji u GNS3 povezuju se četiri autonomna sistema protokolom BGP: tri su FRR ruteri (Docker slika <code>frrouting/frr</code>), a jedan je MikroTik CHR. Klijentska mreža je povezana na dva provajdera, pa se vidi izbor putanje, uticaj atributa, filtriranje i prelazak na rezervnu putanju pri otkazu linka. Pre zadatka sledi uvod u BGP i objašnjenje kako se paketi stvarno prosleđuju.</p>
+<p>Ova vežba ima jedan zadatak. U laboratoriji u GNS3 povezuju se četiri autonomna sistema protokolom BGP: tri su FRR ruteri (GNS3 appliance FRRDocker, Docker slika <code>gns3/frr</code>, FRR 10), a jedan je MikroTik CHR. Klijentska mreža je povezana na dva provajdera, pa se vidi izbor putanje, uticaj atributa, filtriranje i prelazak na rezervnu putanju pri otkazu linka. Pre zadatka sledi uvod u BGP i objašnjenje kako se paketi stvarno prosleđuju.</p>
 <h2 style="font-size:13pt;border:none;margin-top:18px">Uvod u BGP</h2>
 ${fs.readFileSync(path.join(here, 'intro.frag.html'), 'utf8')}
 </div>`;
