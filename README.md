@@ -70,3 +70,5 @@ This is an early compatibility slice rather than the full GNS3 API. It does not 
 ## Direction under consideration
 
 Keep topology and project control in Rust and use TanStack Start for the browser routes and static SPA build. The current SVG canvas handles the early topology editing flows without a graph framework dependency. Add Rust/WASM only when profiling identifies CPU-heavy browser work, such as layout of very large topologies; no such workload needs WASM in this slice. The supplied Web UI snapshot calls `/v2`, so matching it will require a separate compatibility shim.
+
+`ns-tui` (see `docs/tui.md`) is a terminal program for installing the service and managing/watching a host: service state, logs, runtimes, computes and users.
