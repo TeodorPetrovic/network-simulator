@@ -107,7 +107,13 @@ exit</pre>
 <p class="dev"><b>FRR2</b></p><pre>vtysh
 show ip bgp summary
 exit</pre>
-<p class="dev"><b>R-A (MikroTik)</b></p><pre>/routing bgp instance add name=bgp-as65002 as=65002 router-id=2.2.2.2
+<p class="dev"><b>R-A (MikroTik), RouterOS stariji od 7.20 (nema instance)</b></p><pre>/routing bgp connection add name=to-FRR1 remote.address=10.0.12.1 remote.as=65001 \
+    as=65002 router-id=2.2.2.2 local.address=10.0.12.2 local.role=ebgp \
+    output.network=bgp-out hold-time=9s keepalive-time=3s
+/routing bgp connection add name=to-FRR3 remote.address=10.0.24.2 remote.as=65004 \
+    as=65002 router-id=2.2.2.2 local.address=10.0.24.1 local.role=ebgp \
+    output.network=bgp-out hold-time=9s keepalive-time=3s</pre>
+<p class="dev"><b>R-A (MikroTik), RouterOS 7.20 i novije</b></p><pre>/routing bgp instance add name=bgp-as65002 as=65002 router-id=2.2.2.2
 /routing bgp connection add name=to-FRR1 instance=bgp-as65002 remote.address=10.0.12.1 remote.as=65001 \
     local.address=10.0.12.2 local.role=ebgp output.network=bgp-out hold-time=9s keepalive-time=3s
 /routing bgp connection add name=to-FRR3 instance=bgp-as65002 remote.address=10.0.24.2 remote.as=65004 \

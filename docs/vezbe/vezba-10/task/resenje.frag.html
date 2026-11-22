@@ -191,13 +191,21 @@ Neighbor        V         AS   MsgRcvd   MsgSent   TblVer  InQ OutQ  Up/Down Sta
 Total number of neighbors 2</code></pre>
 
 <h3>Korak 4 – eBGP sa MikroTik-om (R-A)</h3>
-<p>U RouterOS-u 7 se lokalni AS i router-id zadaju u instanci (<code>/routing bgp instance</code>; parametar <code>router-id</code> ne postoji u <code>connection</code>), a svaka sesija je jedan <code>/routing bgp connection</code> koji se na instancu poziva parametrom <code>instance</code> i nasleđuje njen AS. <code>local.role=ebgp</code> bira ulogu, <code>output.network=bgp-out</code> navodi address-listu čiji se prefiksi objavljuju (prefiks mora biti u tabeli rutiranja, kao <code>network</code> kod FRR-a). Lista je za sada prazna. Tajmeri se zadaju parametrima <code>hold-time</code> i <code>keepalive-time</code>.</p>
-<p><strong>R-A</strong></p>
+<p>Verziju RouterOS-a proverite komandom <code>/system resource print</code>. Od verzije <strong>7.20</strong> BGP instance se definišu eksplicitno: lokalni AS i router-id zadaju se u instanci (<code>/routing bgp instance</code>; parametar <code>router-id</code> ne postoji u <code>connection</code>), a svaka sesija je jedan <code>/routing bgp connection</code> koji se na instancu poziva parametrom <code>instance</code> i nasleđuje njen AS. U <strong>starijim 7.x verzijama</strong> (do 7.19) menija instance nema, pa ni opcije „Instance“ u WinBox-u: <code>as</code> i <code>router-id</code> se zadaju direktno u konekciji. <code>local.role=ebgp</code> bira ulogu, <code>output.network=bgp-out</code> navodi address-listu čiji se prefiksi objavljuju (prefiks mora biti u tabeli rutiranja, kao <code>network</code> kod FRR-a). Lista je za sada prazna. Tajmeri se zadaju parametrima <code>hold-time</code> i <code>keepalive-time</code>.</p>
+<p><strong>R-A, RouterOS 7.20 i novije</strong> (proveren blok, CHR 7.23.8):</p>
 <pre data-dev="ra"><code>/routing bgp instance add name=bgp-as65002 as=65002 router-id=2.2.2.2
 /routing bgp connection add name=to-FRR1 instance=bgp-as65002 remote.address=10.0.12.1 remote.as=65001 \
     local.address=10.0.12.2 local.role=ebgp output.network=bgp-out hold-time=9s keepalive-time=3s
 /routing bgp connection add name=to-FRR3 instance=bgp-as65002 remote.address=10.0.24.2 remote.as=65004 \
     local.address=10.0.24.1 local.role=ebgp output.network=bgp-out hold-time=9s keepalive-time=3s</code></pre>
+<p><strong>R-A, RouterOS stariji od 7.20</strong> (bez instance; AS i router-id su u konekciji, prema MikroTik dokumentaciji; ovaj oblik nije izvršen u simulatoru jer u njemu postoji samo CHR 7.23.8):</p>
+<pre data-dev="none"><code>/routing bgp connection add name=to-FRR1 remote.address=10.0.12.1 remote.as=65001 \
+    as=65002 router-id=2.2.2.2 local.address=10.0.12.2 local.role=ebgp \
+    output.network=bgp-out hold-time=9s keepalive-time=3s
+/routing bgp connection add name=to-FRR3 remote.address=10.0.24.2 remote.as=65004 \
+    as=65002 router-id=2.2.2.2 local.address=10.0.24.1 local.role=ebgp \
+    output.network=bgp-out hold-time=9s keepalive-time=3s</code></pre>
+<p>U starijim verzijama izlaz komande <code>/routing bgp session print</code> nema red <code>instance=…</code>; sve ostalo (oznaka <code>E</code>, adrese, tajmeri) je isto. WinBox: <em>Routing → BGP → Connections → +</em>; u starijim verzijama su <em>AS</em> i <em>Router ID</em> polja u samoj konekciji, a od 7.20 se umesto toga bira instanca u polju <em>Instance</em> (instancu najlakše napravite komandom iznad).</p>
 
 <p><strong>FRR1</strong> i <strong>FRR3</strong> dodaju sused R-A:</p>
 <pre data-dev="frr1"><code>vtysh &lt;&lt;'EOF'

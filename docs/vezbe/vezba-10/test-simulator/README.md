@@ -80,3 +80,11 @@ PC1/WEB kroz VPCS konzolu. Pun izlaz: `izvrsenje-resenja.log`. Koraci 1–8 izvr
 - Nije otkriven bag simulatora: Docker FRR čvorovi, QEMU/CHR link, VPCS i konzole rade. Napomena za UI: dve istovremene
   konzole na istom Docker čvoru obe odgovaraju na upit pozicije kursora (`ESC[6n`), pa se u ljusci pojave
   `^[[1;5R` znakovi; to je artefakt testa (dva klijenta na istoj konzoli), ne vežbe.
+
+## Verzija RouterOS-a (2026-11-22)
+
+Korisnik u GUI-ju nije imao opciju za pravljenje instance. Provereno na CHR 7.23.8 (jedina verzija u simulatoru):
+`/routing bgp instance` postoji (parametri `as`, `router-id`, `name`...), `connection add` bez `instance=` traži
+`instance:` (obavezno), `router-id` u `connection` i `template` daje `bad parameter router-id`. MikroTik dokumentacija:
+od 7.20 su instance eksplicitne, a ranije se instanca određivala po router-id-u, a `as` i `router-id` su išli u samu
+konekciju. Zadatak i rešenje sada imaju oba oblika; oblik za < 7.20 nije izvršen (nema te verzije u simulatoru).
