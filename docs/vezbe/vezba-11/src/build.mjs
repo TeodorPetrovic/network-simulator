@@ -34,8 +34,26 @@ ${fs.readFileSync(path.join(here, 'intro.frag.html'), 'utf8')}
 
 const task = rd('task/zadatak.frag.html');
 const sol = rd('task/resenje.frag.html');
+// Podešavanje (koraci 1-3 rešenja) bez izlaza: komande koje student kuca; u zadatak ulazi samo u PDF "zadatak"
+// (rešenje ih ima ionako), pa nema dupliranja.
+const cfgStart = sol.indexOf('<h3>Korak 1');
+const cfgEnd = sol.indexOf('<h3>Korak 4');
+const setup = '<h2 class="ph">Komande za podešavanje (koraci 1-3)</h2>\n' + sol.slice(cfgStart, cfgEnd).replace(/<h3>Korak (\d) –/g, '<h3>Podešavanje $1 –');
+// Svi koraci: samo komande, redom. Za vtysh izlaze komanda je prva linija transkripta ("CVOR# show ...").
+const unesc = (t) => t.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+let commandsHtml = '<h2>Vežba 11 – Komande po koracima</h2>\n<p>Ovde su samo komande iz rešenja, redom. FRR čvorovi su već u vtysh-u (komande se kucaju bez <code>vtysh</code>); <code>exit</code> daje ljusku, a <code>vtysh</code> vraća u vtysh. Izlazi i objašnjenja su u rešenju.</p>\n';
+for (const m of sol.slice(cfgStart).matchAll(/<h3>[\s\S]*?<\/h3>|<p><strong>[\s\S]*?<\/p>|<pre class="out"><code>([\s\S]*?)<\/code><\/pre>|<pre[^>]*><code>[\s\S]*?<\/code><\/pre>/g)) {
+  if (m[0].startsWith('<h3>')) commandsHtml += m[0].replace(/<h3>/, '<h3 class="ph">') + '\n';
+  else if (m[0].startsWith('<p>')) { if (m[0].length < 260) commandsHtml += m[0] + '\n'; }
+  else if (m[0].startsWith('<pre class="out">')) {
+    const line = unesc(m[1]).split('\n')[0];
+    const mm = /^([\w.-]+)# (.+)$/.exec(line);
+    if (mm) commandsHtml += `<p><strong>${mm[1]}</strong></p>\n<pre><code>${mm[2].replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</code></pre>\n`;
+  } else commandsHtml += m[0].replace(/<pre[^>]*>/, '<pre>') + '\n';
+}
 const docs = {
-  'Vezba-11-zadatak.pdf': [task],
+  'Vezba-11-komande.pdf': [commandsHtml],
+  'Vezba-11-zadatak.pdf': [task + '\n' + setup],
   'Vezba-11-resenje.pdf': [task, sol],
   'Vezba-11-kompletno.pdf': [cover, task, sol],
 };
