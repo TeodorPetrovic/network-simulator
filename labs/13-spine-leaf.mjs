@@ -98,13 +98,13 @@ const extStart = startScript(1, [
 
 const NAT = "echo 1 > /proc/sys/net/ipv4/ip_forward; iptables -t nat -A POSTROUTING -o eth2 -j MASQUERADE; iptables -A FORWARD -i eth2 -m conntrack --ctstate NEW -j DROP; ";
 
-const SYMBOLS = ["router", "multilayer_switch", "router_firewall", "ethernet_switch", "server", "cloud"];
+export const SYMBOLS = ["router", "multilayer_switch", "router_firewall", "ethernet_switch", "server", "cloud"];
 
-async function symbol(lab, key, name) {
+export async function symbol(lab, key, name) {
   await lab.configure(key, { symbol: `dc-${name}.svg` });
 }
 
-async function band(lab, label, sub, x, y, w, h, color) {
+export async function band(lab, label, sub, x, y, w, h, color) {
   const svg = `<svg width="${w}" height="${h}"><rect x="1" y="1" width="${w - 2}" height="${h - 2}" rx="16" fill="${color}" fill-opacity="0.10" stroke="${color}" stroke-opacity="0.55" stroke-width="1.5" stroke-dasharray="6 4"/><text x="16" y="28" fill="${color}" font-family="sans-serif" font-size="15" font-weight="bold">${label}</text><text x="16" y="46" fill="${color}" fill-opacity="0.85" font-family="sans-serif" font-size="11">${sub}</text></svg>`;
   await lab.api("POST", `/projects/${lab.projectId}/drawings`, { x, y, z: 0, svg });
 }
