@@ -18,7 +18,7 @@ Ten nodes, fifteen cables. SPINE1/SPINE2 (AS 65001/65002), LEAF1-R/LEAF2-R (AS 6
 with ECMP (numbered /31 links, timers 3/9). Each leaf is two nodes: an FRR router (L3, anycast gateway 10.10.0.1 on MAC 00:00:5e:00:01:01) and an
 Open vSwitch (L2: LACP towards the servers, a two-link LACP peer-link between the leaf switches, OpenFlow anti-spoofing). Open vSwitch has no vendor
 MLAG, so the dual-homing is emulated: both leaf switches present the same LACP system-id (02:00:00:aa:00:01) and aggregation key to a server, which
-therefore bundles both uplinks in one 802.3ad bond. SRV1/SRV2 are Linux servers (bond0 10.10.0.11 / .12). GW masquerades the fabric to EXT (the "Internet", 100.64.0.50)
+therefore bundles both uplinks in one 802.3ad bond (the switch ports toward a server share the same OpenFlow port number, so the partner key matches too). SRV1/SRV2 are Linux servers (bond0 10.10.0.11 / .12). GW masquerades the fabric to EXT (the "Internet", 100.64.0.50)
 and drops new connections coming in from it. Configuration lives in each node's start command; open the consoles with vtysh (routers),
 ovs-vsctl / ovs-ofctl (switches) and cat /proc/net/bonding/bond0 (servers).`;
 
@@ -56,7 +56,7 @@ const routers = {
 const gw = { name: "GW", asn: 65200, lo: "10.255.2.1", x: 0, y: -300,
   ifs: { eth0: "10.0.1.1/31", eth1: "10.0.1.3/31", eth2: "100.64.0.1/24" }, peers: [["10.0.1.0", 65001, "SPINE1"], ["10.0.1.2", 65002, "SPINE2"]], networks: [] };
 
-const LACP = (sysid, key) => `lacp=active other_config:lacp-time=fast other_config:lacp-system-id=${sysid} other_config:lacp-system-priority=100 other_config:lacp-aggregation-key=${key}`;
+const LACP = (sysid) => `lacp=active other_config:lacp-time=fast other_config:lacp-system-id=${sysid} other_config:lacp-system-priority=100`;
 
 function ovsLines(n) {
   const flows = [];
@@ -69,8 +69,8 @@ function ovsLines(n) {
     "ovs-vsctl set bridge br0 protocols=OpenFlow10,OpenFlow13 other_config:mac-aging-time=15",
     "ovs-vsctl del-port br0 eth0 -- del-port br0 eth1 -- del-port br0 eth2",
     `ovs-vsctl add-bond br0 peer0 eth1 eth2 -- set port peer0 ${"lacp=active bond_mode=balance-tcp vlan_mode=trunk trunks=10"} other_config:lacp-time=fast other_config:lacp-system-id=02:00:00:00:00:0${n} other_config:lacp-system-priority=200`,
-    `ovs-vsctl set port eth3 tag=10 ${LACP("02:00:00:aa:00:01", 11)}`,
-    `ovs-vsctl set port eth4 tag=10 ${LACP("02:00:00:aa:00:01", 12)}`,
+    `ovs-vsctl set port eth3 tag=10 ${LACP("02:00:00:aa:00:01")}`,
+    `ovs-vsctl set port eth4 tag=10 ${LACP("02:00:00:aa:00:01")}`,
     "ovs-vsctl set port eth5 tag=10",
     "ovs-ofctl -O OpenFlow13 del-flows br0",
     ...flows.map((f) => `ovs-ofctl -O OpenFlow13 add-flow br0 '${f}'`),

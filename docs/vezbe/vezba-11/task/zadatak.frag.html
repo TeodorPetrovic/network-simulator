@@ -1,0 +1,112 @@
+<h2>Vežba 11, Zadatak – Spine-leaf fabrika: eBGP, emulirani MLAG i LACP</h2>
+
+<p>Mreža jednog data-centra izgrađena je kao spine-leaf fabrika. Dva spine rutera (AS 65001 i 65002) povezuju dva leaf rutera (AS 65101 i 65102) i ivični ruter GW (AS 65200) numerisanim /31 linkovima, a između svih njih radi eBGP. Svaki leaf se sastoji od dva čvora: FRR rutera (sloj 3) i Open vSwitch-a (sloj 2). Serveri SRV1 i SRV2 vezuju po jedan kabl na svaki od dva Open vSwitch-a i spajaju ih u jedan LACP bond (802.3ad). Open vSwitch nema ugrađen MLAG, pa se dvostruko povezivanje servera emulira: oba switch-a se serveru predstavljaju istim LACP identifikatorom sistema, a međusobno su povezana peer-linkom od dva kabla. Oba leaf rutera odgovaraju na istu <em>anycast</em> adresu podrazumevanog gateway-a 10.10.0.1. GW prevodi adrese (NAT) ka čvoru EXT, koji predstavlja „Internet“.</p>
+
+<p>Laboratorija je već napravljena i podešena u simulatoru (projekat „Lab 13 – Spine-leaf“); svi čvorovi su Docker kontejneri. Zadatak je da fabriku pokrenete, proverite i objasnite svaki njen deo, a zatim izmerite šta se dešava pri otkazima.</p>
+
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 720" width="1000" height="720" style="max-width:100%;height:auto" font-family="DejaVu Sans, sans-serif" font-size="14">
+  <g fill="none" stroke="#9a9a9a" stroke-width="1.3" stroke-dasharray="7 5">
+    <rect x="360" y="4" width="280" height="172" rx="10"/><rect x="150" y="214" width="700" height="94" rx="10"/>
+    <rect x="14" y="344" width="972" height="98" rx="10"/><rect x="14" y="470" width="972" height="100" rx="10"/>
+    <rect x="200" y="600" width="650" height="112" rx="10"/>
+  </g>
+  <g font-size="12" fill="#666">
+    <text x="368" y="20">Ivica</text><text x="158" y="230">Spine</text>
+    <text x="500" y="360" text-anchor="middle">Leaf, sloj 3 (anycast gateway 10.10.0.1)</text>
+    <text x="500" y="488" text-anchor="middle">Leaf, sloj 2 (emulirani MLAG par, VLAN 10)</text>
+    <text x="208" y="706">Serveri (bond0, LACP 802.3ad)</text>
+  </g>
+  <g stroke="#555" stroke-width="2.2">
+    <line x1="500" y1="54" x2="500" y2="104"/>
+    <line x1="455" y1="162" x2="290" y2="240"/><line x1="545" y1="162" x2="710" y2="240"/>
+    <line x1="255" y1="292" x2="120" y2="368"/><line x1="315" y1="292" x2="800" y2="368"/>
+    <line x1="685" y1="292" x2="200" y2="368"/><line x1="745" y1="292" x2="880" y2="368"/>
+    <line x1="145" y1="432" x2="145" y2="498"/><line x1="855" y1="432" x2="855" y2="498"/>
+    <line x1="250" y1="518" x2="750" y2="518"/><line x1="250" y1="542" x2="750" y2="542"/>
+    <line x1="200" y1="556" x2="310" y2="630"/><line x1="800" y1="556" x2="390" y2="630"/>
+    <line x1="170" y1="556" x2="590" y2="630"/><line x1="830" y1="556" x2="670" y2="630"/>
+  </g>
+  <g fill="#dce6f1" stroke="#555" stroke-width="1.3">
+    <rect x="430" y="10" width="140" height="44" rx="4" fill="#fff"/>
+    <rect x="400" y="104" width="200" height="58" rx="4" fill="#d9ead3"/>
+    <rect x="190" y="240" width="190" height="52" rx="4" fill="#d9ead3"/><rect x="620" y="240" width="190" height="52" rx="4" fill="#d9ead3"/>
+    <rect x="40" y="368" width="210" height="64" rx="4" fill="#d9ead3"/><rect x="750" y="368" width="210" height="64" rx="4" fill="#d9ead3"/>
+    <rect x="40" y="498" width="210" height="58" rx="4" fill="#fff3cd"/><rect x="750" y="498" width="210" height="58" rx="4" fill="#fff3cd"/>
+    <rect x="250" y="630" width="190" height="56" rx="4"/><rect x="560" y="630" width="190" height="56" rx="4"/>
+  </g>
+  <g text-anchor="middle" font-weight="bold" font-size="15">
+    <text x="500" y="30">EXT</text><text x="500" y="126">GW</text>
+    <text x="285" y="262">SPINE1</text><text x="715" y="262">SPINE2</text>
+    <text x="145" y="390">LEAF1-R</text><text x="855" y="390">LEAF2-R</text>
+    <text x="145" y="518">LEAF1-OVS</text><text x="855" y="518">LEAF2-OVS</text>
+    <text x="345" y="652">SRV1</text><text x="655" y="652">SRV2</text>
+  </g>
+  <g text-anchor="middle" font-size="12">
+    <text x="500" y="46">100.64.0.50/24</text>
+    <text x="500" y="144">AS 65200 · lo 10.255.2.1</text><text x="500" y="158" font-size="11">eth2 100.64.0.1/24 (NAT)</text>
+    <text x="285" y="280">AS 65001 · lo 10.255.0.1</text><text x="715" y="280">AS 65002 · lo 10.255.0.2</text>
+    <text x="145" y="408">AS 65101 · lo 10.255.1.1</text><text x="145" y="424" font-size="11">eth2 10.10.0.2 + .1 (anycast)</text>
+    <text x="855" y="408">AS 65102 · lo 10.255.1.2</text><text x="855" y="424" font-size="11">eth2 10.10.0.3 + .1 (anycast)</text>
+    <text x="145" y="540">LACP eth3,4 · peer0 eth1+eth2</text><text x="855" y="540">LACP eth3,4 · peer0 eth1+eth2</text>
+    <text x="345" y="672">bond0 10.10.0.11/24</text><text x="655" y="672">bond0 10.10.0.12/24</text>
+  </g>
+  <g font-size="11.5" fill="#aa0000">
+    <text x="506" y="68">eth0</text><text x="506" y="98">eth2</text>
+    <text x="450" y="178" text-anchor="end">eth0</text><text x="550" y="178">eth1</text>
+    <text x="286" y="236" text-anchor="end">eth2</text><text x="714" y="236">eth2</text>
+    <text x="250" y="308" text-anchor="end">eth0</text><text x="320" y="308">eth1</text>
+    <text x="680" y="308" text-anchor="end">eth0</text><text x="750" y="308">eth1</text>
+    <text x="116" y="360" text-anchor="end">eth0</text><text x="196" y="360" text-anchor="end">eth1</text>
+    <text x="796" y="360" text-anchor="end">eth0</text><text x="884" y="360">eth1</text>
+    <text x="150" y="448">eth2</text><text x="150" y="494">eth5</text><text x="860" y="448">eth2</text><text x="860" y="494">eth5</text>
+    <text x="500" y="512" text-anchor="middle">peer-link (eth1 i eth2 na oba kraja)</text>
+    <text x="196" y="572" text-anchor="end">eth3</text><text x="164" y="572" text-anchor="end">eth4</text><text x="796" y="572" text-anchor="end">eth3</text><text x="840" y="572">eth4</text>
+    <text x="306" y="624" text-anchor="end">eth0</text><text x="394" y="624">eth1</text><text x="586" y="624" text-anchor="end">eth0</text><text x="674" y="624">eth1</text>
+  </g>
+</svg>
+<p class="caption">Slika 1. Topologija vežbe. Crvene oznake su interfejsi, na krajevima kabla koji ih spaja (kompletna lista u Tabeli 2).</p>
+
+<table style="break-inside:avoid">
+<caption style="caption-side:top;text-align:left;font-weight:bold;padding:2px 0 4px">Tabela 1. Čvorovi</caption>
+<tr><th>Čvor</th><th>Uloga</th><th>Slika</th><th>AS</th><th>Loopback</th></tr>
+<tr><td>SPINE1, SPINE2</td><td>FRR ruter</td><td><code>gns3/frr</code></td><td>65001, 65002</td><td>10.255.0.1/32, 10.255.0.2/32</td></tr>
+<tr><td>LEAF1-R, LEAF2-R</td><td>FRR ruter, anycast gateway</td><td><code>gns3/frr</code></td><td>65101, 65102</td><td>10.255.1.1/32, 10.255.1.2/32</td></tr>
+<tr><td>GW</td><td>FRR ruter + NAT</td><td><code>ns-labs/frr-lab</code> (FRR + iptables)</td><td>65200</td><td>10.255.2.1/32</td></tr>
+<tr><td>LEAF1-OVS, LEAF2-OVS</td><td>Open vSwitch, VLAN 10</td><td><code>gns3/openvswitch</code></td><td>–</td><td>–</td></tr>
+<tr><td>SRV1, SRV2</td><td>Linux server, bond0</td><td><code>ns-labs/services</code></td><td>–</td><td>–</td></tr>
+<tr><td>EXT</td><td>„Internet“, mala web strana</td><td><code>ns-labs/services</code></td><td>–</td><td>–</td></tr>
+</table>
+
+<table>
+<caption style="caption-side:top;text-align:left;font-weight:bold;padding:2px 0 4px">Tabela 2. Veze (15 kablova)</caption>
+<tr><th>#</th><th>Kabl</th><th>Podmreža / napomena</th></tr>
+<tr><td>1</td><td>SPINE1 eth0 – LEAF1-R eth0</td><td>10.0.0.0/31 (.0 / .1), eBGP 65001–65101</td></tr>
+<tr><td>2</td><td>SPINE1 eth1 – LEAF2-R eth0</td><td>10.0.0.2/31 (.2 / .3), eBGP 65001–65102</td></tr>
+<tr><td>3</td><td>SPINE1 eth2 – GW eth0</td><td>10.0.1.0/31 (.0 / .1), eBGP 65001–65200</td></tr>
+<tr><td>4</td><td>SPINE2 eth0 – LEAF1-R eth1</td><td>10.0.0.4/31 (.4 / .5), eBGP 65002–65101</td></tr>
+<tr><td>5</td><td>SPINE2 eth1 – LEAF2-R eth1</td><td>10.0.0.6/31 (.6 / .7), eBGP 65002–65102</td></tr>
+<tr><td>6</td><td>SPINE2 eth2 – GW eth1</td><td>10.0.1.2/31 (.2 / .3), eBGP 65002–65200</td></tr>
+<tr><td>7</td><td>LEAF1-R eth2 – LEAF1-OVS eth5</td><td>VLAN 10, 10.10.0.0/24; LEAF1-R ima 10.10.0.2 i anycast 10.10.0.1</td></tr>
+<tr><td>8</td><td>LEAF2-R eth2 – LEAF2-OVS eth5</td><td>VLAN 10; LEAF2-R ima 10.10.0.3 i isti anycast 10.10.0.1 (MAC 00:00:5e:00:01:01)</td></tr>
+<tr><td>9, 10</td><td>LEAF1-OVS eth1, eth2 – LEAF2-OVS eth1, eth2</td><td>peer-link: LACP bond <code>peer0</code>, trunk VLAN 10</td></tr>
+<tr><td>11</td><td>SRV1 eth0 – LEAF1-OVS eth3</td><td>LACP, zajednički system-id 02:00:00:aa:00:01, VLAN 10</td></tr>
+<tr><td>12</td><td>SRV1 eth1 – LEAF2-OVS eth3</td><td>isto, drugi član istog bond-a</td></tr>
+<tr><td>13</td><td>SRV2 eth0 – LEAF1-OVS eth4</td><td>LACP, isti system-id, VLAN 10</td></tr>
+<tr><td>14</td><td>SRV2 eth1 – LEAF2-OVS eth4</td><td>isto, drugi član istog bond-a</td></tr>
+<tr><td>15</td><td>GW eth2 – EXT eth0</td><td>100.64.0.0/24 (GW .1, EXT .50), NAT na GW</td></tr>
+</table>
+
+<p>Serveri imaju adrese 10.10.0.11/24 (SRV1) i 10.10.0.12/24 (SRV2), podrazumevani gateway 10.10.0.1. Svi BGP susedi koriste tajmere 3/9 sekundi, da se otkazi brže vide.</p>
+
+<ol>
+<li><strong>BGP sesije –</strong> Pokrenite sve čvorove i sačekajte nekoliko desetina sekundi. Na SPINE1, LEAF1-R i GW prikažite tabelu BGP suseda. Koliko je ukupno sesija u fabrici, koliko ih ima svaki ruter i koliko prefiksa SPINE1 prima od svakog suseda?</li>
+<li><strong>ECMP –</strong> Prikažite kako SPINE1 stiže do mreže 10.10.0.0/24, LEAF1-R do podrazumevane rute i GW do mreže 10.10.0.0/24. Zašto svaka od njih ima po dva sledeća skoka iako su AS brojevi suseda različiti? Prikažite BGP deo konfiguracije LEAF1-R i pronađite dve naredbe zaslužne za to.</li>
+<li><strong>LACP i emulirani MLAG –</strong> Na SRV1 prikažite stanje bond-a: koji partner MAC prijavljuju oba člana i koliko portova ima aggregator? Na LEAF1-OVS prikažite LACP stanje porta ka serveru i peer-link porta, kao i konfiguraciju tih portova (tag, trunk, LACP identifikator). Objasnite zašto server „vidi“ jednog partnera iako su dva switch-a različiti čvorovi.</li>
+<li><strong>Dostupnost i NAT –</strong> Sa SRV1 pingujte anycast gateway, SRV2 i EXT i otkrijte kojim putem paketi idu ka EXT. Zašto je TTL odgovora iz EXT 61, a iz SRV2 64? Na GW prikažite NAT pravilo i njegove brojače.</li>
+<li><strong>Zabrana ulaza –</strong> Sa EXT pingujte server SRV1. Zašto ne uspeva, iako EXT ima rutu ka 10.10.0.0/24 preko GW? Pronađite pravilo na GW koje to radi i pročitajte njegove brojače.</li>
+<li><strong>OpenFlow –</strong> Prikažite MAC tabelu i tokove na LEAF1-OVS. Koji tokovi štite od lažiranja adresa i šta se desi sa saobraćajem koji ne odgovara nijednom od njih? Dodajte na oba switch-a tok koji odbacuje ICMP između SRV1 i SRV2 u oba smera (prioritet veći od postojećih), proverite da ping između servera ne prolazi, a ka gateway-u prolazi, i pročitajte brojač tokova. Zatim uklonite dodate tokove i proverite da ping ponovo radi.</li>
+<li><strong>BGP filter –</strong> Na LEAF1-R sprečite prijem loopback adresa (10.255.0.0/16) od oba spine-a prefiksnom listom na ulazu, tako da podrazumevana ruta ostane. Prikažite BGP rute pre i posle filtera i proverite da SRV1 i dalje stiže do EXT. Uklonite filter.</li>
+<li><strong>Otkazi –</strong> Sa SRV1 pokrenite ping ka EXT od 60 paketa i tokom njega izazovite redom tri otkaza (posle svakog sačekajte da se pinguje do kraja): (a) ugasite eth0 na SRV1 na 10 s; (b) ugasite sva tri interfejsa na LEAF1-R na 20 s; (c) ugasite sva tri interfejsa na SPINE1 na 20 s. Zabeležite koliko je paketa izgubljeno u svakom slučaju i objasnite zašto je gubitak u slučaju (b) veći nego u (a) i (c) kada se uzme u obzir vreme starenja MAC tabele na Open vSwitch-u (15 s) i tajmer BGP-a (hold 9 s).</li>
+</ol>
+
+<p>Zabeležite u izveštaju izlaze svih naredbi i odgovore na pitanja iz koraka.</p>
