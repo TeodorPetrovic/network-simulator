@@ -498,6 +498,15 @@ Lab.prototype.putFile = async function putFile(key, path, text) {
   if (!res.ok) throw new Error(`write ${path} on ${key}: ${res.status}`);
 };
 
+/** Upload an SVG as a custom symbol (GNS3 "symbols" library) so nodes can reference it by id. */
+Lab.prototype.symbol = async function symbol(id, svgFile) {
+  const { readFileSync } = await import("node:fs");
+  const res = await fetch(`${this.cli.base}/v3/symbols/${id}/raw`, {
+    method: "POST", headers: { "content-type": "image/svg+xml", ...(this.cli.token ? { authorization: `Bearer ${this.cli.token}` } : {}) }, body: readFileSync(svgFile),
+  });
+  if (!res.ok) throw new Error(`upload symbol ${id}: ${res.status}`);
+};
+
 /** Add a device from an appliance: template -> node, then GNS3-style per-node edits. */
 Lab.prototype.device = async function device(key, file, { version, image, x = 0, y = 0, name, set, net } = {}) {
   const tpl = await this.applianceTemplate(file, { version, image });
