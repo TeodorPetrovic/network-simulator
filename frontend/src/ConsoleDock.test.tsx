@@ -32,6 +32,16 @@ describe("floating console dock", () => {
     fireEvent.click(screen.getAllByRole("button", { name: "Restore console dock" }).at(-1)!);
     expect(minimized.onRestore).toHaveBeenCalledOnce();
   });
+  it("moves the entire console view to a new window and empties the dock", () => {
+    const open = vi.spyOn(window, "open").mockReturnValue(null);
+    const p = props();
+    render(<ConsoleDock {...p} />);
+    fireEvent.click(screen.getByRole("button", { name: "Move all consoles to new window" }));
+    expect(open).toHaveBeenCalledOnce();
+    expect(String(open.mock.calls[0][0])).toContain("/console?targets=");
+    expect(p.onClose).toHaveBeenCalledWith("n1");
+    open.mockRestore();
+  });
   it("pulls an off-screen saved position back into the window and resets on demand", () => {
     localStorage.setItem("ns.console.float", JSON.stringify({ x: 99999, y: -500, width: 620, height: 300 }));
     render(<ConsoleDock {...props()} />);

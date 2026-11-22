@@ -3,7 +3,7 @@ import { popOutWindow, useFloatingFront } from "./floating";
 import { FitAddon } from "@xterm/addon-fit";
 import { Terminal as Xterm } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
-import { ChevronDown, ChevronUp, Terminal, X, ExternalLink, RotateCcw } from "lucide-react";
+import { ChevronDown, ChevronUp, Terminal, X, ExternalLink, RotateCcw, AppWindow } from "lucide-react";
 import { dockerAuxConsoleUrl, dockerConsoleUrl, dynamipsConsoleUrl, qemuConsoleUrl, vpcsConsoleUrl } from "./api";
 import { Button } from "@/components/ui/button";
 
@@ -127,7 +127,8 @@ export function ConsoleDock({
         </div>}
       <div className="flex items-center gap-0.5 px-1">
         <Button variant="ghost" size="icon-sm" aria-label="Reset console position" title="Snap back to default size and position (Ctrl+Alt+Home)" onClick={() => snap("reset")}><RotateCcw /></Button>
-        {!minimized && activeNodeId && <Button variant="ghost" size="icon-sm" aria-label="Pop out console" title="Open this console in a new window" onClick={() => { const t = targets.find((item) => item.id === activeNodeId); if (!t) return; const q = new URLSearchParams({ projectId: t.projectId, nodeId: t.nodeId, nodeName: t.nodeName, nodeType: t.nodeType, ...(t.auxiliary ? { auxiliary: "1" } : {}) }); popOutWindow(`/console?${q}`, 820, 520, t.nodeName); onClose(t.id); }}><ExternalLink /></Button>}
+        {!minimized && targets.length > 0 && <Button variant="ghost" size="icon-sm" aria-label="Move all consoles to new window" title="Move the entire console view (all tabs) to a new window" onClick={() => { const list = targets.map((t) => ({ id: t.id, projectId: t.projectId, nodeId: t.nodeId, nodeName: t.nodeName, nodeType: t.nodeType, ...(t.auxiliary ? { auxiliary: true } : {}) })); const q = new URLSearchParams({ targets: JSON.stringify(list), active: activeNodeId ?? "" }); popOutWindow(`/console?${q}`, 980, 620, "Consoles"); for (const t of targets) onClose(t.id); }}><AppWindow /></Button>}
+        {!minimized && activeNodeId && <Button variant="ghost" size="icon-sm" aria-label="Pop out console" title="Open this tab in a new window" onClick={() => { const t = targets.find((item) => item.id === activeNodeId); if (!t) return; const q = new URLSearchParams({ projectId: t.projectId, nodeId: t.nodeId, nodeName: t.nodeName, nodeType: t.nodeType, ...(t.auxiliary ? { auxiliary: "1" } : {}) }); popOutWindow(`/console?${q}`, 820, 520, t.nodeName); onClose(t.id); }}><ExternalLink /></Button>}
         {minimized
           ? <Button variant="ghost" size="icon-sm" className="rounded-full" onClick={onRestore} aria-label="Restore console dock"><ChevronUp /></Button>
           : <Button variant="ghost" size="icon-sm" onClick={() => { try { localStorage.setItem("ns.console.float", JSON.stringify({ ...position, minimized: true, open: true })); } catch {} onMinimize(); }} aria-label="Minimize console dock"><ChevronDown /></Button>}
