@@ -383,7 +383,7 @@ function App({ projectId, navigateToProject, showApplianceManager = false, navig
 
       <NodeDialog open={nodeDialogOpen} onOpenChange={setNodeDialogOpen} onSubmit={addNode} nodeName={nodeName} setNodeName={setNodeName} templates={templates} templateId={templateId} setTemplateId={setTemplateId} setNodeCommand={setNodeCommand} setNodeStartupScript={setNodeStartupScript} setNodeStartupConfig={setNodeStartupConfig} setNodeIdlePc={setNodeIdlePc} nodeCommand={nodeCommand} nodeStartupScript={nodeStartupScript} nodeStartupConfig={nodeStartupConfig} nodeIdlePc={nodeIdlePc} runtimeInfo={runtimeInfo} loadingTemplates={loadingTemplates} creatingNode={creatingNode} uploadingImage={uploadingImage} uploadingQemuImage={uploadingQemuImage} onImportImage={(file) => void importDynamipsImage(file)} onImportQemuImage={(file) => void importQemuImage(file)} />
 
-      {marketplaceOpen && <Suspense fallback={<div className="fixed inset-0 z-50 grid place-items-center bg-background/80 text-sm text-muted-foreground">Loading image catalog…</div>}><MarketplaceDialog onClose={() => setMarketplaceOpen(false)} /></Suspense>}
+      {marketplaceOpen && <Suspense fallback={<div className="fixed inset-0 z-50 grid place-items-center bg-background/80 text-sm text-muted-foreground">Loading image catalog…</div>}><MarketplaceDialog onClose={() => setMarketplaceOpen(false)} onTemplatesChanged={setTemplates} /></Suspense>}
       </div>
     </TooltipProvider>
   );

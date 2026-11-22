@@ -22,7 +22,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 type Catalog = "gns3" | "ishare2";
 
-export function MarketplaceDialog({ onClose }: { onClose: () => void }) {
+export function MarketplaceDialog({ onClose, onTemplatesChanged }: { onClose: () => void; onTemplatesChanged?: (templates: RuntimeTemplate[]) => void }) {
   const [catalog, setCatalog] = useState<Catalog>("gns3");
   const [query, setQuery] = useState("");
   const [imageType, setImageType] = useState("all");
@@ -99,7 +99,15 @@ export function MarketplaceDialog({ onClose }: { onClose: () => void }) {
     setImporting(true);
     setError("");
     try {
-      const result = await api.importGns3Appliance(selectedAppliance.file_name);
+      let result = selectedAppliance.imported && selectedAppliance.template_type === "docker" ? { appliance: selectedAppliance, matching_local_templates: 0, message: "" } as Gns3ApplianceImportResult : await api.importGns3Appliance(selectedAppliance.file_name);
+      // A Docker appliance has no separate vendor image: pull it now so its template exists and shows up in the device picker.
+      const dockerImage = result.appliance.template_type === "docker" ? (result.appliance.versions ?? []).find((version) => version.docker_image)?.docker_image : undefined;
+      if (dockerImage) {
+        setImportResult({ ...result, message: `Pulling ${dockerImage}…` });
+        await api.pullDockerImage(dockerImage);
+        result = { ...result, message: `Appliance imported and ${dockerImage} pulled; the template is in the device picker.` };
+      }
+      if (onTemplatesChanged) { try { onTemplatesChanged(await api.templates() as RuntimeTemplate[]); } catch { /* the picker refreshes on the next project load */ } }
       setSelectedAppliance(result.appliance);
       setImportResult(result);
       setAppliances((current) => current.map((item) => item.file_name === result.appliance.file_name ? { ...item, imported: true } : item));
@@ -217,7 +225,7 @@ function ApplianceDetails({ appliance, localTemplates, suggestions, suggestionsL
     })}</div> : <p className="text-xs text-muted-foreground">The registry does not specify separate image filenames.</p>}</div>
     <Card className="p-3 text-xs leading-relaxed text-muted-foreground shadow-none">The <code>.gns3a</code> file is an appliance definition. Required vendor images are supplied separately and are not downloaded by this import.</Card>
     {importResult && <Card className="p-3 text-xs" role="status">{importResult.message} {importResult.matching_local_templates} local runtime template{importResult.matching_local_templates === 1 ? "" : "s"} matched.</Card>}
-    <div className="flex flex-wrap justify-end gap-2">{isWebUrl(appliance.source_url) && <Button asChild variant="outline"><a href={appliance.source_url} target="_blank" rel="noreferrer">Registry source <ArrowUpRight /></a></Button>}<Button onClick={onImport} disabled={importing || appliance.imported}>{importing ? "Importing…" : appliance.imported ? "Definition imported" : "Import .gns3a definition"}</Button></div>
+    <div className="flex flex-wrap justify-end gap-2">{isWebUrl(appliance.source_url) && <Button asChild variant="outline"><a href={appliance.source_url} target="_blank" rel="noreferrer">Registry source <ArrowUpRight /></a></Button>}<Button onClick={onImport} disabled={importing || (appliance.imported && appliance.template_type !== "docker")}>{importing ? "Working…" : appliance.template_type === "docker" ? (appliance.imported ? "Pull image & add template" : "Import & pull image") : appliance.imported ? "Definition imported" : "Import .gns3a definition"}</Button></div>
   </div>;
 }
 
