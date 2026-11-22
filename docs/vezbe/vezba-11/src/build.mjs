@@ -28,7 +28,7 @@ function checkPre(html, name) {
 
 const cover = `<div class="cover">
 <h2>Vežba 11 – Spine-leaf fabrika: eBGP, emulirani MLAG i LACP</h2>
-<p>Ova vežba ima jedan zadatak. Dat je data-centar u obliku spine-leaf fabrike sa deset Docker čvorova u simulatoru: dva spine ruter-a, dva leaf-a (FRR ruter i Open vSwitch svaki), ivični ruter sa NAT-om i dva servera sa LACP bond-om ka oba leaf-a. Proveravaju se eBGP, ECMP, LACP, OpenFlow i NAT, a na kraju se mere otkazi. Pre zadatka sledi kratak uvod.</p>
+<p>Ova vežba ima jedan zadatak. Dat je data-centar u obliku spine-leaf fabrike sa deset Docker čvorova u simulatoru: dva spine ruter-a, dva leaf-a (FRR ruter i Open vSwitch svaki), ivični FRR ruter GW i dva servera sa LACP bond-om ka oba leaf-a. Čvorovi su na početku nepodešeni: zadatak počinje podešavanjem Open vSwitch-a, FRR rutera (adrese, eBGP), servera i čvora EXT, zatim se proveravaju eBGP, ECMP, LACP, OpenFlow i podrazumevana ruta, a na kraju se mere otkazi. Pre zadatka sledi kratak uvod.</p>
 ${fs.readFileSync(path.join(here, 'intro.frag.html'), 'utf8')}
 </div>`;
 

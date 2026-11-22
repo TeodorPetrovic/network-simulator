@@ -1,8 +1,6 @@
 <h2>Vežba 11, Zadatak – Spine-leaf fabrika: eBGP, emulirani MLAG i LACP</h2>
 
-<p>Mreža jednog data-centra izgrađena je kao spine-leaf fabrika. Dva spine rutera (AS 65001 i 65002) povezuju dva leaf rutera (AS 65101 i 65102) i ivični ruter GW (AS 65200) numerisanim /31 linkovima, a između svih njih radi eBGP. Svaki leaf se sastoji od dva čvora: FRR rutera (sloj 3) i Open vSwitch-a (sloj 2). Serveri SRV1 i SRV2 vezuju po jedan kabl na svaki od dva Open vSwitch-a i spajaju ih u jedan LACP bond (802.3ad). Open vSwitch nema ugrađen MLAG, pa se dvostruko povezivanje servera emulira: oba switch-a se serveru predstavljaju istim LACP identifikatorom sistema, a međusobno su povezana peer-linkom od dva kabla. Oba leaf rutera odgovaraju na istu <em>anycast</em> adresu podrazumevanog gateway-a 10.10.0.1. GW prevodi adrese (NAT) ka čvoru EXT, koji predstavlja „Internet“.</p>
-
-<p>Laboratorija je već napravljena i podešena u simulatoru (projekat „Lab 13 – Spine-leaf“); svi čvorovi su Docker kontejneri. Zadatak je da fabriku pokrenete, proverite i objasnite svaki njen deo, a zatim izmerite šta se dešava pri otkazima.</p>
+<p>Mreža jednog data-centra izgrađena je kao spine-leaf fabrika. Dva spine rutera (AS 65001 i 65002) povezuju dva leaf rutera (AS 65101 i 65102) i ivični ruter GW (AS 65200) numerisanim /31 linkovima, a između svih njih radi eBGP. Svaki leaf se sastoji od dva čvora: FRR rutera (sloj 3) i Open vSwitch-a (sloj 2). Serveri SRV1 i SRV2 vezuju po jedan kabl na svaki od dva Open vSwitch-a i spajaju ih u jedan LACP bond (802.3ad). Open vSwitch nema ugrađen MLAG, pa se dvostruko povezivanje servera emulira: oba switch-a se serveru predstavljaju istim LACP identifikatorom sistema, a međusobno su povezana peer-linkom od dva kabla. Oba leaf rutera odgovaraju na istu <em>anycast</em> adresu podrazumevanog gateway-a 10.10.0.1. GW je običan FRR ruter: objavljuje podrazumevanu rutu u fabriku i vezan je za čvor EXT, koji predstavlja „Internet“.</p>
 
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 720" width="1000" height="720" style="max-width:100%;height:auto" font-family="DejaVu Sans, sans-serif" font-size="14">
   <g fill="none" stroke="#9a9a9a" stroke-width="1.3" stroke-dasharray="7 5">
@@ -43,7 +41,7 @@
   </g>
   <g text-anchor="middle" font-size="12">
     <text x="500" y="46">100.64.0.50/24</text>
-    <text x="500" y="144">AS 65200 · lo 10.255.2.1</text><text x="500" y="158" font-size="11">eth2 100.64.0.1/24 (NAT)</text>
+    <text x="500" y="144">AS 65200 · lo 10.255.2.1</text><text x="500" y="158" font-size="11">eth2 100.64.0.1/24</text>
     <text x="285" y="280">AS 65001 · lo 10.255.0.1</text><text x="715" y="280">AS 65002 · lo 10.255.0.2</text>
     <text x="145" y="408">AS 65101 · lo 10.255.1.1</text><text x="145" y="424" font-size="11">eth2 10.10.0.2 + .1 (anycast)</text>
     <text x="855" y="408">AS 65102 · lo 10.255.1.2</text><text x="855" y="424" font-size="11">eth2 10.10.0.3 + .1 (anycast)</text>
@@ -66,15 +64,18 @@
 </svg>
 <p class="caption">Slika 1. Topologija vežbe. Crvene oznake su interfejsi, na krajevima kabla koji ih spaja (kompletna lista u Tabeli 2).</p>
 
+<p>Zadatak se radi u simulatoru, u projektu „Lab 15 – Vežba 11 – spine-leaf (početni projekat)“. Projekat sadrži svih deset čvorova (Docker kontejneri) i svih 15 kablova, ali nijedan čvor nije podešen. Zadatak je da fabriku podesite od nule, zatim je pokrenete, proverite i objasnite svaki njen deo i na kraju izmerite šta se dešava pri otkazima.</p>
+
+
 <table style="break-inside:avoid">
 <caption style="caption-side:top;text-align:left;font-weight:bold;padding:2px 0 4px">Tabela 1. Čvorovi</caption>
 <tr><th>Čvor</th><th>Uloga</th><th>Slika</th><th>AS</th><th>Loopback</th></tr>
 <tr><td>SPINE1, SPINE2</td><td>FRR ruter</td><td><code>gns3/frr</code></td><td>65001, 65002</td><td>10.255.0.1/32, 10.255.0.2/32</td></tr>
 <tr><td>LEAF1-R, LEAF2-R</td><td>FRR ruter, anycast gateway</td><td><code>gns3/frr</code></td><td>65101, 65102</td><td>10.255.1.1/32, 10.255.1.2/32</td></tr>
-<tr><td>GW</td><td>FRR ruter + NAT</td><td><code>ns-labs/frr-lab</code> (FRR + iptables)</td><td>65200</td><td>10.255.2.1/32</td></tr>
+<tr><td>GW</td><td>FRR ruter, ivica ka „Internetu“</td><td><code>gns3/frr</code></td><td>65200</td><td>10.255.2.1/32</td></tr>
 <tr><td>LEAF1-OVS, LEAF2-OVS</td><td>Open vSwitch, VLAN 10</td><td><code>gns3/openvswitch</code></td><td>–</td><td>–</td></tr>
 <tr><td>SRV1, SRV2</td><td>Linux server, bond0</td><td><code>ns-labs/services</code></td><td>–</td><td>–</td></tr>
-<tr><td>EXT</td><td>„Internet“, mala web strana</td><td><code>ns-labs/services</code></td><td>–</td><td>–</td></tr>
+<tr><td>EXT</td><td>„Internet“ (Linux čvor)</td><td><code>ns-labs/services</code></td><td>–</td><td>–</td></tr>
 </table>
 
 <table>
@@ -93,17 +94,20 @@
 <tr><td>12</td><td>SRV1 eth1 – LEAF2-OVS eth3</td><td>isto, drugi član istog bond-a</td></tr>
 <tr><td>13</td><td>SRV2 eth0 – LEAF1-OVS eth4</td><td>LACP, isti system-id, VLAN 10</td></tr>
 <tr><td>14</td><td>SRV2 eth1 – LEAF2-OVS eth4</td><td>isto, drugi član istog bond-a</td></tr>
-<tr><td>15</td><td>GW eth2 – EXT eth0</td><td>100.64.0.0/24 (GW .1, EXT .50), NAT na GW</td></tr>
+<tr><td>15</td><td>GW eth2 – EXT eth0</td><td>100.64.0.0/24 (GW .1, EXT .50)</td></tr>
 </table>
 
-<p>Serveri imaju adrese 10.10.0.11/24 (SRV1) i 10.10.0.12/24 (SRV2), podrazumevani gateway 10.10.0.1. Svi BGP susedi koriste tajmere 3/9 sekundi, da se otkazi brže vide.</p>
+<p>Serveri imaju adrese 10.10.0.11/24 (SRV1) i 10.10.0.12/24 (SRV2), podrazumevani gateway 10.10.0.1. Svi BGP susedi koriste tajmere 3/9 sekundi, da se otkazi brže vide. Čvorovi FRR (SPINE1, SPINE2, LEAF1-R, LEAF2-R, GW) podešavaju se u vtysh konzoli, Open vSwitch čvorovi naredbama <code>ovs-vsctl</code> i <code>ovs-ofctl</code>, a serveri i EXT Linux naredbama.</p>
 
 <ol>
-<li><strong>BGP sesije –</strong> Pokrenite sve čvorove i sačekajte nekoliko desetina sekundi. Na SPINE1, LEAF1-R i GW prikažite tabelu BGP suseda. Koliko je ukupno sesija u fabrici, koliko ih ima svaki ruter i koliko prefiksa SPINE1 prima od svakog suseda?</li>
+<li><strong>Podešavanje Open vSwitch-a –</strong> Na LEAF1-OVS i LEAF2-OVS (jedan <code>br0</code> sa svim portovima već postoji) podesite: OpenFlow 1.0 i 1.3 i vreme starenja MAC tabele 15 s; peer-link kao LACP bond <code>peer0</code> od portova eth1 i eth2 (aktivni LACP, brz LACP, <code>balance-tcp</code>, trunk samo za VLAN 10, system-id 02:00:00:00:00:01 na LEAF1-OVS i 02:00:00:00:00:02 na LEAF2-OVS, prioritet 200); portove ka serverima (eth3 i eth4) kao pristupne za VLAN 10 sa aktivnim brzim LACP-om, istim system-id 02:00:00:aa:00:01 na oba switch-a i prioritetom 100; port ka ruteru (eth5) kao pristupni za VLAN 10. Zatim postavite OpenFlow zaštitu od lažiranja: sa porta eth3 (SRV1) propuštati samo ARP i IP sa adrese 10.10.0.11 (prioritet 200), sa eth4 (SRV2) samo sa adrese 10.10.0.12 (prioritet 200), sav ostali ARP i IP sa ta dva porta odbaciti (prioritet 150), a sve ostalo prosleđivati kao običan L2 switch (prioritet 0, akcija <code>NORMAL</code>). Ovaj korak se radi prvi: dok se ne napravi peer0, dva kabla između switch-eva čine petlju i saobraćaj se umnožava.</li>
+<li><strong>Podešavanje FRR rutera –</strong> Na SPINE1, SPINE2, LEAF1-R, LEAF2-R i GW podesite ime čvora, profil <code>datacenter</code>, adrese iz Tabela 1 i 2 (loopback sa maskom /32) i eBGP. U BGP-u: router-id je adresa loopback-a, svaki sused po Tabeli 2 sa tajmerima 3/9 i opisom (ime suseda), bez zahteva za politikom na eBGP sesijama, ECMP do osam putanja istovremeno i putanje sa različitim AS brojevima iste dužine smatraju se jednakim. Svaki ruter objavljuje svoj loopback; leaf-ovi još i mrežu 10.10.0.0/24, a GW još i mrežu 100.64.0.0/24 i šalje podrazumevanu rutu oba spine-a. Na LEAF1-R i LEAF2-R interfejs eth2 ima jedinstvenu adresu (10.10.0.2/24, odnosno 10.10.0.3/24), dodatnu zajedničku (anycast) adresu 10.10.0.1/24 i MAC adresu 00:00:5e:00:01:01. Podešavanje snimite u startnu konfiguraciju čvora.</li>
+<li><strong>Podešavanje servera i EXT-a –</strong> Na SRV1 i SRV2 napravite bond <code>bond0</code> (802.3ad, brz LACP, miimon 100 ms, heš <code>layer3+4</code>) od interfejsa eth0 i eth1, sa MAC adresom 02:00:00:00:00:11 (SRV1) i 02:00:00:00:00:12 (SRV2), adresom navedenom iznad i podrazumevanim gateway-em 10.10.0.1. Na EXT podesite adresu 100.64.0.50/24 i podrazumevanu rutu preko GW.</li>
+<li><strong>BGP sesije –</strong> Sačekajte nekoliko desetina sekundi. Na SPINE1, LEAF1-R i GW prikažite tabelu BGP suseda. Koliko je ukupno sesija u fabrici, koliko ih ima svaki ruter i koliko prefiksa SPINE1 prima od svakog suseda?</li>
 <li><strong>ECMP –</strong> Prikažite kako SPINE1 stiže do mreže 10.10.0.0/24, LEAF1-R do podrazumevane rute i GW do mreže 10.10.0.0/24. Zašto svaka od njih ima po dva sledeća skoka iako su AS brojevi suseda različiti? Prikažite BGP deo konfiguracije LEAF1-R i pronađite dve naredbe zaslužne za to.</li>
 <li><strong>LACP i emulirani MLAG –</strong> Na SRV1 prikažite stanje bond-a: koji partner MAC prijavljuju oba člana i koliko portova ima aggregator? Na LEAF1-OVS prikažite LACP stanje porta ka serveru i peer-link porta, kao i konfiguraciju tih portova (tag, trunk, LACP identifikator). Objasnite zašto server „vidi“ jednog partnera iako su dva switch-a različiti čvorovi.</li>
-<li><strong>Dostupnost i NAT –</strong> Sa SRV1 pingujte anycast gateway, SRV2 i EXT i otkrijte kojim putem paketi idu ka EXT. Zašto je TTL odgovora iz EXT 61, a iz SRV2 64? Na GW prikažite NAT pravilo i njegove brojače.</li>
-<li><strong>Zabrana ulaza –</strong> Sa EXT pingujte server SRV1. Zašto ne uspeva, iako EXT ima rutu ka 10.10.0.0/24 preko GW? Pronađite pravilo na GW koje to radi i pročitajte njegove brojače.</li>
+<li><strong>Dostupnost i putanja –</strong> Sa SRV1 pingujte anycast gateway, SRV2 i EXT i otkrijte kojim putem paketi idu ka EXT. Zašto je TTL odgovora iz EXT 61, a iz SRV2 64? Zašto prvi skok putanje nije anycast adresa 10.10.0.1?</li>
+<li><strong>Podrazumevana ruta i dostupnost sa EXT-a –</strong> Na GW prikažite rute koje šalje prvom spine-u i na LEAF1-R prikažite kako stiže do mreže 100.64.0.0/24. Na EXT prikažite tabelu rutiranja i sa EXT pingujte server SRV1. Zašto ovo uspeva bez ikakvog prevođenja adresa i šta bi se desilo kada EXT ne bi imao podrazumevanu rutu?</li>
 <li><strong>OpenFlow –</strong> Prikažite MAC tabelu i tokove na LEAF1-OVS. Koji tokovi štite od lažiranja adresa i šta se desi sa saobraćajem koji ne odgovara nijednom od njih? Dodajte na oba switch-a tok koji odbacuje ICMP između SRV1 i SRV2 u oba smera (prioritet veći od postojećih), proverite da ping između servera ne prolazi, a ka gateway-u prolazi, i pročitajte brojač tokova. Zatim uklonite dodate tokove i proverite da ping ponovo radi.</li>
 <li><strong>BGP filter –</strong> Na LEAF1-R sprečite prijem loopback adresa (10.255.0.0/16) od oba spine-a prefiksnom listom na ulazu, tako da podrazumevana ruta ostane. Prikažite BGP rute pre i posle filtera i proverite da SRV1 i dalje stiže do EXT. Uklonite filter.</li>
 <li><strong>Otkazi –</strong> Sa SRV1 pokrenite ping ka EXT od 60 paketa i tokom njega izazovite redom tri otkaza (posle svakog sačekajte da se pinguje do kraja): (a) ugasite eth0 na SRV1 na 10 s; (b) ugasite sva tri interfejsa na LEAF1-R na 20 s; (c) ugasite sva tri interfejsa na SPINE1 na 20 s. Zabeležite koliko je paketa izgubljeno u svakom slučaju i objasnite zašto je gubitak u slučaju (b) veći nego u (a) i (c) kada se uzme u obzir vreme starenja MAC tabele na Open vSwitch-u (15 s) i tajmer BGP-a (hold 9 s).</li>

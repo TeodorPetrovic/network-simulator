@@ -1,74 +1,316 @@
-<h2>Vežba 11, Zadatak – Rešenje (komande i izlazi)</h2>
+<h2>Vežba 11, Zadatak – Rešenje (podešavanje, komande i izlazi)</h2>
 
-<p>Svi izlazi ispod su stvarni, uhvaćeni iz pokrenute laboratorije. Brojke kao što su vremena odziva, brojači i vremena rada razlikuju se od pokretanja do pokretanja. Komande za FRR se kucaju u konzoli ruter čvora (<code>vtysh</code> se pokreće iz ljuske), a ostale u ljusci Linux ili Open vSwitch čvora.</p>
+<p>Svi izlazi ispod su stvarni, uhvaćeni iz laboratorije podešene upravo ovim komandama, redom kojim su napisane. Brojke kao što su vremena odziva, brojači i vremena rada razlikuju se od pokretanja do pokretanja. Pokrenite sve čvorove projekta „Lab 15 – Vežba 11 – spine-leaf (početni projekat)“ i otvorite konzole čvorova. Konzola FRR čvora (SPINE1, SPINE2, LEAF1-R, LEAF2-R, GW) odmah prikazuje <code>vtysh</code> (prompt oblika <code>Router#</code>); komanda <code>exit</code> u njemu daje običnu ljusku (<code>root@…:/#</code>) za <code>ip</code>, <code>ping</code> i slično, a komanda <code>vtysh</code> vraća nazad. Iz ljuske se ne kuca <code>exit</code>, jer bi ugasio kontejner. Ako dugačak izlaz zaustavi pager (<code>:</code> na dnu), <code>q</code> ga završava, a <code>terminal length 0</code> ga isključuje za tekuću vtysh sesiju. Konzole Open vSwitch čvorova su bash, a servera i EXT-a sh. Naredbe sa više redova (nastavak znakom <code>\</code>) mogu se nalepiti u konzolu odjednom.</p>
 
-<h3>Korak 1 – BGP sesije</h3>
-<p><strong>SPINE1, LEAF1-R, GW</strong></p>
-<pre data-dev="spine1 leaf1r gw"><code>vtysh -c 'show bgp summary'</code></pre>
-<p>SPINE1:</p>
-<pre class="out"><code>IPv4 Unicast Summary:
+<h3>Korak 1 – podešavanje Open vSwitch-a</h3>
+<p>Ovaj korak je prvi iz praktičnog razloga: do pravljenja <code>peer0</code> bond-a svi portovi su u jednom bridge-u <code>br0</code>, a dva kabla između switch-eva čine petlju, pa se saobraćaj umnožava i troši procesor. <strong>LEAF1-OVS i LEAF2-OVS</strong> – isti blok na oba switch-a, samo je u prvom redu <code>N=1</code> na LEAF1-OVS, a <code>N=2</code> na LEAF2-OVS:</p>
+<pre><code>N=1    # na LEAF2-OVS: N=2
+ovs-vsctl set bridge br0 protocols=OpenFlow10,OpenFlow13 other_config:mac-aging-time=15
+ovs-vsctl del-port br0 eth0 -- del-port br0 eth1 -- del-port br0 eth2
+ovs-vsctl add-bond br0 peer0 eth1 eth2 -- set port peer0 lacp=active bond_mode=balance-tcp \
+  vlan_mode=trunk trunks=10 other_config:lacp-time=fast \
+  other_config:lacp-system-id=02:00:00:00:00:0$N other_config:lacp-system-priority=200
+ovs-vsctl set port eth3 tag=10 lacp=active other_config:lacp-time=fast \
+  other_config:lacp-system-id=02:00:00:aa:00:01 other_config:lacp-system-priority=100
+ovs-vsctl set port eth4 tag=10 lacp=active other_config:lacp-time=fast \
+  other_config:lacp-system-id=02:00:00:aa:00:01 other_config:lacp-system-priority=100
+ovs-vsctl set port eth5 tag=10
+ovs-ofctl -O OpenFlow13 del-flows br0
+ovs-ofctl -O OpenFlow13 add-flow br0 \
+  "priority=200,in_port=eth3,arp,arp_spa=10.10.0.11,actions=NORMAL"
+ovs-ofctl -O OpenFlow13 add-flow br0 \
+  "priority=200,in_port=eth3,ip,nw_src=10.10.0.11,actions=NORMAL"
+ovs-ofctl -O OpenFlow13 add-flow br0 \
+  "priority=150,in_port=eth3,arp,actions=drop"
+ovs-ofctl -O OpenFlow13 add-flow br0 \
+  "priority=150,in_port=eth3,ip,actions=drop"
+ovs-ofctl -O OpenFlow13 add-flow br0 \
+  "priority=200,in_port=eth4,arp,arp_spa=10.10.0.12,actions=NORMAL"
+ovs-ofctl -O OpenFlow13 add-flow br0 \
+  "priority=200,in_port=eth4,ip,nw_src=10.10.0.12,actions=NORMAL"
+ovs-ofctl -O OpenFlow13 add-flow br0 \
+  "priority=150,in_port=eth4,arp,actions=drop"
+ovs-ofctl -O OpenFlow13 add-flow br0 \
+  "priority=150,in_port=eth4,ip,actions=drop"
+ovs-ofctl -O OpenFlow13 add-flow br0 \
+  "priority=0,actions=NORMAL"</code></pre>
+<p>Prvi red postavlja OpenFlow 1.0 i 1.3 i starenje MAC tabele na 15 s. Drugi izbacuje portove eth0, eth1 i eth2 iz <code>br0</code> (eth1 i eth2 se odmah vraćaju u bond). Treća naredba pravi peer-link: bond <code>peer0</code> od eth1 i eth2 sa aktivnim brzim LACP-om, trunk samo za VLAN 10 i sopstvenim system-id (različit na dva switch-a, pa su oni jedan drugom običan partner). Portovi eth3 i eth4 su pristupni za VLAN 10 sa istim system-id <code>02:00:00:aa:00:01</code> na oba switch-a, što je ceo „MLAG“: server vidi jednog partnera. Port eth5 (ka ruteru) je pristupni za VLAN 10. Preostale naredbe brišu početni tok i postavljaju zaštitu od lažiranja: prioritet 200 propušta ARP i IP samo sa adrese servera na tom portu, prioritet 150 odbacuje sav ostali ARP i IP sa tih portova, a prioritet 0 prosleđuje sve ostalo kao običan switch.</p>
+
+<h3>Korak 2 – podešavanje FRR rutera</h3>
+<p>Na svakom FRR čvoru kucaju se komande u vtysh-u (konzola ga već prikazuje). <code>frr defaults datacenter</code> uključuje podrazumevane vrednosti za data-centar, <code>write memory</code> snima konfiguraciju u <code>/etc/frr/frr.conf</code>. Sve adrese i susedi su iz Tabele 2: svaki sused je adresa na drugom kraju /31 linka, a <code>timers 3 9</code> su keepalive i hold tajmer u sekundama.</p>
+<p><strong>SPINE1</strong></p>
+<pre><code>configure terminal
+hostname SPINE1
+frr defaults datacenter
+interface lo
+ ip address 10.255.0.1/32
+exit
+interface eth0
+ ip address 10.0.0.0/31
+exit
+interface eth1
+ ip address 10.0.0.2/31
+exit
+interface eth2
+ ip address 10.0.1.0/31
+exit
+router bgp 65001
+ bgp router-id 10.255.0.1
+ no bgp ebgp-requires-policy
+ bgp bestpath as-path multipath-relax
+ neighbor 10.0.0.1 remote-as 65101
+ neighbor 10.0.0.1 description LEAF1-R
+ neighbor 10.0.0.1 timers 3 9
+ neighbor 10.0.0.3 remote-as 65102
+ neighbor 10.0.0.3 description LEAF2-R
+ neighbor 10.0.0.3 timers 3 9
+ neighbor 10.0.1.1 remote-as 65200
+ neighbor 10.0.1.1 description GW
+ neighbor 10.0.1.1 timers 3 9
+ address-family ipv4 unicast
+  network 10.255.0.1/32
+  maximum-paths 8
+ exit-address-family
+end
+write memory</code></pre>
+<p><strong>SPINE2</strong></p>
+<pre><code>configure terminal
+hostname SPINE2
+frr defaults datacenter
+interface lo
+ ip address 10.255.0.2/32
+exit
+interface eth0
+ ip address 10.0.0.4/31
+exit
+interface eth1
+ ip address 10.0.0.6/31
+exit
+interface eth2
+ ip address 10.0.1.2/31
+exit
+router bgp 65002
+ bgp router-id 10.255.0.2
+ no bgp ebgp-requires-policy
+ bgp bestpath as-path multipath-relax
+ neighbor 10.0.0.5 remote-as 65101
+ neighbor 10.0.0.5 description LEAF1-R
+ neighbor 10.0.0.5 timers 3 9
+ neighbor 10.0.0.7 remote-as 65102
+ neighbor 10.0.0.7 description LEAF2-R
+ neighbor 10.0.0.7 timers 3 9
+ neighbor 10.0.1.3 remote-as 65200
+ neighbor 10.0.1.3 description GW
+ neighbor 10.0.1.3 timers 3 9
+ address-family ipv4 unicast
+  network 10.255.0.2/32
+  maximum-paths 8
+ exit-address-family
+end
+write memory</code></pre>
+<p><strong>LEAF1-R</strong></p>
+<pre><code>configure terminal
+hostname LEAF1-R
+frr defaults datacenter
+interface lo
+ ip address 10.255.1.1/32
+exit
+interface eth0
+ ip address 10.0.0.1/31
+exit
+interface eth1
+ ip address 10.0.0.5/31
+exit
+interface eth2
+ ip address 10.10.0.2/24
+exit
+router bgp 65101
+ bgp router-id 10.255.1.1
+ no bgp ebgp-requires-policy
+ bgp bestpath as-path multipath-relax
+ neighbor 10.0.0.0 remote-as 65001
+ neighbor 10.0.0.0 description SPINE1
+ neighbor 10.0.0.0 timers 3 9
+ neighbor 10.0.0.4 remote-as 65002
+ neighbor 10.0.0.4 description SPINE2
+ neighbor 10.0.0.4 timers 3 9
+ address-family ipv4 unicast
+  network 10.255.1.1/32
+  network 10.10.0.0/24
+  maximum-paths 8
+ exit-address-family
+end
+write memory</code></pre>
+<p><strong>LEAF2-R</strong></p>
+<pre><code>configure terminal
+hostname LEAF2-R
+frr defaults datacenter
+interface lo
+ ip address 10.255.1.2/32
+exit
+interface eth0
+ ip address 10.0.0.3/31
+exit
+interface eth1
+ ip address 10.0.0.7/31
+exit
+interface eth2
+ ip address 10.10.0.3/24
+exit
+router bgp 65102
+ bgp router-id 10.255.1.2
+ no bgp ebgp-requires-policy
+ bgp bestpath as-path multipath-relax
+ neighbor 10.0.0.2 remote-as 65001
+ neighbor 10.0.0.2 description SPINE1
+ neighbor 10.0.0.2 timers 3 9
+ neighbor 10.0.0.6 remote-as 65002
+ neighbor 10.0.0.6 description SPINE2
+ neighbor 10.0.0.6 timers 3 9
+ address-family ipv4 unicast
+  network 10.255.1.2/32
+  network 10.10.0.0/24
+  maximum-paths 8
+ exit-address-family
+end
+write memory</code></pre>
+<p><strong>GW</strong> – pored loopback-a objavljuje mrežu 100.64.0.0/24 i šalje podrazumevanu rutu svakom spine-u (<code>default-originate</code>); nema NAT-a:</p>
+<pre><code>configure terminal
+hostname GW
+frr defaults datacenter
+interface lo
+ ip address 10.255.2.1/32
+exit
+interface eth0
+ ip address 10.0.1.1/31
+exit
+interface eth1
+ ip address 10.0.1.3/31
+exit
+interface eth2
+ ip address 100.64.0.1/24
+exit
+router bgp 65200
+ bgp router-id 10.255.2.1
+ no bgp ebgp-requires-policy
+ bgp bestpath as-path multipath-relax
+ neighbor 10.0.1.0 remote-as 65001
+ neighbor 10.0.1.0 description SPINE1
+ neighbor 10.0.1.0 timers 3 9
+ neighbor 10.0.1.2 remote-as 65002
+ neighbor 10.0.1.2 description SPINE2
+ neighbor 10.0.1.2 timers 3 9
+ address-family ipv4 unicast
+  network 10.255.2.1/32
+  network 100.64.0.0/24
+  neighbor 10.0.1.0 default-originate
+  neighbor 10.0.1.2 default-originate
+  maximum-paths 8
+ exit-address-family
+end
+write memory</code></pre>
+<p>Anycast na LEAF1-R i LEAF2-R: FRR ne podešava MAC adresu interfejsa ni drugu adresu iz iste podmreže, pa se to radi u ljusci. Izađite iz vtysh-a (<code>exit</code>), na oba leaf rutera izvršite sledeće, a zatim se vratite u vtysh komandom <code>vtysh</code>. Prva adresa (10.10.0.2, odnosno 10.10.0.3) ostaje primarna, a 10.10.0.1 se dodaje kao druga, zajednička:</p>
+<pre><code>ip link set dev eth2 address 00:00:5e:00:01:01
+ip addr add 10.10.0.1/24 dev eth2</code></pre>
+
+<h3>Korak 3 – podešavanje servera i EXT-a</h3>
+<p>Interfejsi eth0 i eth1 se gase pre ulaska u bond. <strong>SRV1</strong>:</p>
+<pre><code>ip link add bond0 type bond mode 802.3ad lacp_rate fast miimon 100 xmit_hash_policy layer3+4
+ip link set bond0 address 02:00:00:00:00:11
+ip link set eth0 down; ip link set eth1 down
+ip link set eth0 master bond0; ip link set eth1 master bond0
+ip link set bond0 up
+ip addr add 10.10.0.11/24 dev bond0
+ip route add default via 10.10.0.1</code></pre>
+<p><strong>SRV2</strong> – isti red naredbi, sa MAC adresom 02:00:00:00:00:12 i adresom 10.10.0.12/24:</p>
+<pre><code>ip link add bond0 type bond mode 802.3ad lacp_rate fast miimon 100 xmit_hash_policy layer3+4
+ip link set bond0 address 02:00:00:00:00:12
+ip link set eth0 down; ip link set eth1 down
+ip link set eth0 master bond0; ip link set eth1 master bond0
+ip link set bond0 up
+ip addr add 10.10.0.12/24 dev bond0
+ip route add default via 10.10.0.1</code></pre>
+<p><strong>EXT</strong>:</p>
+<pre><code>ip addr add 100.64.0.50/24 dev eth0
+ip route add default via 100.64.0.1</code></pre>
+<p>Sačekajte oko 30 sekundi da se BGP sesije i LACP uspostave; proveravaju se u sledećim koracima.</p>
+
+<h3>Korak 4 – BGP sesije</h3>
+<p><strong>SPINE1, LEAF1-R, GW</strong> – naredba <code>show ip bgp summary</code> u vtysh-u:</p>
+<pre class="out"><code>SPINE1# show ip bgp summary
+
+IPv4 Unicast Summary:
 BGP router identifier 10.255.0.1, local AS number 65001 VRF default vrf-id 0
-BGP table version 32
-RIB entries 12, using 1536 bytes of memory
+BGP table version 8
+RIB entries 14, using 1792 bytes of memory
 Peers 3, using 70 KiB of memory
 
 Neighbor          V         AS   MsgRcvd   MsgSent   TblVer  InQ OutQ  Up/Down State/PfxRcd   PfxSnt Desc
-LEAF1-R(10.0.0.1) 4      65101       156       153       32    0    0 00:02:35            6        7 LEAF1-R
-LEAF2-R(10.0.0.3) 4      65102       134       136       32    0    0 00:02:35            6        7 LEAF2-R
-GW(10.0.1.1)      4      65200       138       134       32    0    0 00:02:35            6        7 GW
+LEAF1-R(10.0.0.1) 4      65101         9         9        8    0    0 00:00:05            3        8 LEAF1-R
+LEAF2-R(10.0.0.3) 4      65102         9         9        8    0    0 00:00:05            3        8 LEAF2-R
+GW(10.0.1.1)      4      65200        10         9        8    0    0 00:00:05            4        8 GW
 
 Total number of neighbors 3</code></pre>
-<p>LEAF1-R:</p>
-<pre class="out"><code>IPv4 Unicast Summary:
+<pre class="out"><code>LEAF1-R# show ip bgp summary
+
+IPv4 Unicast Summary:
 BGP router identifier 10.255.1.1, local AS number 65101 VRF default vrf-id 0
-BGP table version 37
-RIB entries 12, using 1536 bytes of memory
+BGP table version 8
+RIB entries 14, using 1792 bytes of memory
 Peers 2, using 47 KiB of memory
 
 Neighbor         V         AS   MsgRcvd   MsgSent   TblVer  InQ OutQ  Up/Down State/PfxRcd   PfxSnt Desc
-SPINE1(10.0.0.0) 4      65001       149       161       37    0    0 00:02:35            4        7 SPINE1
-SPINE2(10.0.0.4) 4      65002       151       159       37    0    0 00:03:43            5        7 SPINE2
+SPINE1(10.0.0.0) 4      65001         9         9        8    0    0 00:00:05            5        8 SPINE1
+SPINE2(10.0.0.4) 4      65002         9         9        8    0    0 00:00:05            5        8 SPINE2
 
 Total number of neighbors 2</code></pre>
-<p>GW:</p>
-<pre class="out"><code>IPv4 Unicast Summary:
+<pre class="out"><code>GW# show ip bgp summary
+
+IPv4 Unicast Summary:
 BGP router identifier 10.255.2.1, local AS number 65200 VRF default vrf-id 0
-BGP table version 24
-RIB entries 11, using 1408 bytes of memory
+BGP table version 7
+RIB entries 13, using 1664 bytes of memory
 Peers 2, using 47 KiB of memory
 
 Neighbor         V         AS   MsgRcvd   MsgSent   TblVer  InQ OutQ  Up/Down State/PfxRcd   PfxSnt Desc
-SPINE1(10.0.1.0) 4      65001       134       142       24    0    0 00:02:35            5        7 SPINE1
-SPINE2(10.0.1.2) 4      65002       138       142       24    0    0 00:06:06            5        7 SPINE2
+SPINE1(10.0.1.0) 4      65001         9        10        7    0    0 00:00:06            5        8 SPINE1
+SPINE2(10.0.1.2) 4      65002         9        10        7    0    0 00:00:06            5        8 SPINE2
 
 Total number of neighbors 2</code></pre>
-<p>U fabrici ima 6 eBGP sesija (šest kablova između rutera, redovi 1–6 u Tabeli 2); svaka se vidi na oba kraja, pa su ukupno 12 stavki u tabelama suseda: po 3 na svakom spine-u, po 2 na svakom leaf-u i na GW. Sve sesije su uspostavljene: kolona <code>State/PfxRcd</code> ima broj primljenih prefiksa, a ne <code>Idle</code> ili <code>Active</code>. SPINE1 prima po 6 prefiksa od svakog suseda: podrazumevanu rutu, mrežu 10.10.0.0/24 i četiri loopback adrese; ne prima sopstveni loopback 10.255.0.1/32, jer bi mu se vratila putanja u kojoj je njegov AS 65001.</p>
+<p>U fabrici ima 6 eBGP sesija (šest kablova između rutera, redovi 1–6 u Tabeli 2); svaka se vidi na oba kraja, pa su ukupno 12 stavki u tabelama suseda: po 3 na svakom spine-u, po 2 na svakom leaf-u i na GW. Sve sesije su uspostavljene: kolona <code>State/PfxRcd</code> ima broj primljenih prefiksa, a ne <code>Idle</code> ili <code>Active</code>. SPINE1 prima po 3 prefiksa od LEAF1-R i LEAF2-R (mrežu 10.10.0.0/24, loopback tog leaf-a i loopback SPINE2) i 4 od GW (njegov loopback, mrežu 100.64.0.0/24, podrazumevanu rutu i loopback SPINE2). Svaki sused šalje 8 prefiksa (<code>PfxSnt</code>), ali SPINE1 odbacuje one čija putanja već sadrži njegov AS 65001, jer bi to bila petlja.</p>
 
-<h3>Korak 2 – ECMP</h3>
-<p><strong>SPINE1</strong></p>
-<pre data-dev="spine1"><code>vtysh -c 'show ip route 10.10.0.0/24'</code></pre>
-<pre class="out"><code>Routing entry for 10.10.0.0/24
+<h3>Korak 5 – ECMP</h3>
+<pre class="out"><code>SPINE1# show ip route 10.10.0.0/24
+Routing entry for 10.10.0.0/24
   Known via "bgp", distance 20, metric 0, best
-  Last update 00:02:33 ago
+  Last update 00:00:04 ago
   * 10.0.0.1, via eth0, weight 1
   * 10.0.0.3, via eth1, weight 1</code></pre>
-<p><strong>LEAF1-R</strong></p>
-<pre data-dev="leaf1r"><code>vtysh -c 'show ip route 0.0.0.0/0'</code></pre>
-<pre class="out"><code>Routing entry for 0.0.0.0/0
+<pre class="out"><code>LEAF1-R# show ip route 0.0.0.0/0
+Routing entry for 0.0.0.0/0
   Known via "bgp", distance 20, metric 0, best
-  Last update 00:02:33 ago
+  Last update 00:00:04 ago
   * 10.0.0.0, via eth0, weight 1
   * 10.0.0.4, via eth1, weight 1</code></pre>
-<p><strong>GW</strong></p>
-<pre data-dev="gw"><code>vtysh -c 'show ip route 10.10.0.0/24'</code></pre>
-<pre class="out"><code>Routing entry for 10.10.0.0/24
+<pre class="out"><code>GW# show ip route 10.10.0.0/24
+Routing entry for 10.10.0.0/24
   Known via "bgp", distance 20, metric 0, best
-  Last update 00:02:33 ago
+  Last update 00:00:04 ago
   * 10.0.1.0, via eth0, weight 1
   * 10.0.1.2, via eth1, weight 1</code></pre>
-<p><strong>LEAF1-R</strong> – BGP konfiguracija:</p>
-<pre data-dev="leaf1r"><code>vtysh -c 'show running-config' | sed -n '/^router bgp/,/^exit-address-family/p'</code></pre>
-<pre class="out"><code>router bgp 65101
+<p>BGP konfiguracija LEAF1-R:</p>
+<pre class="out"><code>LEAF1-R# show running-config bgpd
+Building configuration...
+
+Current configuration:
+!
+frr version 10.3
+frr defaults datacenter
+hostname LEAF1-R
+log syslog informational
+service integrated-vtysh-config
+!
+router bgp 65101
  bgp router-id 10.255.1.1
  bgp bestpath as-path multipath-relax
  neighbor 10.0.0.0 remote-as 65001
@@ -86,9 +328,9 @@ Total number of neighbors 2</code></pre>
 exit
 !
 end</code></pre>
-<p>Svaka od tih ruta ima dva sledeća skoka (označena zvezdicom), na dva različita suseda sa različitim AS brojevima. BGP bi inače izabrao samo jednu putanju. Dve naredbe koje omogućavaju ECMP su <code>maximum-paths 8</code> u adresnoj familiji (do osam putanja istovremeno) i <code>bgp bestpath as-path multipath-relax</code> (putanje sa različitim AS brojevima iste dužine smatraju se jednakim). Tajmeri <code>3 9</code> su u konfiguraciji svakog suseda.</p>
+<p>Svaka od tih ruta ima dva sledeća skoka (označena zvezdicom), na dva različita suseda sa različitim AS brojevima. BGP bi inače izabrao samo jednu putanju. Dve naredbe koje omogućavaju ECMP su <code>maximum-paths 8</code> u adresnoj familiji (do osam putanja istovremeno) i <code>bgp bestpath as-path multipath-relax</code> (putanje sa različitim AS brojevima iste dužine smatraju se jednakim). Tajmeri <code>3 9</code> su u konfiguraciji svakog suseda. Naredba <code>no bgp ebgp-requires-policy</code> se u ispisu ne vidi, jer je u profilu <code>datacenter</code> to već podrazumevano; kada bi zahtev za politikom bio uključen (<code>bgp ebgp-requires-policy</code>), sesije bi bile uspostavljene, ali bi umesto broja prefiksa pisalo <code>(Policy)</code> i rute se ne bi razmenjivale.</p>
 
-<h3>Korak 3 – LACP i emulirani MLAG</h3>
+<h3>Korak 6 – LACP i emulirani MLAG</h3>
 <p><strong>SRV1</strong></p>
 <pre data-dev="srv1"><code>grep -E 'Bonding Mode|Number of ports|Partner Mac|Slave Interface|MII Status' \
   /proc/net/bonding/bond0</code></pre>
@@ -103,14 +345,14 @@ MII Status: up</code></pre>
 <p><strong>LEAF1-OVS</strong></p>
 <pre data-dev="ovs1"><code>ovs-appctl lacp/show eth3 | grep -E 'status|member|sys_id|may_enable'
 ovs-appctl lacp/show peer0 | grep -E 'status|member|sys_id|may_enable'</code></pre>
-<p>Port ka serveru (<code>eth3</code>):</p>
+<p>Port ka serveru (<code>eth3</code>), prvi izlaz:</p>
 <pre class="out"><code>  status: active negotiated
   sys_id: 02:00:00:aa:00:01
 member: eth3: current attached
   may_enable: true
   actor sys_id: 02:00:00:aa:00:01
   partner sys_id: 02:00:00:00:00:11</code></pre>
-<p>Peer-link (<code>peer0</code>):</p>
+<p>Peer-link (<code>peer0</code>), drugi izlaz:</p>
 <pre class="out"><code>  status: active negotiated
   sys_id: 02:00:00:00:00:01
 member: eth1: current attached
@@ -146,83 +388,136 @@ lacp                : []
 {lacp-system-id="02:00:00:aa:00:01", lacp-system-priority="100", lacp-time=fast}</code></pre>
 <p>Bond na serveru ima aggregator sa 2 porta i oba člana prijavljuju istog partnera, <code>02:00:00:aa:00:01</code>, iako kablovi vode u dva različita čvora. Razlog je što su oba Open vSwitch-a (<code>eth3</code> i <code>eth4</code>) podešena na isti <code>lacp-system-id</code> (<code>02:00:00:aa:00:01</code>) i isti prioritet 100; port <code>eth3</code> ima isti OpenFlow broj na oba switch-a, pa je i ključ partnera isti. Linux bond zato smatra da razgovara sa jednim uređajem i spaja oba kabla. Peer-link koristi različite identifikatore (<code>…:01</code> i <code>…:02</code>) i dva switch-a pregovaraju jedan sa drugim, pa je to običan bond preko dva kabla. Portovi ka serverima i ka ruteru su pristupni (<code>tag: 10</code>); peer-link je trunk za VLAN 10.</p>
 
-<h3>Korak 4 – dostupnost, TTL i NAT</h3>
+<h3>Korak 7 – dostupnost i putanja</h3>
 <p><strong>SRV1</strong></p>
 <pre data-dev="srv1"><code>ping -c 3 10.10.0.1
 ping -c 3 10.10.0.12
 ping -c 3 100.64.0.50
-traceroute -n -w 2 100.64.0.50</code></pre>
+traceroute -n -q 1 -w 2 100.64.0.50</code></pre>
 <pre class="out"><code>PING 10.10.0.1 (10.10.0.1): 56 data bytes
-64 bytes from 10.10.0.1: seq=0 ttl=64 time=23.444 ms
-64 bytes from 10.10.0.1: seq=1 ttl=64 time=23.375 ms
-64 bytes from 10.10.0.1: seq=2 ttl=64 time=23.224 ms
+64 bytes from 10.10.0.1: seq=0 ttl=64 time=32.950 ms
+64 bytes from 10.10.0.1: seq=1 ttl=64 time=82.611 ms
+64 bytes from 10.10.0.1: seq=2 ttl=64 time=77.022 ms
 
 --- 10.10.0.1 ping statistics ---
 3 packets transmitted, 3 packets received, 0% packet loss
-round-trip min/avg/max = 23.224/23.347/23.444 ms
+round-trip min/avg/max = 32.950/64.194/82.611 ms
 
 PING 10.10.0.12 (10.10.0.12): 56 data bytes
-64 bytes from 10.10.0.12: seq=0 ttl=64 time=20.246 ms
-64 bytes from 10.10.0.12: seq=1 ttl=64 time=10.647 ms
-64 bytes from 10.10.0.12: seq=2 ttl=64 time=19.848 ms
+64 bytes from 10.10.0.12: seq=0 ttl=64 time=116.669 ms
+64 bytes from 10.10.0.12: seq=1 ttl=64 time=53.721 ms
+64 bytes from 10.10.0.12: seq=2 ttl=64 time=31.943 ms
 
 --- 10.10.0.12 ping statistics ---
 3 packets transmitted, 3 packets received, 0% packet loss
-round-trip min/avg/max = 10.647/16.913/20.246 ms
+round-trip min/avg/max = 31.943/67.444/116.669 ms
 
 PING 100.64.0.50 (100.64.0.50): 56 data bytes
-64 bytes from 100.64.0.50: seq=0 ttl=61 time=72.785 ms
-64 bytes from 100.64.0.50: seq=1 ttl=61 time=72.548 ms
-64 bytes from 100.64.0.50: seq=2 ttl=61 time=72.690 ms
+64 bytes from 100.64.0.50: seq=0 ttl=61 time=102.256 ms
+64 bytes from 100.64.0.50: seq=1 ttl=61 time=118.975 ms
+64 bytes from 100.64.0.50: seq=2 ttl=61 time=114.880 ms
 
 --- 100.64.0.50 ping statistics ---
 3 packets transmitted, 3 packets received, 0% packet loss
-round-trip min/avg/max = 72.548/72.674/72.785 ms
+round-trip min/avg/max = 102.256/112.037/118.975 ms
 
 traceroute to 100.64.0.50 (100.64.0.50), 30 hops max, 46 byte packets
- 1  10.10.0.2  23.883 ms  29.616 ms  20.392 ms
- 2  10.0.0.4  39.096 ms  39.709 ms  40.047 ms
- 3  10.0.1.3  49.454 ms  49.724 ms  49.387 ms
- 4  100.64.0.50  62.597 ms  60.437 ms  69.108 ms</code></pre>
-<p><strong>GW</strong></p>
-<pre data-dev="gw"><code>iptables -t nat -L POSTROUTING -n -v</code></pre>
-<pre class="out"><code>Chain POSTROUTING (policy ACCEPT 2 packets, 120 bytes)
- pkts bytes target     prot opt in     out     source               destination         
-    6   366 MASQUERADE  all  --  *      eth2    0.0.0.0/0            0.0.0.0/0           </code></pre>
-<p>Odgovor iz SRV2 ima TTL 64 (isti L2 segment, bez rutera), a iz EXT 61: odgovor prolazi kroz tri rutera (GW, SPINE, LEAF-R) i svaki oduzima 1. Traceroute pokazuje put: prvi skok je 10.10.0.2, jedinstvena adresa LEAF1-R (anycast .1 je sekundarna, pa ruter odgovara sa primarne), zatim spine (ovde SPINE2, 10.0.0.4; izbor zavisi od heš funkcije), pa GW sa interfejsa ka tom spine-u (10.0.1.3) i na kraju EXT. Pravilo <code>MASQUERADE</code> na izlazu <code>eth2</code> menja izvorne adrese u 100.64.0.1; njegov brojač raste samo za prvi paket svake veze (ostale prevodi conntrack bez ponovnog prolaska kroz pravilo).</p>
+ 1  10.10.0.3  61.825 ms
+ 2  10.0.0.0  76.842 ms
+ 3  10.0.1.1  93.738 ms
+ 4  100.64.0.50  116.926 ms</code></pre>
+<p>Odgovor iz SRV2 ima TTL 64 (isti L2 segment, bez rutera), a iz EXT 61: odgovor prolazi kroz tri rutera (GW, spine i leaf-R) i svaki oduzima 1. Traceroute pokazuje put: prvi skok je jedinstvena adresa leaf rutera (ovde 10.10.0.3, LEAF2-R; u drugom pokretanju može biti 10.10.0.2, LEAF1-R, zavisno od toga kojim kablom bond pošalje paket; anycast .1 je dodatna adresa, pa ruter odgovara sa primarne), zatim spine (SPINE1; izbor spine-a zavisi od heš funkcije), pa GW i na kraju EXT. Ruter odgovara sa adrese interfejsa kojim šalje odgovor (10.0.0.0 je eth0 na SPINE1, 10.0.1.1 je eth0 na GW), pa to ne mora biti interfejs preko kojeg je paket stigao. Prvi odgovor iz SRV2 nosi oznaku <code>(DUP!)</code> kada Open vSwitch još ne zna odredišnu MAC adresu pa okvir pošalje na sve portove i peer-link; nije greška, vidi Korak 10.</p>
 
-<h3>Korak 5 – zabrana ulaza sa EXT</h3>
+<h3>Korak 8 – podrazumevana ruta i dostupnost sa EXT-a</h3>
+<p><strong>GW</strong> – šta šalje prvom spine-u:</p>
+<pre class="out"><code>GW# show ip bgp neighbors 10.0.1.0 advertised-routes
+BGP table version is 7, local router ID is 10.255.2.1, vrf id 0
+Default local pref 100, local AS 65200
+Status codes:  s suppressed, d damped, h history, u unsorted, * valid, &gt; best, = multipath,
+               i internal, r RIB-failure, S Stale, R Removed
+Nexthop codes: @NNN nexthop's vrf id, &lt; announce-nh-self
+Origin codes:  i - IGP, e - EGP, ? - incomplete
+RPKI validation codes: V valid, I invalid, N Not found
+
+Originating default network 0.0.0.0/0
+
+     Network          Next Hop            Metric LocPrf Weight Path
+ *&gt;  10.10.0.0/24     10.0.1.0(SPINE1)
+                                                           0 65001 65101 i
+ *=  10.10.0.0/24     10.0.1.2(SPINE2)
+                                                           0 65002 65101 i
+ *&gt;  10.255.0.1/32    10.0.1.0(SPINE1)
+                                             0             0 65001 i
+ *   10.255.0.1/32    10.0.1.2(SPINE2)
+                                                           0 65002 65101 65001 i
+ *&gt;  10.255.0.2/32    10.0.1.2(SPINE2)
+                                             0             0 65002 i
+ *   10.255.0.2/32    10.0.1.0(SPINE1)
+                                                           0 65001 65101 65002 i
+ *&gt;  10.255.1.1/32    10.0.1.0(SPINE1)
+                                                           0 65001 65101 i
+ *=  10.255.1.1/32    10.0.1.2(SPINE2)
+                                                           0 65002 65101 i
+ *&gt;  10.255.1.2/32    10.0.1.0(SPINE1)
+                                                           0 65001 65102 i
+ *=  10.255.1.2/32    10.0.1.2(SPINE2)
+                                                           0 65002 65102 i
+ *&gt;  10.255.2.1/32    0.0.0.0(GW)              0         32768 i
+ *&gt;  100.64.0.0/24    0.0.0.0(GW)              0         32768 i
+
+Total number of prefixes 8</code></pre>
+<p><strong>LEAF1-R</strong> – kako stiže do 100.64.0.0/24:</p>
+<pre class="out"><code>LEAF1-R# show ip bgp 100.64.0.0/24
+BGP routing table entry for 100.64.0.0/24, version 7
+Paths: (2 available, best #1, table default)
+  Advertised to non peer-group peers:
+  SPINE1(10.0.0.0) SPINE2(10.0.0.4)
+  65001 65200
+    10.0.0.0(SPINE1) from SPINE1(10.0.0.0) (10.255.0.1)
+      Origin IGP, valid, external, multipath, bestpath-from-AS 65001, best (Router ID)
+      Last update: Sun Nov 22 16:05:28 2026
+  65002 65200
+    10.0.0.4(SPINE2) from SPINE2(10.0.0.4) (10.255.0.2)
+      Origin IGP, valid, external, multipath, bestpath-from-AS 65002
+      Last update: Sun Nov 22 16:05:28 2026</code></pre>
 <p><strong>EXT</strong></p>
-<pre data-dev="ext"><code>ping -c 3 -W 2 10.10.0.11</code></pre>
-<pre class="out"><code>PING 10.10.0.11 (10.10.0.11): 56 data bytes
+<pre data-dev="ext"><code>ip route
+ping -c 3 10.10.0.11</code></pre>
+<pre class="out"><code>default via 100.64.0.1 dev eth0 
+100.64.0.0/24 dev eth0 proto kernel scope link src 100.64.0.50 
+
+PING 10.10.0.11 (10.10.0.11): 56 data bytes
+64 bytes from 10.10.0.11: seq=0 ttl=61 time=147.029 ms
+64 bytes from 10.10.0.11: seq=1 ttl=61 time=106.958 ms
+64 bytes from 10.10.0.11: seq=2 ttl=61 time=85.168 ms
 
 --- 10.10.0.11 ping statistics ---
-3 packets transmitted, 0 packets received, 100% packet loss</code></pre>
-<p><strong>GW</strong></p>
-<pre data-dev="gw"><code>iptables -L FORWARD -n -v</code></pre>
-<pre class="out"><code>Chain FORWARD (policy ACCEPT 30 packets, 2237 bytes)
- pkts bytes target     prot opt in     out     source               destination         
-    5   420 DROP       all  --  eth2   *       0.0.0.0/0            0.0.0.0/0            ctstate NEW</code></pre>
-<p>EXT ima rutu ka 10.10.0.0/24 preko GW, pa paketi stignu do njega, ali pravilo <code>DROP</code> u lancu <code>FORWARD</code> odbacuje sve <em>nove</em> veze koje ulaze sa interfejsa <code>eth2</code> (<code>ctstate NEW</code>); brojač raste sa svakim poslatim paketom. Odgovori na veze koje je pokrenula mreža iznutra su <code>ESTABLISHED</code> i prolaze: zato SRV1 ipak može da pozove EXT i dobije odgovor (Korak 4).</p>
+3 packets transmitted, 3 packets received, 0% packet loss
+round-trip min/avg/max = 85.168/113.051/147.029 ms</code></pre>
+<p>Red <code>Originating default network 0.0.0.0/0</code> je podrazumevana ruta koju GW šalje; uz nju GW objavljuje sopstvene mreže (težina 32768, <code>i</code>): loopback 10.255.2.1/32 i 100.64.0.0/24. Ostale stavke su rute koje je GW naučio od spine-ova. LEAF1-R mrežu 100.64.0.0/24 vidi kroz oba spine-a (dve putanje, <code>multipath</code>). Ping sa EXT ka SRV1 uspeva bez ikakvog prevođenja adresa: EXT vidi pravu adresu 10.10.0.11 i dostupnost zavisi samo od rutiranja, a TTL 61 pokazuje isti put od tri rutera kao u suprotnom smeru. EXT mora imati rutu do adrese na koju odgovara: njegova podrazumevana ruta preko GW služi i za odgovore ka 10.10.0.0/24, i za zahteve ka SRV1. Bez nje EXT ne bi imao rutu ka 10.10.0.11 (<code>Network is unreachable</code>) i ping ne bi uspeo, iako zahtevi stižu do njega.</p>
 
-<h3>Korak 6 – OpenFlow</h3>
+<h3>Korak 9 – OpenFlow</h3>
 <p><strong>LEAF1-OVS</strong></p>
 <pre data-dev="ovs1"><code>ovs-appctl fdb/show br0
 ovs-ofctl -O OpenFlow13 dump-flows br0 | sed -e 's/cookie=0x0, //' \
   -e 's/duration=[0-9.]*s, //'</code></pre>
 <pre class="out"><code> port  VLAN  MAC                Age
+LOCAL     0  fe:e5:13:d1:52:43    5
+    7    10  02:00:00:00:00:12    2
+    6    10  00:00:5e:00:01:01    1
+    4    10  02:00:00:00:00:11    1
 
 OFPST_FLOW reply (OF1.3) (xid=0x2):
- table=0, n_packets=19, n_bytes=798, priority=200,arp,in_port=4,arp_spa=10.10.0.11 actions=NORMAL
- table=0, n_packets=126, n_bytes=12120, priority=200,ip,in_port=4,nw_src=10.10.0.11 actions=NORMAL
- table=0, n_packets=1, n_bytes=42, priority=200,arp,in_port=5,arp_spa=10.10.0.12 actions=NORMAL
- table=0, n_packets=3, n_bytes=294, priority=200,ip,in_port=5,nw_src=10.10.0.12 actions=NORMAL
+ table=0, n_packets=4, n_bytes=168, priority=200,arp,in_port=4,arp_spa=10.10.0.11 actions=NORMAL
+ table=0, n_packets=9, n_bytes=806, priority=200,ip,in_port=4,nw_src=10.10.0.11 actions=NORMAL
+ table=0, n_packets=0, n_bytes=0, priority=200,arp,in_port=5,arp_spa=10.10.0.12 actions=NORMAL
+ table=0, n_packets=0, n_bytes=0, priority=200,ip,in_port=5,nw_src=10.10.0.12 actions=NORMAL
  table=0, n_packets=0, n_bytes=0, priority=150,arp,in_port=4 actions=drop
  table=0, n_packets=0, n_bytes=0, priority=150,ip,in_port=4 actions=drop
  table=0, n_packets=0, n_bytes=0, priority=150,arp,in_port=5 actions=drop
  table=0, n_packets=0, n_bytes=0, priority=150,ip,in_port=5 actions=drop
- table=0, n_packets=1893, n_bytes=223475, priority=0 actions=NORMAL</code></pre>
-<p>MAC tabela: anycast MAC 00:00:5e:00:01:01 je na portu 6 (<code>eth5</code>, lokalni ruter), SRV1 na portu 4 (<code>eth3</code>), a SRV2 na portu 7 (<code>eth1</code>, peer-link), jer je SRV2 poslednji put stigao preko drugog switch-a. U tokovima, prioritet 200 propušta ARP i IP samo sa adrese servera na tom portu (porti 4 i 5 su <code>eth3</code> i <code>eth4</code>); prioritet 150 odbacuje sav drugi ARP i IP sa tih portova (to je lažirana adresa); sve ostalo (prioritet 0) ide na <code>NORMAL</code>, običan L2 rad switch-a.</p>
+ table=0, n_packets=106, n_bytes=11510, priority=0 actions=NORMAL</code></pre>
+<p>MAC tabela: anycast MAC 00:00:5e:00:01:01 je na portu 6 (<code>eth5</code>, lokalni ruter), SRV1 na portu 4 (<code>eth3</code>), a SRV2 na portu 7 (peer-link), jer je SRV2 poslednji put stigao preko drugog switch-a; zavisno od heš funkcije bond-a može biti i na portu 5 (<code>eth4</code>). Red <code>LOCAL</code> je sopstvena MAC adresa bridge-a. U tokovima, prioritet 200 propušta ARP i IP samo sa adrese servera na tom portu (portovi 4 i 5 su <code>eth3</code> i <code>eth4</code>); prioritet 150 odbacuje sav drugi ARP i IP sa tih portova (to je lažirana adresa); sve ostalo (prioritet 0) ide na <code>NORMAL</code>, običan L2 rad switch-a.</p>
 <p><strong>LEAF1-OVS i LEAF2-OVS</strong> – dodavanje tokova za blokiranje ICMP između servera (isti blok na oba switch-a, jer bond šalje preko oba):</p>
 <pre data-dev="ovs1 ovs2"><code>ovs-ofctl -O OpenFlow13 add-flow br0 \
   "priority=300,icmp,nw_src=10.10.0.11,nw_dst=10.10.0.12,actions=drop"
@@ -237,14 +532,13 @@ ping -c 3 -W 1 10.10.0.1</code></pre>
 3 packets transmitted, 0 packets received, 100% packet loss
 
 PING 10.10.0.1 (10.10.0.1): 56 data bytes
-64 bytes from 10.10.0.1: seq=0 ttl=64 time=21.834 ms
-64 bytes from 10.10.0.1: seq=0 ttl=64 time=21.862 ms (DUP!)
-64 bytes from 10.10.0.1: seq=1 ttl=64 time=21.138 ms
-64 bytes from 10.10.0.1: seq=2 ttl=64 time=31.307 ms
+64 bytes from 10.10.0.1: seq=0 ttl=64 time=56.039 ms
+64 bytes from 10.10.0.1: seq=1 ttl=64 time=46.068 ms
+64 bytes from 10.10.0.1: seq=2 ttl=64 time=61.788 ms
 
 --- 10.10.0.1 ping statistics ---
-3 packets transmitted, 3 packets received, 1 duplicates, 0% packet loss
-round-trip min/avg/max = 21.138/24.035/31.307 ms</code></pre>
+3 packets transmitted, 3 packets received, 0% packet loss
+round-trip min/avg/max = 46.068/54.631/61.788 ms</code></pre>
 <p>Brojači tokova prioriteta 300:</p>
 <pre data-dev="ovs1 ovs2"><code>ovs-ofctl -O OpenFlow13 dump-flows br0 | sed -e 's/cookie=0x0, //' \
   -e 's/duration=[0-9.]*s, //' | grep 'priority=300'</code></pre>
@@ -254,24 +548,24 @@ round-trip min/avg/max = 21.138/24.035/31.307 ms</code></pre>
 <p>LEAF2-OVS:</p>
 <pre class="out"><code> table=0, n_packets=3, n_bytes=294, priority=300,icmp,nw_src=10.10.0.11,nw_dst=10.10.0.12 actions=drop
  table=0, n_packets=0, n_bytes=0, priority=300,icmp,nw_src=10.10.0.12,nw_dst=10.10.0.11 actions=drop</code></pre>
-<p>Ping između servera ne prolazi, a ka gateway-u prolazi, jer tok odbacuje samo ICMP sa jednog servera ka drugom. Brojač je porastao na LEAF2-OVS: kroz koji switch će stići okvir odlučuje heš bond-a na serveru, pa je pravilo potrebno na oba. Uklanjanje i provera:</p>
+<p>Ping između servera ne prolazi, a ka gateway-u prolazi, jer tok odbacuje samo ICMP sa jednog servera ka drugom. Brojač je porastao samo na LEAF2-OVS (3 odbačena paketa). Kroz koji switch će stići okvir odlučuje heš bond-a na serveru, pa je pravilo potrebno na oba. Uklanjanje i provera:</p>
 <pre data-dev="ovs1 ovs2"><code>ovs-ofctl -O OpenFlow13 del-flows br0 "icmp,nw_src=10.10.0.11,nw_dst=10.10.0.12"
 ovs-ofctl -O OpenFlow13 del-flows br0 "icmp,nw_src=10.10.0.12,nw_dst=10.10.0.11"</code></pre>
 <p><strong>SRV1</strong></p>
 <pre data-dev="srv1"><code>ping -c 3 10.10.0.12</code></pre>
 <pre class="out"><code>PING 10.10.0.12 (10.10.0.12): 56 data bytes
-64 bytes from 10.10.0.12: seq=0 ttl=64 time=15.711 ms
-64 bytes from 10.10.0.12: seq=1 ttl=64 time=24.678 ms
-64 bytes from 10.10.0.12: seq=2 ttl=64 time=24.710 ms
+64 bytes from 10.10.0.12: seq=0 ttl=64 time=26.829 ms
+64 bytes from 10.10.0.12: seq=1 ttl=64 time=60.613 ms
+64 bytes from 10.10.0.12: seq=2 ttl=64 time=46.416 ms
 
 --- 10.10.0.12 ping statistics ---
 3 packets transmitted, 3 packets received, 0% packet loss
-round-trip min/avg/max = 15.711/21.699/24.710 ms</code></pre>
+round-trip min/avg/max = 26.829/44.619/60.613 ms</code></pre>
 
-<h3>Korak 7 – BGP filter na LEAF1-R</h3>
-<p><strong>LEAF1-R</strong> – rute pre filtera:</p>
-<pre data-dev="leaf1r"><code>vtysh -c 'show ip route bgp'</code></pre>
-<pre class="out"><code>Codes: K - kernel route, C - connected, L - local, S - static,
+<h3>Korak 10 – BGP filter na LEAF1-R</h3>
+<p><strong>LEAF1-R</strong> – rute pre filtera (<code>show ip route bgp</code>):</p>
+<pre class="out"><code>LEAF1-R# show ip route bgp
+Codes: K - kernel route, C - connected, L - local, S - static,
        R - RIP, O - OSPF, I - IS-IS, B - BGP, E - EIGRP, N - NHRP,
        T - Table, v - VNC, V - VNC-Direct, A - Babel, F - PBR,
        f - OpenFabric, t - Table-Direct,
@@ -279,17 +573,18 @@ round-trip min/avg/max = 15.711/21.699/24.710 ms</code></pre>
        t - trapped, o - offload failure
 
 IPv4 unicast VRF default:
-B&gt;* 0.0.0.0/0 [20/0] via 10.0.0.0, eth0, weight 1, 00:00:37
-  *                  via 10.0.0.4, eth1, weight 1, 00:00:37
-B&gt;* 10.255.0.1/32 [20/0] via 10.0.0.0, eth0, weight 1, 00:00:39
-B&gt;* 10.255.0.2/32 [20/0] via 10.0.0.4, eth1, weight 1, 00:00:40
-B&gt;* 10.255.1.2/32 [20/0] via 10.0.0.0, eth0, weight 1, 00:00:38
-  *                      via 10.0.0.4, eth1, weight 1, 00:00:38
-B&gt;* 10.255.2.1/32 [20/0] via 10.0.0.0, eth0, weight 1, 00:00:37
-  *                      via 10.0.0.4, eth1, weight 1, 00:00:37</code></pre>
-<p>Filter se zadaje u <code>vtysh</code>; prefiksna lista odbija loopback adrese (<code>10.255.0.0/16</code> do /32), a sve ostalo propušta:</p>
-<pre data-dev="leaf1r"><code>vtysh
-configure terminal
+B&gt;* 0.0.0.0/0 [20/0] via 10.0.0.0, eth0, weight 1, 00:00:22
+  *                  via 10.0.0.4, eth1, weight 1, 00:00:22
+B&gt;* 10.255.0.1/32 [20/0] via 10.0.0.0, eth0, weight 1, 00:00:22
+B&gt;* 10.255.0.2/32 [20/0] via 10.0.0.4, eth1, weight 1, 00:00:22
+B&gt;* 10.255.1.2/32 [20/0] via 10.0.0.0, eth0, weight 1, 00:00:22
+  *                      via 10.0.0.4, eth1, weight 1, 00:00:22
+B&gt;* 10.255.2.1/32 [20/0] via 10.0.0.0, eth0, weight 1, 00:00:22
+  *                      via 10.0.0.4, eth1, weight 1, 00:00:22
+B&gt;* 100.64.0.0/24 [20/0] via 10.0.0.0, eth0, weight 1, 00:00:22
+  *                      via 10.0.0.4, eth1, weight 1, 00:00:22</code></pre>
+<p>Filter se zadaje u vtysh-u; prefiksna lista odbija loopback adrese (<code>10.255.0.0/16</code> do /32), a sve ostalo propušta. Poslednja naredba ponovo primenjuje ulaznu politiku na već primljene rute:</p>
+<pre><code>configure terminal
 ip prefix-list NO-LOOPBACKS seq 10 deny 10.255.0.0/16 le 32
 ip prefix-list NO-LOOPBACKS seq 20 permit any
 router bgp 65101
@@ -298,25 +593,10 @@ router bgp 65101
   neighbor 10.0.0.4 prefix-list NO-LOOPBACKS in
  exit-address-family
 end
-clear bgp ipv4 unicast * soft in
-exit</code></pre>
-<pre class="out"><code>Hello, this is FRRouting (version 10.3).
-Copyright 1996-2005 Kunihiro Ishiguro, et al.
-
-LEAF1-R# configure terminal
-LEAF1-R(config)# ip prefix-list NO-LOOPBACKS seq 10 deny 10.255.0.0/16 le 32
-LEAF1-R(config)# ip prefix-list NO-LOOPBACKS seq 20 permit any
-LEAF1-R(config)# router bgp 65101
-LEAF1-R(config-router)#  address-family ipv4 unicast
-LEAF1-R(config-router-af)#   neighbor 10.0.0.0 prefix-list NO-LOOPBACKS in
-LEAF1-R(config-router-af)#   neighbor 10.0.0.4 prefix-list NO-LOOPBACKS in
-LEAF1-R(config-router-af)#  exit-address-family
-LEAF1-R(config-router)# end
-LEAF1-R# clear bgp ipv4 unicast * soft in
-LEAF1-R# exit</code></pre>
+clear bgp ipv4 unicast * soft in</code></pre>
 <p>Rute posle filtera (nekoliko sekundi kasnije):</p>
-<pre data-dev="leaf1r"><code>vtysh -c 'show ip route bgp'</code></pre>
-<pre class="out"><code>Codes: K - kernel route, C - connected, L - local, S - static,
+<pre class="out"><code>LEAF1-R# show ip route bgp
+Codes: K - kernel route, C - connected, L - local, S - static,
        R - RIP, O - OSPF, I - IS-IS, B - BGP, E - EIGRP, N - NHRP,
        T - Table, v - VNC, V - VNC-Direct, A - Babel, F - PBR,
        f - OpenFabric, t - Table-Direct,
@@ -324,23 +604,23 @@ LEAF1-R# exit</code></pre>
        t - trapped, o - offload failure
 
 IPv4 unicast VRF default:
-B&gt;* 0.0.0.0/0 [20/0] via 10.0.0.0, eth0, weight 1, 00:00:05
-  *                  via 10.0.0.4, eth1, weight 1, 00:00:05</code></pre>
+B&gt;* 0.0.0.0/0 [20/0] via 10.0.0.0, eth0, weight 1, 00:00:07
+  *                  via 10.0.0.4, eth1, weight 1, 00:00:07
+B&gt;* 100.64.0.0/24 [20/0] via 10.0.0.0, eth0, weight 1, 00:00:07
+  *                      via 10.0.0.4, eth1, weight 1, 00:00:07</code></pre>
 <p><strong>SRV1</strong></p>
 <pre data-dev="srv1"><code>ping -c 3 100.64.0.50</code></pre>
 <pre class="out"><code>PING 100.64.0.50 (100.64.0.50): 56 data bytes
-64 bytes from 100.64.0.50: seq=0 ttl=61 time=52.642 ms
-64 bytes from 100.64.0.50: seq=0 ttl=61 time=62.609 ms (DUP!)
-64 bytes from 100.64.0.50: seq=1 ttl=61 time=62.050 ms
-64 bytes from 100.64.0.50: seq=2 ttl=61 time=71.858 ms
+64 bytes from 100.64.0.50: seq=0 ttl=61 time=87.294 ms
+64 bytes from 100.64.0.50: seq=1 ttl=61 time=151.548 ms
+64 bytes from 100.64.0.50: seq=2 ttl=61 time=136.621 ms
 
 --- 100.64.0.50 ping statistics ---
-3 packets transmitted, 3 packets received, 1 duplicates, 0% packet loss
-round-trip min/avg/max = 52.642/62.289/71.858 ms</code></pre>
+3 packets transmitted, 3 packets received, 0% packet loss
+round-trip min/avg/max = 87.294/125.154/151.548 ms</code></pre>
 <p>LEAF1-R više nema loopback adrese ostalih rutera, ali podrazumevana ruta (sa dva sledeća skoka) ostaje, pa SRV1 i dalje stiže do EXT. <code>(DUP!)</code> u prvom odgovoru može da se pojavi zato što je okvir stigao dvaput: kada Open vSwitch ne zna odredišnu MAC adresu, šalje okvir na sve portove, i na peer-link, a emulirani MLAG nema pravilo koje bi to sprečilo; nije greška.</p>
 <p>Uklanjanje filtera:</p>
-<pre data-dev="leaf1r"><code>vtysh
-configure terminal
+<pre><code>configure terminal
 router bgp 65101
  address-family ipv4 unicast
   no neighbor 10.0.0.0 prefix-list NO-LOOPBACKS in
@@ -348,29 +628,28 @@ router bgp 65101
  exit-address-family
 no ip prefix-list NO-LOOPBACKS
 end
-clear bgp ipv4 unicast * soft in
-exit</code></pre>
+clear bgp ipv4 unicast * soft in</code></pre>
 
-<h3>Korak 8 – otkazi</h3>
-<p>Na SRV1 pokrenite <code>ping -c 60 -W 1 100.64.0.50 &gt; /tmp/p.txt &amp;</code>, posle šest sekundi izazovite otkaz, vratite interfejse i sačekajte kraj pinga; rezultat su poslednja četiri reda izlaza (<code>tail -4 /tmp/p.txt</code>).</p>
+<h3>Korak 11 – otkazi</h3>
+<p>Na SRV1 pokrenite <code>ping -c 60 -W 1 100.64.0.50 &gt; /tmp/p.txt &amp;</code>, posle šest sekundi izazovite otkaz, vratite interfejse i sačekajte kraj pinga; rezultat su poslednja četiri reda izlaza (<code>tail -4 /tmp/p.txt</code>). Na ruter čvorovima komande za <code>ip link</code> kucaju se u ljusci (prethodno <code>exit</code> iz vtysh-a, posle <code>vtysh</code>).</p>
 <p><strong>(a) SRV1: eth0 dole 10 s</strong></p>
 <pre data-dev="srv1"><code>ip link set eth0 down
 sleep 10; ip link set eth0 up</code></pre>
 <pre class="out"><code>--- 100.64.0.50 ping statistics ---
-60 packets transmitted, 59 packets received, 1% packet loss
-round-trip min/avg/max = 47.852/61.744/73.898 ms</code></pre>
+60 packets transmitted, 59 packets received, 1 duplicates, 1% packet loss
+round-trip min/avg/max = 65.947/140.650/183.937 ms</code></pre>
 <p><strong>(b) LEAF1-R: sva tri interfejsa dole 20 s</strong></p>
 <pre data-dev="leaf1r"><code>ip link set eth0 down; ip link set eth1 down; ip link set eth2 down
 sleep 20
 ip link set eth0 up; ip link set eth1 up; ip link set eth2 up</code></pre>
 <pre class="out"><code>--- 100.64.0.50 ping statistics ---
-60 packets transmitted, 45 packets received, 1 duplicates, 25% packet loss
-round-trip min/avg/max = 50.587/67.676/78.227 ms</code></pre>
+60 packets transmitted, 43 packets received, 1 duplicates, 28% packet loss
+round-trip min/avg/max = 79.225/131.901/169.865 ms</code></pre>
 <p><strong>(c) SPINE1: sva tri interfejsa dole 20 s</strong></p>
 <pre data-dev="spine1"><code>ip link set eth0 down; ip link set eth1 down; ip link set eth2 down
 sleep 20
 ip link set eth0 up; ip link set eth1 up; ip link set eth2 up</code></pre>
 <pre class="out"><code>--- 100.64.0.50 ping statistics ---
-60 packets transmitted, 52 packets received, 13% packet loss
-round-trip min/avg/max = 50.047/60.114/65.748 ms</code></pre>
-<p>U ovom pokretanju: (a) 1 izgubljen paket od 60, (b) 15 od 60 (25%), (c) 8 od 60 (13%). Kada otkaže jedan član bonda (a), Linux ga isključuje iz aggregator-a odmah (MII nadzor na 100 ms) i saobraćaj ide drugim kablom; izgubi se samo paket koji je bio na putu. Kod (c) ostali ruteri primećuju kvar tek istekom BGP hold tajmera od 9 s (otuda ~8 izgubljenih paketa), a zatim sav saobraćaj ide kroz SPINE2: ECMP putanje preko SPINE1 se uklanjaju iz tabele. Kod (b) gubitak je najveći (oko 15 s, koliko je i vreme starenja MAC tabele): u simulatoru gašenje interfejsa u jednom kontejneru ne gasi nosilac (carrier) na drugom kraju kabla, pa Open vSwitch ne vidi da je port <code>eth5</code> pao i drži anycast MAC adresu na tom portu dok ne istekne starenje; tek tada okvire poplavi na sve portove, uključujući peer-link, i odgovara LEAF2-R. U pravoj mreži bi pad linka bio otkriven odmah. Ako se <code>mac-aging-time</code> na Open vSwitch-u smanji, ovaj prekid se skraćuje (obrnuto, duže starenje – duži prekid).</p>
+60 packets transmitted, 53 packets received, 1 duplicates, 11% packet loss
+round-trip min/avg/max = 41.324/117.587/152.809 ms</code></pre>
+<p>U ovom pokretanju: (a) 1 izgubljen paket od 60, (b) 17 od 60 (28%), (c) 7 od 60 (11%); u drugim pokretanjima (a) 0–1, (b) 15–17, (c) 7–9. Kada otkaže jedan član bonda (a), Linux ga isključuje iz aggregator-a odmah (MII nadzor na 100 ms) i saobraćaj ide drugim kablom; izgubi se samo paket koji je bio na putu. Kod (c) ostali ruteri primećuju kvar tek istekom BGP hold tajmera od 9 s (otuda 7–9 izgubljenih paketa), a zatim sav saobraćaj ide kroz SPINE2: ECMP putanje preko SPINE1 se uklanjaju iz tabele. Kod (b) gubitak je najveći (oko 15 s, koliko je i vreme starenja MAC tabele): u simulatoru gašenje interfejsa u jednom kontejneru ne gasi nosilac (carrier) na drugom kraju kabla, pa Open vSwitch ne vidi da je port <code>eth5</code> pao i drži anycast MAC adresu na tom portu dok ne istekne starenje; tek tada okvire poplavi na sve portove, uključujući peer-link, i odgovara LEAF2-R. U pravoj mreži bi pad linka bio otkriven odmah. Ako se <code>mac-aging-time</code> na Open vSwitch-u smanji, ovaj prekid se skraća (obrnuto, duže starenje – duži prekid).</p>
