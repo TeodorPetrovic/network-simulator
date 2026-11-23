@@ -172,7 +172,7 @@ svg + p.caption { break-before: avoid; }
 
 <h3>Korak 1 – podešavanje Open vSwitch-a</h3>
 <p>Ovaj korak je prvi iz praktičnog razloga: do pravljenja <code>peer0</code> bond-a svi portovi su u jednom bridge-u <code>br0</code>, a dva kabla između switch-eva čine petlju, pa se saobraćaj umnožava i troši procesor. <strong>LEAF1-OVS i LEAF2-OVS</strong> – isti blok na oba switch-a, samo je u prvom redu <code>N=1</code> na LEAF1-OVS, a <code>N=2</code> na LEAF2-OVS:</p>
-<pre><code>N=1    # na LEAF2-OVS: N=2
+<pre data-dev="ovs1 ovs2"><code>N=1    # na LEAF2-OVS: N=2
 ovs-vsctl set bridge br0 protocols=OpenFlow10,OpenFlow13 other_config:mac-aging-time=15
 ovs-vsctl del-port br0 eth0 -- del-port br0 eth1 -- del-port br0 eth2
 ovs-vsctl add-bond br0 peer0 eth1 eth2 -- set port peer0 lacp=active bond_mode=balance-tcp \
@@ -378,7 +378,7 @@ router bgp 65200
 end
 write memory</code></pre>
 <p>Anycast na LEAF1-R i LEAF2-R: FRR ne podešava MAC adresu interfejsa ni drugu adresu iz iste podmreže, pa se to radi u ljusci. Izađite iz vtysh-a (<code>exit</code>), na oba leaf rutera izvršite sledeće, a zatim se vratite u vtysh komandom <code>vtysh</code>. Prva adresa (10.10.0.2, odnosno 10.10.0.3) ostaje primarna, a 10.10.0.1 se dodaje kao druga, zajednička:</p>
-<pre><code>ip link set dev eth2 address 00:00:5e:00:01:01
+<pre data-dev="leaf1r leaf2r" data-vtysh="1"><code>ip link set dev eth2 address 00:00:5e:00:01:01
 ip addr add 10.10.0.1/24 dev eth2</code></pre>
 
 <h3>Korak 3 – podešavanje servera i EXT-a</h3>
@@ -752,7 +752,7 @@ B&gt;* 10.255.2.1/32 [20/0] via 10.0.0.0, eth0, weight 1, 00:00:22
 B&gt;* 100.64.0.0/24 [20/0] via 10.0.0.0, eth0, weight 1, 00:00:22
   *                      via 10.0.0.4, eth1, weight 1, 00:00:22</code></pre>
 <p>Filter se zadaje u vtysh-u; prefiksna lista odbija loopback adrese (<code>10.255.0.0/16</code> do /32), a sve ostalo propušta. Poslednja naredba ponovo primenjuje ulaznu politiku na već primljene rute:</p>
-<pre><code>configure terminal
+<pre data-dev="leaf1r"><code>configure terminal
 ip prefix-list NO-LOOPBACKS seq 10 deny 10.255.0.0/16 le 32
 ip prefix-list NO-LOOPBACKS seq 20 permit any
 router bgp 65101
@@ -788,7 +788,7 @@ B&gt;* 100.64.0.0/24 [20/0] via 10.0.0.0, eth0, weight 1, 00:00:07
 round-trip min/avg/max = 87.294/125.154/151.548 ms</code></pre>
 <p>LEAF1-R više nema loopback adrese ostalih rutera, ali podrazumevana ruta (sa dva sledeća skoka) ostaje, pa SRV1 i dalje stiže do EXT. <code>(DUP!)</code> u prvom odgovoru može da se pojavi zato što je okvir stigao dvaput: kada Open vSwitch ne zna odredišnu MAC adresu, šalje okvir na sve portove, i na peer-link, a emulirani MLAG nema pravilo koje bi to sprečilo; nije greška.</p>
 <p>Uklanjanje filtera:</p>
-<pre><code>configure terminal
+<pre data-dev="leaf1r"><code>configure terminal
 router bgp 65101
  address-family ipv4 unicast
   no neighbor 10.0.0.0 prefix-list NO-LOOPBACKS in

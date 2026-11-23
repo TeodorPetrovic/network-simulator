@@ -1,11 +1,10 @@
 <h2>Vežba 10 – BGP</h2>
-<p><em>FRR čvorovi (FRRDocker): konzola je u vtysh-u. Blokovi označeni „shell“ izvršavaju se posle <code>exit</code> iz vtysh-a i završavaju komandom <code>vtysh</code>.</em></p>
 <h3 class="ph">1. Priprema FRR čvorova</h3>
-<p class="dev"><b>FRR1, FRR2, FRR3 (shell: exit, pa vtysh)</b></p><pre>exit
+<p class="dev"><b>FRR1, FRR2, FRR3</b></p><pre>exit
 for f in /proc/sys/net/ipv4/conf/*/rp_filter; do echo 0 &gt; $f; done
 vtysh</pre>
 <h3 class="ph">2. Adrese</h3>
-<p class="dev"><b>FRR1 (vtysh)</b></p><pre>configure terminal
+<p class="dev"><b>FRR1</b></p><pre>configure terminal
 interface lo
  ip address 1.1.1.1/32
 interface eth0
@@ -16,7 +15,7 @@ interface eth2
  ip address 10.0.13.1/30
 end
 write memory</pre>
-<p class="dev"><b>FRR2 (vtysh)</b></p><pre>configure terminal
+<p class="dev"><b>FRR2</b></p><pre>configure terminal
 interface lo
  ip address 3.3.3.3/32
 interface eth0
@@ -25,7 +24,7 @@ interface eth1
  ip address 10.0.34.1/30
 end
 write memory</pre>
-<p class="dev"><b>FRR3 (vtysh)</b></p><pre>configure terminal
+<p class="dev"><b>FRR3</b></p><pre>configure terminal
 interface lo
  ip address 4.4.4.4/32
  ip address 198.51.100.1/24
@@ -45,19 +44,19 @@ write memory</pre>
 <p class="dev"><b>PC1</b></p><pre>ip 192.168.10.10/24 192.168.10.1</pre>
 <p class="dev"><b>WEB</b></p><pre>ip 203.0.113.10/24 203.0.113.1</pre>
 <h3 class="ph">Provera adresa</h3>
-<p class="dev"><b>FRR1 (vtysh)</b></p><pre>show interface brief
-show ip route connected</pre>
-<p class="dev"><b>FRR1 (shell: exit, pa vtysh)</b></p><pre>exit
+<p class="dev"><b>FRR1</b></p><pre>show interface brief
+show ip route connected
+exit
 ping -c 2 10.0.12.2
 ping -c 2 10.0.13.2
-vtysh</pre>
-<p class="dev"><b>FRR3 (shell: exit, pa vtysh)</b></p><pre>exit
+vtysh
+exit
 ping -c 2 10.0.24.1
 ping -c 2 10.0.34.1
-vtysh</pre>
-<p class="dev"><b>PC1</b></p><pre>ping 192.168.10.1 -c 2</pre>
+vtysh
+ping 192.168.10.1 -c 2</pre>
 <h3 class="ph">3. BGP sesije</h3>
-<p class="dev"><b>FRR1 (vtysh)</b></p><pre>configure terminal
+<p class="dev"><b>FRR1</b></p><pre>configure terminal
 router bgp 65001
  bgp router-id 1.1.1.1
  no bgp ebgp-requires-policy
@@ -65,8 +64,8 @@ router bgp 65001
  neighbor 10.0.13.2 timers 3 9
  neighbor 10.0.13.2 timers connect 5
 end
-write memory</pre>
-<p class="dev"><b>FRR2 (vtysh)</b></p><pre>configure terminal
+write memory
+configure terminal
 router bgp 65003
  bgp router-id 3.3.3.3
  no bgp ebgp-requires-policy
@@ -77,8 +76,8 @@ router bgp 65003
  neighbor 10.0.34.2 timers 3 9
  neighbor 10.0.34.2 timers connect 5
 end
-write memory</pre>
-<p class="dev"><b>FRR3 (vtysh)</b></p><pre>configure terminal
+write memory
+configure terminal
 router bgp 65004
  bgp router-id 4.4.4.4
  no bgp ebgp-requires-policy
@@ -86,8 +85,8 @@ router bgp 65004
  neighbor 10.0.34.1 timers 3 9
  neighbor 10.0.34.1 timers connect 5
 end
-write memory</pre>
-<p class="dev"><b>FRR2 (vtysh)</b></p><pre>show ip bgp summary</pre>
+write memory
+show ip bgp summary</pre>
 <p class="dev"><b>R-A (MikroTik), RouterOS stariji od 7.20 (nema instance)</b></p><pre>/routing bgp connection add name=to-FRR1 remote.address=10.0.12.1 remote.as=65001 \
     as=65002 router-id=2.2.2.2 local.address=10.0.12.2 local.role=ebgp \
     output.network=bgp-out hold-time=9s keepalive-time=3s
@@ -98,58 +97,58 @@ write memory</pre>
 /routing bgp connection add name=to-FRR1 instance=bgp-as65002 remote.address=10.0.12.1 remote.as=65001 \
     local.address=10.0.12.2 local.role=ebgp output.network=bgp-out hold-time=9s keepalive-time=3s
 /routing bgp connection add name=to-FRR3 instance=bgp-as65002 remote.address=10.0.24.2 remote.as=65004 \
-    local.address=10.0.24.1 local.role=ebgp output.network=bgp-out hold-time=9s keepalive-time=3s</pre>
-<p class="dev"><b>FRR1 (vtysh)</b></p><pre>configure terminal
+    local.address=10.0.24.1 local.role=ebgp output.network=bgp-out hold-time=9s keepalive-time=3s
+configure terminal
 router bgp 65001
  neighbor 10.0.12.2 remote-as 65002
  neighbor 10.0.12.2 timers 3 9
  neighbor 10.0.12.2 timers connect 5
 end
-write memory</pre>
-<p class="dev"><b>FRR3 (vtysh)</b></p><pre>configure terminal
+write memory
+configure terminal
 router bgp 65004
  neighbor 10.0.24.1 remote-as 65002
  neighbor 10.0.24.1 timers 3 9
  neighbor 10.0.24.1 timers connect 5
 end
-write memory</pre>
-<p class="dev"><b>R-A (MikroTik)</b></p><pre>/routing bgp session print</pre>
+write memory
+/routing bgp session print</pre>
 <h3 class="ph">Provera sesija</h3>
-<p class="dev"><b>FRR1 (vtysh)</b></p><pre>show ip bgp summary</pre>
+<p class="dev"><b>FRR1</b></p><pre>show ip bgp summary</pre>
 <h3 class="ph">4. Objava prefiksa</h3>
-<p class="dev"><b>FRR1 (vtysh)</b></p><pre>configure terminal
+<p class="dev"><b>FRR1</b></p><pre>configure terminal
 router bgp 65001
  address-family ipv4 unicast
   network 192.168.10.0/24
  exit-address-family
 end
-write memory</pre>
-<p class="dev"><b>FRR2 (vtysh)</b></p><pre>configure terminal
+write memory
+configure terminal
 router bgp 65003
  address-family ipv4 unicast
   network 3.3.3.3/32
  exit-address-family
 end
-write memory</pre>
-<p class="dev"><b>FRR3 (vtysh)</b></p><pre>configure terminal
+write memory
+configure terminal
 router bgp 65004
  address-family ipv4 unicast
   network 203.0.113.0/24
   network 198.51.100.0/24
  exit-address-family
 end
-write memory</pre>
-<p class="dev"><b>R-A (MikroTik)</b></p><pre>/ip firewall address-list add list=bgp-out address=2.2.2.2/32</pre>
+write memory
+/ip firewall address-list add list=bgp-out address=2.2.2.2/32</pre>
 <h3 class="ph">Provera prefiksa</h3>
-<p class="dev"><b>FRR1 (vtysh)</b></p><pre>show ip bgp
-show ip route bgp</pre>
-<p class="dev"><b>PC1</b></p><pre>ping 203.0.113.10 -c 3
-trace 203.0.113.10</pre>
-<p class="dev"><b>R-A (MikroTik)</b></p><pre>/ip route print where bgp
-/routing route print where bgp</pre>
-<p class="dev"><b>FRR1 (vtysh)</b></p><pre>show ip bgp 203.0.113.0/24</pre>
+<p class="dev"><b>FRR1</b></p><pre>show ip bgp
+show ip route bgp
+ping 203.0.113.10 -c 3
+trace 203.0.113.10
+/ip route print where bgp
+/routing route print where bgp
+show ip bgp 203.0.113.0/24</pre>
 <h3 class="ph">5. AS-path prepend</h3>
-<p class="dev"><b>FRR3 (vtysh)</b></p><pre>configure terminal
+<p class="dev"><b>FRR3</b></p><pre>configure terminal
 route-map PREPEND-B permit 10
  set as-path prepend 65004 65004
 router bgp 65004
@@ -158,12 +157,12 @@ router bgp 65004
  exit-address-family
 end
 clear ip bgp 10.0.34.1 soft out
-write memory</pre>
-<p class="dev"><b>FRR1 (vtysh)</b></p><pre>show ip bgp 203.0.113.0/24
-show ip bgp</pre>
-<p class="dev"><b>PC1</b></p><pre>trace 203.0.113.10</pre>
+write memory
+show ip bgp 203.0.113.0/24
+show ip bgp
+trace 203.0.113.10</pre>
 <h3 class="ph">6. Local-preference</h3>
-<p class="dev"><b>FRR1 (vtysh)</b></p><pre>configure terminal
+<p class="dev"><b>FRR1</b></p><pre>configure terminal
 ip prefix-list WEB seq 5 permit 203.0.113.0/24
 route-map FROM-B permit 10
  match ip address prefix-list WEB
@@ -175,22 +174,22 @@ router bgp 65001
  exit-address-family
 end
 clear ip bgp 10.0.13.2 soft in
-write memory</pre>
-<p class="dev"><b>FRR1 (vtysh)</b></p><pre>show ip bgp 203.0.113.0/24
-show ip bgp 198.51.100.0/24</pre>
-<p class="dev"><b>FRR1 (vtysh)</b></p><pre>show ip bgp</pre>
-<p class="dev"><b>PC1</b></p><pre>trace 203.0.113.10
+write memory
+show ip bgp 203.0.113.0/24
+show ip bgp 198.51.100.0/24
+show ip bgp
+trace 203.0.113.10
 trace 198.51.100.1</pre>
 <h3 class="ph">Provera</h3>
-<p class="dev"><b>FRR3 (vtysh)</b></p><pre>show ip bgp regexp _65001_</pre>
+<p class="dev"><b>FRR3</b></p><pre>show ip bgp regexp _65001_</pre>
 <h3 class="ph">7. Filtriranje</h3>
 <p class="dev"><b>R-A (MikroTik)</b></p><pre>/routing filter rule add chain=from-FRR1 rule="if (dst == 192.168.10.0/24) { accept }"
 /routing filter rule add chain=from-FRR1 rule="reject"
 /routing bgp connection set [find name=to-FRR1] input.filter=from-FRR1
 /routing bgp connection disable [find name=to-FRR1]
-/routing bgp connection enable [find name=to-FRR1]</pre>
-<p class="dev"><b>R-A (MikroTik)</b></p><pre>/ip route print where bgp</pre>
-<p class="dev"><b>FRR1 (vtysh)</b></p><pre>configure terminal
+/routing bgp connection enable [find name=to-FRR1]
+/ip route print where bgp
+configure terminal
 ip prefix-list LAN seq 5 permit 192.168.10.0/24
 route-map TO-PROV permit 10
  match ip address prefix-list LAN
@@ -201,37 +200,37 @@ router bgp 65001
  exit-address-family
 end
 clear ip bgp * soft out
-write memory</pre>
-<p class="dev"><b>R-A (MikroTik)</b></p><pre>/ip route print where bgp</pre>
-<p class="dev"><b>FRR3 (vtysh)</b></p><pre>show ip bgp regexp _65001_
-show ip bgp</pre>
-<p class="dev"><b>PC1</b></p><pre>ping 203.0.113.10 -c 3</pre>
+write memory
+/ip route print where bgp
+show ip bgp regexp _65001_
+show ip bgp
+ping 203.0.113.10 -c 3</pre>
 <h3 class="ph">8. Otkaz linka</h3>
-<p class="dev"><b>PC1</b></p><pre>ping 198.51.100.1 -c 40</pre>
-<p class="dev"><b>FRR1 (shell: exit, pa vtysh)</b></p><pre>exit
+<p class="dev"><b>PC1</b></p><pre>ping 198.51.100.1 -c 40
+exit
 ip link set eth1 down
 sleep 3
-vtysh</pre>
-<p class="dev"><b>FRR1 (vtysh)</b></p><pre>show ip bgp summary
+vtysh
+show ip bgp summary
 show ip bgp 198.51.100.0/24
-show ip route 198.51.100.0/24</pre>
-<p class="dev"><b>PC1</b></p><pre>trace 198.51.100.1</pre>
-<p class="dev"><b>FRR1 (shell: exit, pa vtysh)</b></p><pre>exit
+show ip route 198.51.100.0/24
+trace 198.51.100.1
+exit
 ip link set eth1 up
 sleep 10
-vtysh</pre>
-<p class="dev"><b>FRR1 (vtysh)</b></p><pre>show ip bgp summary
-show ip bgp 198.51.100.0/24</pre>
-<p class="dev"><b>PC1</b></p><pre>ping 198.51.100.1 -c 40</pre>
-<p class="dev"><b>R-A (MikroTik)</b></p><pre>/interface disable ether1</pre>
-<p class="dev"><b>FRR1 (shell: exit, pa vtysh)</b></p><pre>exit
+vtysh
+show ip bgp summary
+show ip bgp 198.51.100.0/24
+ping 198.51.100.1 -c 40
+/interface disable ether1
+exit
 sleep 3
-vtysh</pre>
-<p class="dev"><b>FRR1 (vtysh)</b></p><pre>show ip bgp summary</pre>
-<p class="dev"><b>FRR1 (shell: exit, pa vtysh)</b></p><pre>exit
+vtysh
+show ip bgp summary
+exit
 sleep 8
-vtysh</pre>
-<p class="dev"><b>FRR1 (vtysh)</b></p><pre>show ip bgp summary
-show ip bgp 198.51.100.0/24</pre>
-<p class="dev"><b>R-A (MikroTik)</b></p><pre>/interface enable ether1</pre>
-<p class="dev"><b>R-A (MikroTik)</b></p><pre>/routing bgp session print</pre>
+vtysh
+show ip bgp summary
+show ip bgp 198.51.100.0/24
+/interface enable ether1
+/routing bgp session print</pre>

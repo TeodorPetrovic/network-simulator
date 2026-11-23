@@ -41,15 +41,34 @@ const cfgEnd = sol.indexOf('<h3>Korak 4');
 const setup = '<h2 class="ph">Komande za podešavanje (koraci 1-3)</h2>\n' + sol.slice(cfgStart, cfgEnd).replace(/<h3>Korak (\d) –/g, '<h3>Podešavanje $1 –');
 // Svi koraci: samo komande, redom. Za vtysh izlaze komanda je prva linija transkripta ("CVOR# show ...").
 const unesc = (t) => t.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
-let commandsHtml = '<h2>Vežba 11 – Komande po koracima</h2>\n<p>Ovde su samo komande iz rešenja, redom. FRR čvorovi su već u vtysh-u (komande se kucaju bez <code>vtysh</code>); <code>exit</code> daje shell, a <code>vtysh</code> vraća u vtysh. Izlazi i objašnjenja su u rešenju.</p>\n';
-for (const m of sol.slice(cfgStart).matchAll(/<h3>[\s\S]*?<\/h3>|<p><strong>[\s\S]*?<\/p>|<pre class="out"><code>([\s\S]*?)<\/code><\/pre>|<pre[^>]*><code>[\s\S]*?<\/code><\/pre>/g)) {
-  if (m[0].startsWith('<h3>')) commandsHtml += m[0].replace(/<h3>/, '<h3 class="ph">') + '\n';
-  else if (m[0].startsWith('<p>')) { if (m[0].length < 260) commandsHtml += m[0] + '\n'; }
-  else if (m[0].startsWith('<pre class="out">')) {
-    const line = unesc(m[1]).split('\n')[0];
-    const mm = /^([\w.-]+)# (.+)$/.exec(line);
-    if (mm) commandsHtml += `<p><strong>${mm[1]}</strong></p>\n<pre><code>${mm[2].replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</code></pre>\n`;
-  } else commandsHtml += m[0].replace(/<pre[^>]*>/, '<pre>') + '\n';
+let commandsHtml = '<h2>Vežba 11 – Komande po koracima</h2>\n<p>Ovde su samo komande iz rešenja, redom. FRR čvorovi su već u vtysh-u (komande se kucaju bez <code>vtysh</code>). Izlazi i objašnjenja su u rešenju.</p>\n';
+const esc = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const items = []; // {h} naslov | {label, cmds[]} | {raw}
+let curLabel = null;
+const addCmd = (label, text) => {
+  const last = items[items.length - 1];
+  if (last && last.cmds && last.label === label) last.cmds.push(text);
+  else items.push({ label, cmds: [text] });
+};
+for (const m of sol.slice(cfgStart).matchAll(/<h3>[\s\S]*?<\/h3>|<p>[\s\S]*?<\/p>|<pre class="out"><code>([\s\S]*?)<\/code><\/pre>|<pre([^>]*)><code>([\s\S]*?)<\/code><\/pre>/g)) {
+  const t = m[0];
+  if (t.startsWith('<h3>')) { items.push({ h: t.replace(/<h3>/, '<h3 class="ph">') }); curLabel = null; }
+  else if (t.startsWith('<p>')) {
+    const sm = /<strong>([^<]*)<\/strong>/.exec(t);
+    if (sm) curLabel = sm[1];
+  } else if (t.startsWith('<pre class="out">')) {
+    const mm = /^([\w.-]+)# (.+)$/.exec(unesc(m[1]).split('\n')[0]);
+    if (mm) { curLabel = mm[1]; addCmd(mm[1], esc(mm[2])); }
+  } else {
+    const dm = /data-dev="([^"]*)"/.exec(m[2] || '');
+    const DEV = { srv1: 'SRV1', srv2: 'SRV2', ovs1: 'LEAF1-OVS', ovs2: 'LEAF2-OVS', ext: 'EXT', leaf1r: 'LEAF1-R', leaf2r: 'LEAF2-R', spine1: 'SPINE1' };
+    if (dm) curLabel = dm[1].split(' ').map((d) => DEV[d] || d).join(' i ');
+    addCmd(curLabel, /data-vtysh/.test(m[2] || '') ? 'exit\n' + m[3] + '\nvtysh' : m[3]);
+  }
+}
+for (const it of items) {
+  if (it.h) commandsHtml += it.h + '\n';
+  else commandsHtml += (it.label ? `<p><strong>${it.label}</strong></p>\n` : '') + `<pre><code>${it.cmds.join('\n')}</code></pre>\n`;
 }
 const docs = {
   'Vezba-11-komande.pdf': [commandsHtml],
