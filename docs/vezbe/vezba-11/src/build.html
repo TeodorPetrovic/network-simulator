@@ -30,7 +30,7 @@ p > code, li > code { white-space: nowrap; }
 svg + p.caption { break-before: avoid; }
 </style></head><body><div class="cover">
 <h2>Vežba 11 – Spine-leaf fabrika: eBGP, emulirani MLAG i LACP</h2>
-<p>Ova vežba ima jedan zadatak. Dat je data-centar u obliku spine-leaf fabrike sa deset Docker čvorova u simulatoru: dva spine ruter-a, dva leaf-a (FRR ruter i Open vSwitch svaki), ivični FRR ruter GW i dva servera sa LACP bond-om ka oba leaf-a. Čvorovi su na početku nepodešeni: zadatak počinje podešavanjem Open vSwitch-a, FRR rutera (adrese, eBGP), servera i čvora EXT, zatim se proveravaju eBGP, ECMP, LACP, OpenFlow i podrazumevana ruta, a na kraju se mere otkazi. Pre zadatka sledi kratak uvod.</p>
+<p>Ova vežba ima jedan zadatak. Dat je data-centar u obliku spine-leaf fabrike sa deset Docker čvorova u simulatoru: dva spine ruter-a, dva leaf-a (FRR ruter i Open vSwitch svaki), edge FRR ruter GW i dva servera sa LACP bond-om ka oba leaf-a. Čvorovi su na početku nepodešeni: zadatak počinje podešavanjem Open vSwitch-a, FRR rutera (adrese, eBGP), servera i čvora EXT, zatim se proveravaju eBGP, ECMP, LACP, OpenFlow i podrazumevana ruta, a na kraju se mere otkazi. Pre zadatka sledi kratak uvod.</p>
 <h3>Spine-leaf fabrika</h3>
 <p>Klasična mreža data-centra (pristup – agregacija – jezgro) oslanja se na sloj 2 i protokol za sprečavanje petlji, pa se veze koje su „viška“ gase. Spine-leaf fabrika je drugačija: svaki leaf (pristupni) uređaj povezan je sa svakim spine (okosnica) uređajem, a spine-ovi međusobno nisu povezani. Svaka putanja između dva leaf-a ima isti broj skokova (leaf – spine – leaf), pa se saobraćaj ravnomerno deli preko svih spine-ova i dodavanje spine-a povećava propusnost bez menjanja ostalog.</p>
 <p>Zato se u fabrici koristi rutiranje, a ne preklapanje. Sve veze su L3 linkovi sa /31 podmrežama, a svaki uređaj ima svoj AS broj i priča eBGP sa direktnim susedima (tzv. BGP Clos). Podrazumevano BGP bira jednu najbolju putanju; naredba <code>maximum-paths</code> dozvoljava više putanja istovremeno, a <code>bgp bestpath as-path multipath-relax</code> dozvoljava da to budu putanje sa različitim AS brojevima iste dužine. Rezultat je ECMP: u tabeli rutiranja jedna odredišna mreža ima dva sledeća skoka.</p>
@@ -45,13 +45,13 @@ svg + p.caption { break-before: avoid; }
 <h3>OpenFlow na leaf switch-u</h3>
 <p>Open vSwitch radi kao običan L2 switch (akcija <code>NORMAL</code>), a OpenFlow tabela služi za dodatna pravila. Ovde to je zaštita od lažiranja: sa portova ka serverima prolazi samo ARP i IP sa adrese tog servera, ostalo se odbacuje. Isti mehanizam se koristi u zadatku da se blokira određeni saobraćaj. Tokovi se pišu sa imenima portova (<code>in_port=eth3</code>), a ispis ih prikazuje brojevima (<code>in_port=4</code>).</p>
 
-<h3>Ivični ruter i otkazi</h3>
-<p>GW je običan FRR ruter na ivici fabrike: sa spine-ovima razmenjuje rute eBGP-om, ka svakom šalje podrazumevanu rutu (<code>default-originate</code>) i objavljuje mrežu ka čvoru EXT, koji predstavlja „Internet“. Nema prevođenja adresa: EXT vidi prave adrese servera, pa mu treba ruta nazad ka fabrici (ovde podrazumevana ruta preko GW). Pri otkazu, koliko dugo saobraćaj ne prolazi zavisi od najsporijeg mehanizma detekcije: LACP i Linux bond primete pad kabla gotovo odmah, BGP tek po isteku hold tajmera (9 s u ovoj vežbi), a Open vSwitch zaboravlja naučenu MAC adresu po isteku vremena starenja (15 s ovde).</p>
+<h3>Edge ruter i otkazi</h3>
+<p>GW je običan FRR ruter na edge-u fabrike: sa spine-ovima razmenjuje rute eBGP-om, ka svakom šalje podrazumevanu rutu (<code>default-originate</code>) i objavljuje mrežu ka čvoru EXT, koji predstavlja „Internet“. Nema prevođenja adresa: EXT vidi prave adrese servera, pa mu treba ruta nazad ka fabrici (ovde podrazumevana ruta preko GW). Pri otkazu, koliko dugo saobraćaj ne prolazi zavisi od najsporijeg mehanizma detekcije: LACP i Linux bond primete pad kabla gotovo odmah, BGP tek po isteku hold tajmera (9 s u ovoj vežbi), a Open vSwitch zaboravlja naučenu MAC adresu po isteku vremena starenja (15 s ovde).</p>
 
 </div>
 <section class="page"><h2>Vežba 11, Zadatak – Spine-leaf fabrika: eBGP, emulirani MLAG i LACP</h2>
 
-<p>Mreža jednog data-centra izgrađena je kao spine-leaf fabrika. Dva spine rutera (AS 65001 i 65002) povezuju dva leaf rutera (AS 65101 i 65102) i ivični ruter GW (AS 65200) numerisanim /31 linkovima, a između svih njih radi eBGP. Svaki leaf se sastoji od dva čvora: FRR rutera (sloj 3) i Open vSwitch-a (sloj 2). Serveri SRV1 i SRV2 vezuju po jedan kabl na svaki od dva Open vSwitch-a i spajaju ih u jedan LACP bond (802.3ad). Open vSwitch nema ugrađen MLAG, pa se dvostruko povezivanje servera emulira: oba switch-a se serveru predstavljaju istim LACP identifikatorom sistema, a međusobno su povezana peer-linkom od dva kabla. Oba leaf rutera odgovaraju na istu <em>anycast</em> adresu podrazumevanog gateway-a 10.10.0.1. GW je običan FRR ruter: objavljuje podrazumevanu rutu u fabriku i vezan je za čvor EXT, koji predstavlja „Internet“.</p>
+<p>Mreža jednog data-centra izgrađena je kao spine-leaf fabrika. Dva spine rutera (AS 65001 i 65002) povezuju dva leaf rutera (AS 65101 i 65102) i edge ruter GW (AS 65200) numerisanim /31 linkovima, a između svih njih radi eBGP. Svaki leaf se sastoji od dva čvora: FRR rutera (sloj 3) i Open vSwitch-a (sloj 2). Serveri SRV1 i SRV2 vezuju po jedan kabl na svaki od dva Open vSwitch-a i spajaju ih u jedan LACP bond (802.3ad). Open vSwitch nema ugrađen MLAG, pa se dvostruko povezivanje servera emulira: oba switch-a se serveru predstavljaju istim LACP identifikatorom sistema, a međusobno su povezana peer-linkom od dva kabla. Oba leaf rutera odgovaraju na istu <em>anycast</em> adresu podrazumevanog gateway-a 10.10.0.1. GW je običan FRR ruter: objavljuje podrazumevanu rutu u fabriku i vezan je za čvor EXT, koji predstavlja „Internet“.</p>
 
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 720" width="1000" height="720" style="max-width:100%;height:auto" font-family="DejaVu Sans, sans-serif" font-size="14">
   <g fill="none" stroke="#9a9a9a" stroke-width="1.3" stroke-dasharray="7 5">
@@ -60,7 +60,7 @@ svg + p.caption { break-before: avoid; }
     <rect x="200" y="600" width="650" height="112" rx="10"/>
   </g>
   <g font-size="12" fill="#666">
-    <text x="368" y="20">Ivica</text><text x="158" y="230">Spine</text>
+    <text x="368" y="20">Edge</text><text x="158" y="230">Spine</text>
     <text x="500" y="360" text-anchor="middle">Leaf, sloj 3 (anycast gateway 10.10.0.1)</text>
     <text x="500" y="488" text-anchor="middle">Leaf, sloj 2 (emulirani MLAG par, VLAN 10)</text>
     <text x="208" y="706">Serveri (bond0, LACP 802.3ad)</text>
@@ -123,7 +123,7 @@ svg + p.caption { break-before: avoid; }
 <tr><th>Čvor</th><th>Uloga</th><th>Appliance</th><th>AS</th><th>Loopback</th></tr>
 <tr><td>SPINE1, SPINE2</td><td>FRR ruter</td><td>FRRDocker</td><td>65001, 65002</td><td>10.255.0.1/32, 10.255.0.2/32</td></tr>
 <tr><td>LEAF1-R, LEAF2-R</td><td>FRR ruter, anycast gateway</td><td>FRRDocker</td><td>65101, 65102</td><td>10.255.1.1/32, 10.255.1.2/32</td></tr>
-<tr><td>GW</td><td>FRR ruter, ivica ka „Internetu“</td><td>FRRDocker</td><td>65200</td><td>10.255.2.1/32</td></tr>
+<tr><td>GW</td><td>FRR ruter, edge ka „Internetu“</td><td>FRRDocker</td><td>65200</td><td>10.255.2.1/32</td></tr>
 <tr><td>LEAF1-OVS, LEAF2-OVS</td><td>Open vSwitch, VLAN 10</td><td>Open vSwitch</td><td>–</td><td>–</td></tr>
 <tr><td>SRV1, SRV2</td><td>Linux server, bond0</td><td>Linux (Docker)</td><td>–</td><td>–</td></tr>
 <tr><td>EXT</td><td>„Internet“ (Linux čvor)</td><td>Linux (Docker)</td><td>–</td><td>–</td></tr>
@@ -168,7 +168,7 @@ svg + p.caption { break-before: avoid; }
 </section>
 <section class="page"><h2>Vežba 11, Zadatak – Rešenje (podešavanje, komande i izlazi)</h2>
 
-<p>Svi izlazi ispod su stvarni, uhvaćeni iz laboratorije podešene upravo ovim komandama, redom kojim su napisane. Brojke kao što su vremena odziva, brojači i vremena rada razlikuju se od pokretanja do pokretanja. Pokrenite sve čvorove projekta „Lab 15 – Vežba 11 – spine-leaf (početni projekat)“ i otvorite konzole čvorova. Konzola FRR čvora (SPINE1, SPINE2, LEAF1-R, LEAF2-R, GW) odmah prikazuje <code>vtysh</code> (prompt oblika <code>Router#</code>); komanda <code>exit</code> u njemu daje običnu ljusku (<code>root@…:/#</code>) za <code>ip</code>, <code>ping</code> i slično, a komanda <code>vtysh</code> vraća nazad. Iz ljuske se ne kuca <code>exit</code>, jer bi ugasio container. Ako dugačak izlaz zaustavi pager (<code>:</code> na dnu), <code>q</code> ga završava, a <code>terminal length 0</code> ga isključuje za tekuću vtysh sesiju. Konzole Open vSwitch čvorova su bash, a servera i EXT-a sh. Naredbe sa više redova (nastavak znakom <code>\</code>) mogu se nalepiti u konzolu odjednom.</p>
+<p>Svi izlazi ispod su stvarni, uhvaćeni iz laboratorije podešene upravo ovim komandama, redom kojim su napisane. Brojke kao što su vremena odziva, brojači i vremena rada razlikuju se od pokretanja do pokretanja. Pokrenite sve čvorove projekta „Lab 15 – Vežba 11 – spine-leaf (početni projekat)“ i otvorite konzole čvorova. Konzola FRR čvora (SPINE1, SPINE2, LEAF1-R, LEAF2-R, GW) odmah prikazuje <code>vtysh</code> (prompt oblika <code>Router#</code>); komanda <code>exit</code> u njemu daje običnu shell (<code>root@…:/#</code>) za <code>ip</code>, <code>ping</code> i slično, a komanda <code>vtysh</code> vraća nazad. Iz shell-a se ne kuca <code>exit</code>, jer bi ugasio container. Ako dugačak izlaz zaustavi pager (<code>:</code> na dnu), <code>q</code> ga završava, a <code>terminal length 0</code> ga isključuje za tekuću vtysh sesiju. Konzole Open vSwitch čvorova su bash, a servera i EXT-a sh. Naredbe sa više redova (nastavak znakom <code>\</code>) mogu se nalepiti u konzolu odjednom.</p>
 
 <h3>Korak 1 – podešavanje Open vSwitch-a</h3>
 <p>Ovaj korak je prvi iz praktičnog razloga: do pravljenja <code>peer0</code> bond-a svi portovi su u jednom bridge-u <code>br0</code>, a dva kabla između switch-eva čine petlju, pa se saobraćaj umnožava i troši procesor. <strong>LEAF1-OVS i LEAF2-OVS</strong> – isti blok na oba switch-a, samo je u prvom redu <code>N=1</code> na LEAF1-OVS, a <code>N=2</code> na LEAF2-OVS:</p>

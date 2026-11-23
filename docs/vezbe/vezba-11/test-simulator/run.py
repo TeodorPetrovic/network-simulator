@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Hvata stvarne izlaze Vežbe 11 iz izolovane laboratorije (host.mjs + configure.py): python3 run.py [outputs.json].
-Svaka komanda je tekst iz src/commands.py, izvršen doslovno (ljuska: docker exec sh -c; FRR: vtysh)."""
+Svaka komanda je tekst iz src/commands.py, izvršen doslovno (shell: docker exec sh -c; FRR: vtysh)."""
 import sys, time, json, pathlib
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent)); sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "src"))
 from lib import *; from commands import CMDS, SH, SHOW

@@ -1,6 +1,6 @@
 <h2>Vežba 11, Zadatak – Spine-leaf fabrika: eBGP, emulirani MLAG i LACP</h2>
 
-<p>Mreža jednog data-centra izgrađena je kao spine-leaf fabrika. Dva spine rutera (AS 65001 i 65002) povezuju dva leaf rutera (AS 65101 i 65102) i ivični ruter GW (AS 65200) numerisanim /31 linkovima, a između svih njih radi eBGP. Svaki leaf se sastoji od dva čvora: FRR rutera (sloj 3) i Open vSwitch-a (sloj 2). Serveri SRV1 i SRV2 vezuju po jedan kabl na svaki od dva Open vSwitch-a i spajaju ih u jedan LACP bond (802.3ad). Open vSwitch nema ugrađen MLAG, pa se dvostruko povezivanje servera emulira: oba switch-a se serveru predstavljaju istim LACP identifikatorom sistema, a međusobno su povezana peer-linkom od dva kabla. Oba leaf rutera odgovaraju na istu <em>anycast</em> adresu podrazumevanog gateway-a 10.10.0.1. GW je običan FRR ruter: objavljuje podrazumevanu rutu u fabriku i vezan je za čvor EXT, koji predstavlja „Internet“.</p>
+<p>Mreža jednog data-centra izgrađena je kao spine-leaf fabrika. Dva spine rutera (AS 65001 i 65002) povezuju dva leaf rutera (AS 65101 i 65102) i edge ruter GW (AS 65200) numerisanim /31 linkovima, a između svih njih radi eBGP. Svaki leaf se sastoji od dva čvora: FRR rutera (sloj 3) i Open vSwitch-a (sloj 2). Serveri SRV1 i SRV2 vezuju po jedan kabl na svaki od dva Open vSwitch-a i spajaju ih u jedan LACP bond (802.3ad). Open vSwitch nema ugrađen MLAG, pa se dvostruko povezivanje servera emulira: oba switch-a se serveru predstavljaju istim LACP identifikatorom sistema, a međusobno su povezana peer-linkom od dva kabla. Oba leaf rutera odgovaraju na istu <em>anycast</em> adresu podrazumevanog gateway-a 10.10.0.1. GW je običan FRR ruter: objavljuje podrazumevanu rutu u fabriku i vezan je za čvor EXT, koji predstavlja „Internet“.</p>
 
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 720" width="1000" height="720" style="max-width:100%;height:auto" font-family="DejaVu Sans, sans-serif" font-size="14">
   <g fill="none" stroke="#9a9a9a" stroke-width="1.3" stroke-dasharray="7 5">
@@ -9,7 +9,7 @@
     <rect x="200" y="600" width="650" height="112" rx="10"/>
   </g>
   <g font-size="12" fill="#666">
-    <text x="368" y="20">Ivica</text><text x="158" y="230">Spine</text>
+    <text x="368" y="20">Edge</text><text x="158" y="230">Spine</text>
     <text x="500" y="360" text-anchor="middle">Leaf, sloj 3 (anycast gateway 10.10.0.1)</text>
     <text x="500" y="488" text-anchor="middle">Leaf, sloj 2 (emulirani MLAG par, VLAN 10)</text>
     <text x="208" y="706">Serveri (bond0, LACP 802.3ad)</text>
@@ -72,7 +72,7 @@
 <tr><th>Čvor</th><th>Uloga</th><th>Appliance</th><th>AS</th><th>Loopback</th></tr>
 <tr><td>SPINE1, SPINE2</td><td>FRR ruter</td><td>FRRDocker</td><td>65001, 65002</td><td>10.255.0.1/32, 10.255.0.2/32</td></tr>
 <tr><td>LEAF1-R, LEAF2-R</td><td>FRR ruter, anycast gateway</td><td>FRRDocker</td><td>65101, 65102</td><td>10.255.1.1/32, 10.255.1.2/32</td></tr>
-<tr><td>GW</td><td>FRR ruter, ivica ka „Internetu“</td><td>FRRDocker</td><td>65200</td><td>10.255.2.1/32</td></tr>
+<tr><td>GW</td><td>FRR ruter, edge ka „Internetu“</td><td>FRRDocker</td><td>65200</td><td>10.255.2.1/32</td></tr>
 <tr><td>LEAF1-OVS, LEAF2-OVS</td><td>Open vSwitch, VLAN 10</td><td>Open vSwitch</td><td>–</td><td>–</td></tr>
 <tr><td>SRV1, SRV2</td><td>Linux server, bond0</td><td>Linux (Docker)</td><td>–</td><td>–</td></tr>
 <tr><td>EXT</td><td>„Internet“ (Linux čvor)</td><td>Linux (Docker)</td><td>–</td><td>–</td></tr>

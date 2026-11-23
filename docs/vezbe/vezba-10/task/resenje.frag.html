@@ -3,7 +3,7 @@
 <p>Blokovi za FRR1, FRR2 i FRR3 se kucaju u konzoli čvora FRRDocker. Konzola se otvara direktno u <code>vtysh</code>-u (prompt <code>FRR1#</code>), pa su FRR blokovi čiste vtysh komande: bez linije <code>vtysh</code> i bez <code>exit</code> na kraju. Komande koje nisu vtysh (<code>ping</code>, <code>ip link</code>, <code>sleep</code>, podešavanje jezgra) izvršavaju se u ljusci čvora i stoje u zasebnim blokovima: iz vtysh-a se izlazi komandom <code>exit</code>, a nazad se vraća komandom <code>vtysh</code>; <code>exit</code> u ljusci bi ugasio čvor, pa se ne kuca. Blokovi za R-A su RouterOS 7 komande, a za PC1 i WEB komande VPCS-a. Redosled blokova je redosled koraka. Prikazani izlazi su stvarni izlazi iz simulatora (FRR 10.3, RouterOS 7.23.8); vremena, brojevi poruka i adrese <code>fe80</code> će se kod vas razlikovati.</p>
 
 <h3>Korak 1 – priprema FRR čvorova (FRR1, FRR2, FRR3)</h3>
-<p>Čvor FRRDocker sam uključuje prosleđivanje paketa i pokreće <code>zebra</code>, <code>bgpd</code>, <code>ospfd</code> i <code>staticd</code>, a <code>write memory</code> čuva celu konfiguraciju u <code>/etc/frr/frr.conf</code>; ime čvora je već i ime rutera (prompt <code>FRR1#</code>). Jedino što se podešava je provera povratne putanje u jezgru: Docker image ima <code>rp_filter=2</code>, što odbacuje ICMP odgovore rutera čije adrese (npr. 10.0.24.2) nisu u tabeli rutiranja ruta na povratnom putu, pa bi <code>trace</code> umesto tih rutera ispisivao <code>* * *</code> (provereno: sa vrednošću 2 treći hop je <code>* * *</code>). Zato se na sva tri FRR čvora, iz ljuske, upiše 0 u <code>rp_filter</code> svih interfejsa:</p>
+<p>Čvor FRRDocker sam uključuje prosleđivanje paketa i pokreće <code>zebra</code>, <code>bgpd</code>, <code>ospfd</code> i <code>staticd</code>, a <code>write memory</code> čuva celu konfiguraciju u <code>/etc/frr/frr.conf</code>; ime čvora je već i ime rutera (prompt <code>FRR1#</code>). Jedino što se podešava je provera povratne putanje u jezgru: Docker image ima <code>rp_filter=2</code>, što odbacuje ICMP odgovore rutera čije adrese (npr. 10.0.24.2) nisu u tabeli rutiranja ruta na povratnom putu, pa bi <code>trace</code> umesto tih rutera ispisivao <code>* * *</code> (provereno: sa vrednošću 2 treći hop je <code>* * *</code>). Zato se na sva tri FRR čvora, iz shell-a, upiše 0 u <code>rp_filter</code> svih interfejsa:</p>
 <pre data-dev="frr1 frr2 frr3"><code>exit
 for f in /proc/sys/net/ipv4/conf/*/rp_filter; do echo 0 &gt; $f; done
 vtysh</code></pre>
@@ -626,7 +626,7 @@ Displayed 5 routes and 6 total paths</code></pre>
 84 bytes from 203.0.113.10 icmp_seq=3 ttl=61 time=93.221 ms</code></pre>
 
 <h3>Korak 9 – otkaz linka FRR1–R-A</h3>
-<p><strong>(a)</strong> Ping ka 198.51.100.1 se pokreće na PC1 (traje 40 s) i u isto vreme se na FRR1 isključi interfejs (posle nekoliko sekundi). Isključivanje interfejsa je komanda ljuske, pa se iz vtysh-a izlazi sa <code>exit</code> i ponovo ulazi sa <code>vtysh</code>:</p>
+<p><strong>(a)</strong> Ping ka 198.51.100.1 se pokreće na PC1 (traje 40 s) i u isto vreme se na FRR1 isključi interfejs (posle nekoliko sekundi). Isključivanje interfejsa je komanda shell-a, pa se iz vtysh-a izlazi sa <code>exit</code> i ponovo ulazi sa <code>vtysh</code>:</p>
 <pre data-dev="pc1"><code>ping 198.51.100.1 -c 40</code></pre>
 <pre data-dev="frr1"><code>exit
 ip link set eth1 down
@@ -674,7 +674,7 @@ Routing entry for 198.51.100.0/24
 84 bytes from 198.51.100.1 icmp_seq=38 ttl=62 time=77.257 ms
 84 bytes from 198.51.100.1 icmp_seq=39 ttl=62 time=49.624 ms
 84 bytes from 198.51.100.1 icmp_seq=40 ttl=62 time=60.854 ms</code></pre>
-<p>Vraćanje linka (ljuska pa vtysh):</p>
+<p>Vraćanje linka (shell pa vtysh):</p>
 <pre data-dev="frr1"><code>exit
 ip link set eth1 up
 sleep 10
@@ -707,7 +707,7 @@ Paths: (2 available, best #1, table default)
       Origin IGP, valid, external
       Last update: Sun Nov 22 15:59:46 2026</code></pre>
 <p>Sesija se uspostavlja za nekoliko sekundi (već u prvom pokušaju povezivanja), a 198.51.100.0/24 se vraća kroz R-A zbog kraće putanje.</p>
-<p><strong>(b)</strong> Kad otkaz nije vidljiv kao pad interfejsa (kvar u sredini linka, ili isključen interfejs na drugoj strani), sused se otkriva tek istekom hold time-a od 9 s. To se vidi kad se isključi <code>ether1</code> na R-A, dok je <code>eth1</code> na FRR1 i dalje uključen. Ponovo se pokreće ping na PC1 pa, posle nekoliko sekundi, na R-A isključi interfejs; na FRR1 se zatim iz ljuske (<code>exit</code>) čeka sa <code>sleep</code> i u vtysh-u (<code>vtysh</code>) proverava sesija:</p>
+<p><strong>(b)</strong> Kad otkaz nije vidljiv kao pad interfejsa (kvar u sredini linka, ili isključen interfejs na drugoj strani), sused se otkriva tek istekom hold time-a od 9 s. To se vidi kad se isključi <code>ether1</code> na R-A, dok je <code>eth1</code> na FRR1 i dalje uključen. Ponovo se pokreće ping na PC1 pa, posle nekoliko sekundi, na R-A isključi interfejs; na FRR1 se zatim iz shell-a (<code>exit</code>) čeka sa <code>sleep</code> i u vtysh-u (<code>vtysh</code>) proverava sesija:</p>
 <pre data-dev="pc1"><code>ping 198.51.100.1 -c 40</code></pre>
 <pre data-dev="ra"><code>/interface disable ether1</code></pre>
 <pre data-dev="frr1"><code>exit

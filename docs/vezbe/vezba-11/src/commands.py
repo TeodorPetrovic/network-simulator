@@ -90,7 +90,7 @@ SHOW = {
     "gw_adv": ("GW", "show ip bgp neighbors 10.0.1.0 advertised-routes"), "leaf_100": ("LEAF1-R", "show ip bgp 100.64.0.0/24"),
     "lo_before": ("LEAF1-R", "show ip route bgp"), "lo_after": ("LEAF1-R", "show ip route bgp"),
 }
-# ljuska: kljuc -> (cvor, komanda); isti tekst se prikazuje i izvršava
+# shell: kljuc -> (cvor, komanda); isti tekst se prikazuje i izvršava
 SH = {
     "bond_short": ("SRV1", "grep -E 'Bonding Mode|Number of ports|Partner Mac|Slave Interface|MII Status' " + BS + "  /proc/net/bonding/bond0"),
     "lacp_srv_short": ("LEAF1-OVS", f"ovs-appctl lacp/show eth3 | {GREP_LACP}"),

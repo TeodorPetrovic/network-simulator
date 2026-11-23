@@ -28,7 +28,7 @@ function checkPre(html, name) {
 
 const cover = `<div class="cover">
 <h2>Vežba 11 – Spine-leaf fabrika: eBGP, emulirani MLAG i LACP</h2>
-<p>Ova vežba ima jedan zadatak. Dat je data-centar u obliku spine-leaf fabrike sa deset Docker čvorova u simulatoru: dva spine ruter-a, dva leaf-a (FRR ruter i Open vSwitch svaki), ivični FRR ruter GW i dva servera sa LACP bond-om ka oba leaf-a. Čvorovi su na početku nepodešeni: zadatak počinje podešavanjem Open vSwitch-a, FRR rutera (adrese, eBGP), servera i čvora EXT, zatim se proveravaju eBGP, ECMP, LACP, OpenFlow i podrazumevana ruta, a na kraju se mere otkazi. Pre zadatka sledi kratak uvod.</p>
+<p>Ova vežba ima jedan zadatak. Dat je data-centar u obliku spine-leaf fabrike sa deset Docker čvorova u simulatoru: dva spine ruter-a, dva leaf-a (FRR ruter i Open vSwitch svaki), edge FRR ruter GW i dva servera sa LACP bond-om ka oba leaf-a. Čvorovi su na početku nepodešeni: zadatak počinje podešavanjem Open vSwitch-a, FRR rutera (adrese, eBGP), servera i čvora EXT, zatim se proveravaju eBGP, ECMP, LACP, OpenFlow i podrazumevana ruta, a na kraju se mere otkazi. Pre zadatka sledi kratak uvod.</p>
 ${fs.readFileSync(path.join(here, 'intro.frag.html'), 'utf8')}
 </div>`;
 
@@ -41,7 +41,7 @@ const cfgEnd = sol.indexOf('<h3>Korak 4');
 const setup = '<h2 class="ph">Komande za podešavanje (koraci 1-3)</h2>\n' + sol.slice(cfgStart, cfgEnd).replace(/<h3>Korak (\d) –/g, '<h3>Podešavanje $1 –');
 // Svi koraci: samo komande, redom. Za vtysh izlaze komanda je prva linija transkripta ("CVOR# show ...").
 const unesc = (t) => t.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
-let commandsHtml = '<h2>Vežba 11 – Komande po koracima</h2>\n<p>Ovde su samo komande iz rešenja, redom. FRR čvorovi su već u vtysh-u (komande se kucaju bez <code>vtysh</code>); <code>exit</code> daje ljusku, a <code>vtysh</code> vraća u vtysh. Izlazi i objašnjenja su u rešenju.</p>\n';
+let commandsHtml = '<h2>Vežba 11 – Komande po koracima</h2>\n<p>Ovde su samo komande iz rešenja, redom. FRR čvorovi su već u vtysh-u (komande se kucaju bez <code>vtysh</code>); <code>exit</code> daje shell, a <code>vtysh</code> vraća u vtysh. Izlazi i objašnjenja su u rešenju.</p>\n';
 for (const m of sol.slice(cfgStart).matchAll(/<h3>[\s\S]*?<\/h3>|<p><strong>[\s\S]*?<\/p>|<pre class="out"><code>([\s\S]*?)<\/code><\/pre>|<pre[^>]*><code>[\s\S]*?<\/code><\/pre>/g)) {
   if (m[0].startsWith('<h3>')) commandsHtml += m[0].replace(/<h3>/, '<h3 class="ph">') + '\n';
   else if (m[0].startsWith('<p>')) { if (m[0].length < 260) commandsHtml += m[0] + '\n'; }

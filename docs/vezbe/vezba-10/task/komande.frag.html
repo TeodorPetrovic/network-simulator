@@ -1,7 +1,7 @@
 <h2>Vežba 10 – BGP</h2>
-<p><em>FRR čvorovi (FRRDocker): konzola je u vtysh-u. Blokovi označeni „ljuska“ izvršavaju se posle <code>exit</code> iz vtysh-a i završavaju komandom <code>vtysh</code>.</em></p>
+<p><em>FRR čvorovi (FRRDocker): konzola je u vtysh-u. Blokovi označeni „shell“ izvršavaju se posle <code>exit</code> iz vtysh-a i završavaju komandom <code>vtysh</code>.</em></p>
 <h3 class="ph">1. Priprema FRR čvorova</h3>
-<p class="dev"><b>FRR1, FRR2, FRR3 (ljuska: exit, pa vtysh)</b></p><pre>exit
+<p class="dev"><b>FRR1, FRR2, FRR3 (shell: exit, pa vtysh)</b></p><pre>exit
 for f in /proc/sys/net/ipv4/conf/*/rp_filter; do echo 0 &gt; $f; done
 vtysh</pre>
 <h3 class="ph">2. Adrese</h3>
@@ -47,11 +47,11 @@ write memory</pre>
 <h3 class="ph">Provera adresa</h3>
 <p class="dev"><b>FRR1 (vtysh)</b></p><pre>show interface brief
 show ip route connected</pre>
-<p class="dev"><b>FRR1 (ljuska: exit, pa vtysh)</b></p><pre>exit
+<p class="dev"><b>FRR1 (shell: exit, pa vtysh)</b></p><pre>exit
 ping -c 2 10.0.12.2
 ping -c 2 10.0.13.2
 vtysh</pre>
-<p class="dev"><b>FRR3 (ljuska: exit, pa vtysh)</b></p><pre>exit
+<p class="dev"><b>FRR3 (shell: exit, pa vtysh)</b></p><pre>exit
 ping -c 2 10.0.24.1
 ping -c 2 10.0.34.1
 vtysh</pre>
@@ -208,7 +208,7 @@ show ip bgp</pre>
 <p class="dev"><b>PC1</b></p><pre>ping 203.0.113.10 -c 3</pre>
 <h3 class="ph">8. Otkaz linka</h3>
 <p class="dev"><b>PC1</b></p><pre>ping 198.51.100.1 -c 40</pre>
-<p class="dev"><b>FRR1 (ljuska: exit, pa vtysh)</b></p><pre>exit
+<p class="dev"><b>FRR1 (shell: exit, pa vtysh)</b></p><pre>exit
 ip link set eth1 down
 sleep 3
 vtysh</pre>
@@ -216,7 +216,7 @@ vtysh</pre>
 show ip bgp 198.51.100.0/24
 show ip route 198.51.100.0/24</pre>
 <p class="dev"><b>PC1</b></p><pre>trace 198.51.100.1</pre>
-<p class="dev"><b>FRR1 (ljuska: exit, pa vtysh)</b></p><pre>exit
+<p class="dev"><b>FRR1 (shell: exit, pa vtysh)</b></p><pre>exit
 ip link set eth1 up
 sleep 10
 vtysh</pre>
@@ -224,11 +224,11 @@ vtysh</pre>
 show ip bgp 198.51.100.0/24</pre>
 <p class="dev"><b>PC1</b></p><pre>ping 198.51.100.1 -c 40</pre>
 <p class="dev"><b>R-A (MikroTik)</b></p><pre>/interface disable ether1</pre>
-<p class="dev"><b>FRR1 (ljuska: exit, pa vtysh)</b></p><pre>exit
+<p class="dev"><b>FRR1 (shell: exit, pa vtysh)</b></p><pre>exit
 sleep 3
 vtysh</pre>
 <p class="dev"><b>FRR1 (vtysh)</b></p><pre>show ip bgp summary</pre>
-<p class="dev"><b>FRR1 (ljuska: exit, pa vtysh)</b></p><pre>exit
+<p class="dev"><b>FRR1 (shell: exit, pa vtysh)</b></p><pre>exit
 sleep 8
 vtysh</pre>
 <p class="dev"><b>FRR1 (vtysh)</b></p><pre>show ip bgp summary
