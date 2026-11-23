@@ -43,7 +43,7 @@ OVS_FLOWS.append("priority=0,actions=NORMAL")
 
 OVS_CFG = """N=1    # na LEAF2-OVS: N=2
 ovs-vsctl set bridge br0 protocols=OpenFlow10,OpenFlow13 other_config:mac-aging-time=15
-ovs-vsctl del-port br0 eth0 -- del-port br0 eth1 -- del-port br0 eth2
+ovs-vsctl del-port br0 eth1 -- del-port br0 eth2
 ovs-vsctl add-bond br0 peer0 eth1 eth2 -- set port peer0 lacp=active bond_mode=balance-tcp \\
   vlan_mode=trunk trunks=10 other_config:lacp-time=fast \\
   other_config:lacp-system-id=02:00:00:00:00:0$N other_config:lacp-system-priority=200
