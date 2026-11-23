@@ -419,26 +419,36 @@ export function TopologyCanvas(props: CanvasProps) {
       <defs><pattern id="sim-grid" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" fill="currentColor" /></pattern></defs>
       <rect className={`fill-foreground/10 ${props.gridVisible ? "" : "hidden"}`} x={view.x} y={view.y} width={view.width} height={view.height} fill="url(#sim-grid)" />
       {drawingLayer(false)}
-      {props.links.map((link) => {
+      {props.links.map((link, linkIndex) => {
         const endpoints = (link.nodes ?? []).map((endpoint) => ({ endpoint, node: nodeMap.get(endpoint.node_id) })).filter((item): item is { endpoint: LinkEndpoint; node: Node } => Boolean(item.node));
         const source = endpoints[0];
         if (!source || endpoints.length < 2) return null;
         const selected = props.selection?.kind === "link" && props.selection.id === link.link_id;
-        const sourcePoint = portPoint(source.node, source.endpoint);
-        const targetPoint = portPoint(endpoints[1].node, endpoints[1].endpoint);
+        // Several cables between the same two devices (e.g. a bond) are drawn side by side instead of on top of each other.
+        const pairKey = (l: Link) => (l.nodes ?? []).map((e) => e.node_id).sort().join("|");
+        const siblings = props.links.filter((l) => pairKey(l) === pairKey(link) && (l.nodes ?? []).length === 2);
+        const sibling = siblings.indexOf(link);
+        const spacing = siblings.length > 1 && sibling >= 0 ? (sibling - (siblings.length - 1) / 2) * 14 : 0;
+        const pdx = Number(endpoints[1].node.x ?? 0) - Number(source.node.x ?? 0); const pdy = Number(endpoints[1].node.y ?? 0) - Number(source.node.y ?? 0);
+        const plen = Math.hypot(pdx, pdy) || 1;
+        const shift = { x: -pdy / plen * spacing, y: pdx / plen * spacing };
+        const shifted = (point: { x: number; y: number }) => ({ x: point.x + shift.x, y: point.y + shift.y });
+        const sourcePoint = shifted(portPoint(source.node, source.endpoint));
+        const targetPoint = shifted(portPoint(endpoints[1].node, endpoints[1].endpoint));
+        void linkIndex;
         const style = (link.link_style && typeof link.link_style === "object" ? link.link_style : {}) as Record<string, unknown>;
         const stroke = typeof style.color === "string" ? style.color : undefined;
         const strokeWidth = Number.isFinite(Number(style.width)) && Number(style.width) > 0 ? Number(style.width) : 2;
         const dash = link.suspend ? "6 4" : linkDash(style.type);
         return <g key={link.link_id} data-canvas-link="true" className="cursor-pointer" onClick={(event) => { event.stopPropagation(); props.onLinkClick(link.link_id); }} onContextMenu={() => props.onLinkClick(link.link_id)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") props.onLinkClick(link.link_id); }} role="button" aria-label={`Ethernet segment connecting ${endpoints.map(({ node }) => node.name).join(", ")}`} tabIndex={0}>
-          {endpoints.slice(1).map(({ endpoint, node }) => { const point = portPoint(node, endpoint); const d = linkPath(sourcePoint, point, style); return <g key={`${endpoint.node_id}:${endpoint.adapter_number}:${endpoint.port_number}`}><path className={`${selected ? "stroke-primary" : "stroke-foreground"} ${link.suspend ? "[stroke-dasharray:6_4]" : ""}`} d={d} fill="none" style={{ stroke, strokeWidth: selected ? Math.max(strokeWidth, 2.5) : strokeWidth, strokeDasharray: dash, opacity: Number(style.type) === 0 ? 0 : undefined }} /><path className="fill-none stroke-transparent [stroke-width:14]" d={d} /></g>; })}
+          {endpoints.slice(1).map(({ endpoint, node }) => { const point = shifted(portPoint(node, endpoint)); const d = linkPath(sourcePoint, point, style); return <g key={`${endpoint.node_id}:${endpoint.adapter_number}:${endpoint.port_number}`}><path className={`${selected ? "stroke-primary" : "stroke-foreground"} ${link.suspend ? "[stroke-dasharray:6_4]" : ""}`} d={d} fill="none" style={{ stroke, strokeWidth: selected ? Math.max(strokeWidth, 2.5) : strokeWidth, strokeDasharray: dash, opacity: Number(style.type) === 0 ? 0 : undefined }} /><path className="fill-none stroke-transparent [stroke-width:14]" d={d} /></g>; })}
           {Boolean(link.capturing) && <g className="pointer-events-none" transform={`translate(${(sourcePoint.x+targetPoint.x)/2},${(sourcePoint.y+targetPoint.y)/2-12})`}><rect className={link.wireshark ? "fill-primary" : "fill-destructive"} x="-25" y="-10" width="50" height="18" rx="9"/><text className="fill-primary-foreground" y="3" textAnchor="middle" fontSize="10" fontWeight="700">{link.wireshark ? "◉ WS" : "● CAP"}</text></g>}
           {endpoints.map(({ endpoint, node }, index) => {
             const other = endpoints[index === 0 ? 1 : 0]?.node;
             const dx = other ? Number(other.x ?? 0) - Number(node.x ?? 0) : 0;
             const dy = other ? Number(other.y ?? 0) - Number(node.y ?? 0) : 0;
             const distance = Math.hypot(dx, dy) || 1;
-            return <circle key={`status:${endpoint.node_id}`} className={node.status === "started" ? "fill-success" : "fill-muted-foreground"} cx={Number(node.x ?? 0) + dx / distance * 27} cy={Number(node.y ?? 0) + dy / distance * 27} r="3" />;
+            return <circle key={`status:${endpoint.node_id}`} className={node.status === "started" ? "fill-success" : "fill-muted-foreground"} cx={Number(node.x ?? 0) + dx / distance * 27 + shift.x} cy={Number(node.y ?? 0) + dy / distance * 27 + shift.y} r="3" />;
           })}
           {endpoints.map(({ endpoint, node }) => {
             const localPort = localPortPoint(portIndex(node, endpoint), portCount(node));
@@ -450,7 +460,7 @@ export function TopologyCanvas(props: CanvasProps) {
             const peer = endpoints.find((item) => item.node.node_id !== node.node_id)?.node;
             const dx = peer ? Number(peer.x ?? 0) - Number(node.x ?? 0) : 1; const dy = peer ? Number(peer.y ?? 0) - Number(node.y ?? 0) : 0;
             const len = Math.hypot(dx, dy) || 1;
-            const along = { x: dx / len * 46 - dy / len * 7, y: dy / len * 46 + dx / len * 7 };
+            const along = { x: dx / len * 46 - dy / len * 7 + shift.x, y: dy / len * 46 + dx / len * 7 + shift.y };
             void localPort;
             const position = linkLabelPositions[key] ?? { x: Number(savedLabel?.x ?? along.x), y: Number(savedLabel?.y ?? along.y) };
             return <g key={`label:${endpoint.node_id}`} transform={`translate(${Number(node.x ?? 0)},${Number(node.y ?? 0)})`}>
