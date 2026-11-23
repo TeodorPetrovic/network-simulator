@@ -21,6 +21,8 @@ def frr_block(name):
     L = ["configure terminal", f"hostname {name}", "frr defaults datacenter", "interface lo", f" ip address {p['lo']}/32", "exit"]
     for ifc, ip in p["ifs"]:
         L += [f"interface {ifc}", f" ip address {ip}"]
+        if p.get("anycast") and ifc == "eth2":
+            L.append(" ip address 10.10.0.1/24")
         L.append("exit")
     L += [f"router bgp {p['asn']}", f" bgp router-id {p['lo']}", " no bgp ebgp-requires-policy", " bgp bestpath as-path multipath-relax"]
     for ip, asn, desc in p["peers"]:
@@ -66,7 +68,7 @@ ip addr add {ip}/24 dev bond0
 ip route add default via 10.10.0.1"""
 
 
-ANYCAST_MAC = "ip link set dev eth2 address 00:00:5e:00:01:01\nip addr add 10.10.0.1/24 dev eth2"
+ANYCAST_MAC = "ip link set dev eth2 address 00:00:5e:00:01:01"
 EXT_CFG = "ip addr add 100.64.0.50/24 dev eth0\nip route add default via 100.64.0.1"
 
 CMDS = {
