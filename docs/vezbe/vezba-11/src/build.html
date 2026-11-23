@@ -401,8 +401,9 @@ router bgp 65200
  exit-address-family
 end
 write memory</code></pre>
-<p>Anycast na LEAF1-R i LEAF2-R: oba leaf rutera moraju da imaju istu adresu gateway-a 10.10.0.1 i istu MAC adresu. Adresa se podešava u vtysh-u, u bloku interfejsa <code>eth2</code> iznad: prva adresa (10.10.0.2, odnosno 10.10.0.3) ostaje primarna, a <code>ip address 10.10.0.1/24</code> je druga, zajednička. Samo se MAC adresa ne može podesiti u FRR-u (vtysh nema takvu naredbu), pa se postavlja u shell-u: izađite iz vtysh-a (<code>exit</code>), na oba leaf rutera izvršite sledeću naredbu, a zatim se vratite u vtysh komandom <code>vtysh</code>:</p>
+<p>Anycast na LEAF1-R i LEAF2-R (samo na ova dva rutera, ne na GW ni na spine-ovima; serveri SRV1 i SRV2 tako imaju istu adresu gateway-a 10.10.0.1 bez obzira na leaf): oba leaf rutera moraju da imaju istu adresu gateway-a 10.10.0.1 i istu MAC adresu. Adresa se podešava u vtysh-u, u bloku interfejsa <code>eth2</code> iznad: prva adresa (10.10.0.2, odnosno 10.10.0.3) ostaje primarna, a <code>ip address 10.10.0.1/24</code> je druga, zajednička. Samo se MAC adresa ne može podesiti u FRR-u (vtysh nema takvu naredbu), pa se postavlja u shell-u: izađite iz vtysh-a (<code>exit</code>), na oba leaf rutera izvršite sledeću naredbu, a zatim se vratite u vtysh komandom <code>vtysh</code>:</p>
 <pre data-dev="leaf1r leaf2r" data-vtysh="1"><code>ip link set dev eth2 address 00:00:5e:00:01:01</code></pre>
+<p>Ukratko, na svakom od ova dva rutera: (1) u vtysh-u, u bloku <code>interface eth2</code>, dve adrese – primarna (10.10.0.2/24 na LEAF1-R, 10.10.0.3/24 na LEAF2-R) i zajednička <code>ip address 10.10.0.1/24</code>; (2) u shell-u MAC adresa 00:00:5e:00:01:01, ista na oba rutera. Ako je zajednička adresa već dodata u shell-u (<code>ip addr add 10.10.0.1/24 dev eth2</code>), prvo je uklonite sa <code>ip addr del 10.10.0.1/24 dev eth2</code>, da se ne duplira.</p>
 
 <h3>Korak 3 – podešavanje servera i EXT-a</h3>
 <p>Interfejsi eth0 i eth1 se gase pre ulaska u bond. <strong>SRV1</strong>:</p>
