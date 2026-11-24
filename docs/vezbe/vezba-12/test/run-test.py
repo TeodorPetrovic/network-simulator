@@ -276,32 +276,28 @@ def main():
     check("json2ofctl emits goto_table:1", any("goto_table:1" in c for c in sample))
     check("json2ofctl uses port names", any("nw_src=10.0.0.11" in c for c in sample))
 
+    def sh_out(dev, cmd):
+        rc, out, err = exec_sh(CONTAINERS[dev], cmd, check=False)
+        return rc, (out or "") + (err or "")
+
     reset_openflow(("ovs1",))
-    exec_sh(
-        CONTAINERS["db"],
-        "killall nc 2>/dev/null; nohup nc -l -k -p 5432 >/tmp/nc5432.log 2>&1 &",
-        check=False,
+    import subprocess as _sp
+
+    _sp.run(
+        ["docker", "exec", "-d", CONTAINERS["db"], "nc", "-l", "-k", "-p", "5432"],
+        capture_output=True,
     )
-    time.sleep(0.3)
+    time.sleep(0.4)
     apply_json(JSON_DIR / "scenario-1-acl.json", CONTAINERS["ovs1"])
-    _, pweb, _ = exec_sh(CONTAINERS["pc1"], "ping -c 2 -W 2 10.0.0.21", check=False)
-    _, pcurl, _ = exec_sh(
-        CONTAINERS["pc1"], "curl -sS -m 4 http://10.0.0.21/", check=False
-    )
-    _, pdeny, _ = exec_sh(
-        CONTAINERS["pc2"], "ping -c 2 -W 1 10.0.0.31", check=False
-    )
-    _, phttp, _ = exec_sh(
-        CONTAINERS["pc2"],
+    _, pweb = sh_out("pc1", "ping -c 2 -W 2 10.0.0.21")
+    _, pcurl = sh_out("pc1", "curl -sS -m 4 http://10.0.0.21/")
+    _, pdeny = sh_out("pc2", "ping -c 2 -W 1 10.0.0.31")
+    _, phttp = sh_out(
+        "pc2",
         "curl -sS -m 3 -o /dev/null -w '%{http_code}\\n' http://10.0.0.21/",
-        check=False,
     )
-    _, p5432, _ = exec_sh(
-        CONTAINERS["pc1"], "nc -w 2 -zv 10.0.0.31 5432", check=False
-    )
-    _, w5432, _ = exec_sh(
-        CONTAINERS["web"], "nc -w 2 -zv 10.0.0.31 5432", check=False
-    )
+    _, p5432 = sh_out("pc1", "nc -w 2 -zv 10.0.0.31 5432")
+    _, w5432 = sh_out("web", "nc -w 2 -zv 10.0.0.31 5432")
     check("JSON S1 PC1 ping WEB", ping_ok(pweb))
     check("JSON S1 PC1 curl WEB", "web-ok" in pcurl)
     check("JSON S1 PC2 ping DB denied", ping_fail(pdeny))

@@ -1,5 +1,5 @@
 {
-  "pass": 32,
+  "pass": 33,
   "total": 36,
   "checks": [
     {
@@ -10,12 +10,12 @@
     {
       "name": "baseline PC1->WEB before scenarios",
       "ok": true,
-      "detail": "1.196 ms\n64 bytes from 10.0.0.21: seq=1 ttl=64 time=0.114 ms\n\n--- 10.0.0.21 ping statistics ---\n2 packets transmitted, 2 packets received, 0% packet loss\nround-trip min/avg/max = 0.114/0.655/1.196 ms\n"
+      "detail": "1.616 ms\n64 bytes from 10.0.0.21: seq=1 ttl=64 time=0.103 ms\n\n--- 10.0.0.21 ping statistics ---\n2 packets transmitted, 2 packets received, 0% packet loss\nround-trip min/avg/max = 0.103/0.859/1.616 ms\n"
     },
     {
       "name": "S1 PC1 ping WEB ok",
       "ok": true,
-      "detail": "om 10.0.0.21: seq=1 ttl=64 time=0.312 ms\n\n--- 10.0.0.21 ping statistics ---\n2 packets transmitted, 2 packets received, 0% packet loss\nround-trip min/avg/max = 0.312/0.649/0.986 ms\n"
+      "detail": "om 10.0.0.21: seq=1 ttl=64 time=0.281 ms\n\n--- 10.0.0.21 ping statistics ---\n2 packets transmitted, 2 packets received, 0% packet loss\nround-trip min/avg/max = 0.281/0.326/0.371 ms\n"
     },
     {
       "name": "S1 PC1 curl WEB web-ok",
@@ -90,7 +90,7 @@
     {
       "name": "S2 HTTP download around 1 Mbps",
       "ok": true,
-      "detail": "bytes=1476840 speed=123054\ncurl: (28) Operation timed out after 12001 milliseconds with 1476840 out of 2097152 bytes received\n"
+      "detail": "bytes=1481520 speed=123446\ncurl: (28) Operation timed out after 12001 milliseconds with 1481520 out of 2097152 bytes received\n"
     },
     {
       "name": "S2 iperf before meter >= 10 Mbit",
@@ -115,22 +115,22 @@
     {
       "name": "S3 select ping PC1->DB",
       "ok": true,
-      "detail": "e=0.152 ms\n\n--- 10.0.0.31 ping statistics ---\n4 packets transmitted, 4 packets received, 0% packet loss\nround-trip min/avg/max = 0.101/0.362/1.025 ms\n"
+      "detail": "e=0.118 ms\n\n--- 10.0.0.31 ping statistics ---\n4 packets transmitted, 4 packets received, 0% packet loss\nround-trip min/avg/max = 0.118/0.408/1.167 ms\n"
     },
     {
       "name": "S3 both select buckets used",
-      "ok": false,
-      "detail": "OFPST_GROUP reply (OF1.3) (xid=0x6):\n group_id=1,duration=5.853s,ref_count=1,packet_count=83,byte_count=1054554,bucket0:packet_count=83,byte_count=1054554,bucket1:packet_count=0,byte_count=0\n"
+      "ok": true,
+      "detail": "OFPST_GROUP reply (OF1.3) (xid=0x6):\n group_id=1,duration=33.811s,ref_count=1,packet_count=20,byte_count=1711,bucket0:packet_count=11,byte_count=1045,bucket1:packet_count=9,byte_count=666\n"
     },
     {
       "name": "S3 ff backup bucket saw packets",
       "ok": true,
-      "detail": "OFPST_GROUP reply (OF1.3) (xid=0x6):\n group_id=2,duration=11.606s,ref_count=1,packet_count=23,byte_count=2254,bucket0:packet_count=8,byte_count=784,bucket1:packet_count=15,byte_count=1470\n"
+      "detail": "OFPST_GROUP reply (OF1.3) (xid=0x6):\n group_id=2,duration=13.573s,ref_count=1,packet_count=23,byte_count=2254,bucket0:packet_count=7,byte_count=686,bucket1:packet_count=16,byte_count=1568\n"
     },
     {
       "name": "S3 ff ping lost at most a few",
       "ok": false,
-      "detail": "088 ms\n64 bytes from 10.0.0.31: seq=5 ttl=64 time=0.148 ms\n\n--- 10.0.0.31 ping statistics ---\n20 packets transmitted, 6 packets received, 70% packet loss\nround-trip min/avg/max = 0.088/0.134/0.170 ms\n"
+      "detail": "178 ms\n64 bytes from 10.0.0.31: seq=5 ttl=64 time=0.172 ms\n\n--- 10.0.0.31 ping statistics ---\n20 packets transmitted, 6 packets received, 70% packet loss\nround-trip min/avg/max = 0.108/0.147/0.181 ms\n"
     },
     {
       "name": "json2ofctl emits ct(table=0)",
@@ -263,19 +263,19 @@
         "dev": "pc1",
         "cmd": "ping -c 2 -W 2 10.0.0.21",
         "rc": 0,
-        "out": "PING 10.0.0.21 (10.0.0.21): 56 data bytes\n64 bytes from 10.0.0.21: seq=0 ttl=64 time=0.986 ms\n64 bytes from 10.0.0.21: seq=1 ttl=64 time=0.312 ms\n\n--- 10.0.0.21 ping statistics ---\n2 packets transmitted, 2 packets received, 0% packet loss\nround-trip min/avg/max = 0.312/0.649/0.986 ms\n"
+        "out": "PING 10.0.0.21 (10.0.0.21): 56 data bytes\n64 bytes from 10.0.0.21: seq=0 ttl=64 time=0.371 ms\n64 bytes from 10.0.0.21: seq=1 ttl=64 time=0.281 ms\n\n--- 10.0.0.21 ping statistics ---\n2 packets transmitted, 2 packets received, 0% packet loss\nround-trip min/avg/max = 0.281/0.326/0.371 ms\n"
       },
       {
         "dev": "pc1",
         "cmd": "ping -c 2 -W 2 10.0.0.31",
         "rc": 0,
-        "out": "PING 10.0.0.31 (10.0.0.31): 56 data bytes\n64 bytes from 10.0.0.31: seq=0 ttl=64 time=1.564 ms\n64 bytes from 10.0.0.31: seq=1 ttl=64 time=0.792 ms\n\n--- 10.0.0.31 ping statistics ---\n2 packets transmitted, 2 packets received, 0% packet loss\nround-trip min/avg/max = 0.792/1.178/1.564 ms\n"
+        "out": "PING 10.0.0.31 (10.0.0.31): 56 data bytes\n64 bytes from 10.0.0.31: seq=0 ttl=64 time=2.201 ms\n64 bytes from 10.0.0.31: seq=1 ttl=64 time=0.516 ms\n\n--- 10.0.0.31 ping statistics ---\n2 packets transmitted, 2 packets received, 0% packet loss\nround-trip min/avg/max = 0.516/1.358/2.201 ms\n"
       },
       {
         "dev": "pc1",
         "cmd": "ping -c 2 -W 2 10.0.0.12",
         "rc": 0,
-        "out": "PING 10.0.0.12 (10.0.0.12): 56 data bytes\n64 bytes from 10.0.0.12: seq=0 ttl=64 time=0.824 ms\n64 bytes from 10.0.0.12: seq=1 ttl=64 time=0.219 ms\n\n--- 10.0.0.12 ping statistics ---\n2 packets transmitted, 2 packets received, 0% packet loss\nround-trip min/avg/max = 0.219/0.521/0.824 ms\n"
+        "out": "PING 10.0.0.12 (10.0.0.12): 56 data bytes\n64 bytes from 10.0.0.12: seq=0 ttl=64 time=1.072 ms\n64 bytes from 10.0.0.12: seq=1 ttl=64 time=0.381 ms\n\n--- 10.0.0.12 ping statistics ---\n2 packets transmitted, 2 packets received, 0% packet loss\nround-trip min/avg/max = 0.381/0.726/1.072 ms\n"
       },
       {
         "dev": "pc1",
@@ -293,7 +293,7 @@
         "dev": "pc2",
         "cmd": "ping -c 2 -W 2 10.0.0.21",
         "rc": 0,
-        "out": "PING 10.0.0.21 (10.0.0.21): 56 data bytes\n64 bytes from 10.0.0.21: seq=0 ttl=64 time=1.671 ms\n64 bytes from 10.0.0.21: seq=1 ttl=64 time=0.824 ms\n\n--- 10.0.0.21 ping statistics ---\n2 packets transmitted, 2 packets received, 0% packet loss\nround-trip min/avg/max = 0.824/1.247/1.671 ms\n"
+        "out": "PING 10.0.0.21 (10.0.0.21): 56 data bytes\n64 bytes from 10.0.0.21: seq=0 ttl=64 time=2.266 ms\n64 bytes from 10.0.0.21: seq=1 ttl=64 time=0.682 ms\n\n--- 10.0.0.21 ping statistics ---\n2 packets transmitted, 2 packets received, 0% packet loss\nround-trip min/avg/max = 0.682/1.474/2.266 ms\n"
       },
       {
         "dev": "pc2",
@@ -317,7 +317,7 @@
         "dev": "ovs1",
         "cmd": "ovs-ofctl -O OpenFlow13 --names dump-flows main-net | sed -e 's/cookie=0x0, //' \\\n  -e 's/duration=[0-9.]*s, //'",
         "rc": 0,
-        "out": " table=0, n_packets=16, n_bytes=672, priority=40000,arp actions=NORMAL\n table=0, n_packets=37, n_bytes=3377, priority=30000,ct_state=-trk,ip actions=ct(table=0)\n table=0, n_packets=25, n_bytes=2337, priority=20000,ct_state=+est+trk actions=NORMAL\n table=0, n_packets=0, n_bytes=0, priority=19000,ct_state=+rel+trk actions=NORMAL\n table=0, n_packets=20, n_bytes=1596, priority=1000 actions=goto_table:1\n table=1, n_packets=3, n_bytes=294, priority=300,icmp,nw_src=10.0.0.11 actions=ct(commit),NORMAL\n table=1, n_packets=1, n_bytes=74, priority=300,tcp,nw_src=10.0.0.11,nw_dst=10.0.0.21,tp_dst=80 actions=ct(commit),NORMAL\n table=1, n_packets=1, n_bytes=74, priority=300,tcp,nw_src=10.0.0.21,nw_dst=10.0.0.31,tp_dst=5432 actions=ct(commit),NORMAL\n table=1, n_packets=1, n_bytes=98, priority=300,icmp,nw_src=10.0.0.12,nw_dst=10.0.0.21 actions=ct(commit),NORMAL\n table=1, n_packets=14, n_bytes=1056, priority=0 actions=drop\n"
+        "out": " table=0, n_packets=18, n_bytes=756, priority=40000,arp actions=NORMAL\n table=0, n_packets=37, n_bytes=3377, priority=30000,ct_state=-trk,ip actions=ct(table=0)\n table=0, n_packets=25, n_bytes=2337, priority=20000,ct_state=+est+trk actions=NORMAL\n table=0, n_packets=0, n_bytes=0, priority=19000,ct_state=+rel+trk actions=NORMAL\n table=0, n_packets=21, n_bytes=1666, priority=1000 actions=goto_table:1\n table=1, n_packets=3, n_bytes=294, priority=300,icmp,nw_src=10.0.0.11 actions=ct(commit),NORMAL\n table=1, n_packets=1, n_bytes=74, priority=300,tcp,nw_src=10.0.0.11,nw_dst=10.0.0.21,tp_dst=80 actions=ct(commit),NORMAL\n table=1, n_packets=1, n_bytes=74, priority=300,tcp,nw_src=10.0.0.21,nw_dst=10.0.0.31,tp_dst=5432 actions=ct(commit),NORMAL\n table=1, n_packets=1, n_bytes=98, priority=300,icmp,nw_src=10.0.0.12,nw_dst=10.0.0.21 actions=ct(commit),NORMAL\n table=1, n_packets=15, n_bytes=1126, priority=0 actions=drop\n"
       },
       {
         "dev": "ovs1",
@@ -367,7 +367,7 @@
         "dev": "pc1",
         "cmd": "iperf3 -c 10.0.0.31 -p 5201 -t 2 -b 20M",
         "rc": 0,
-        "out": "Connecting to host 10.0.0.31, port 5201\n[  5] local 10.0.0.11 port 36142 connected to 10.0.0.31 port 5201\n[ ID] Interval           Transfer     Bitrate         Retr  Cwnd\n[  5]   0.00-1.00   sec  2.50 MBytes  20.9 Mbits/sec    0    341 KBytes       \n[  5]   1.00-2.00   sec  2.38 MBytes  19.9 Mbits/sec    0    341 KBytes       \n- - - - - - - - - - - - - - - - - - - - - - - - -\n[ ID] Interval           Transfer     Bitrate         Retr\n[  5]   0.00-2.00   sec  4.88 MBytes  20.4 Mbits/sec    0            sender\n[  5]   0.00-2.00   sec  4.88 MBytes  20.4 Mbits/sec                  receiver\n\niperf Done.\n"
+        "out": "Connecting to host 10.0.0.31, port 5201\n[  5] local 10.0.0.11 port 50790 connected to 10.0.0.31 port 5201\n[ ID] Interval           Transfer     Bitrate         Retr  Cwnd\n[  5]   0.00-1.00   sec  2.50 MBytes  21.0 Mbits/sec    0    355 KBytes       \n[  5]   1.00-2.00   sec  2.38 MBytes  19.9 Mbits/sec    0    355 KBytes       \n- - - - - - - - - - - - - - - - - - - - - - - - -\n[ ID] Interval           Transfer     Bitrate         Retr\n[  5]   0.00-2.00   sec  4.88 MBytes  20.4 Mbits/sec    0            sender\n[  5]   0.00-2.00   sec  4.88 MBytes  20.4 Mbits/sec                  receiver\n\niperf Done.\n"
       },
       {
         "dev": "ovs1",
@@ -409,13 +409,13 @@
         "dev": "pc1",
         "cmd": "iperf3 -c 10.0.0.31 -p 5201 -t 4",
         "rc": 0,
-        "out": "Connecting to host 10.0.0.31, port 5201\n[  5] local 10.0.0.11 port 36158 connected to 10.0.0.31 port 5201\n[ ID] Interval           Transfer     Bitrate         Retr  Cwnd\n[  5]   0.00-1.00   sec   512 KBytes  4.19 Mbits/sec  219   2.83 KBytes       \n[  5]   1.00-2.00   sec   256 KBytes  2.10 Mbits/sec   42   1.41 KBytes       \n[  5]   2.00-3.00   sec   256 KBytes  2.10 Mbits/sec   46   1.41 KBytes       \n[  5]   3.00-4.00   sec   256 KBytes  2.10 Mbits/sec   40   1.41 KBytes       \n- - - - - - - - - - - - - - - - - - - - - - - - -\n[ ID] Interval           Transfer     Bitrate         Retr\n[  5]   0.00-4.00   sec  1.25 MBytes  2.62 Mbits/sec  347            sender\n[  5]   0.00-4.00   sec  1.12 MBytes  2.36 Mbits/sec                  receiver\n\niperf Done.\n"
+        "out": "Connecting to host 10.0.0.31, port 5201\n[  5] local 10.0.0.11 port 50798 connected to 10.0.0.31 port 5201\n[ ID] Interval           Transfer     Bitrate         Retr  Cwnd\n[  5]   0.00-1.00   sec   512 KBytes  4.19 Mbits/sec  221   9.90 KBytes       \n[  5]   1.00-2.00   sec   256 KBytes  2.10 Mbits/sec   46   9.90 KBytes       \n[  5]   2.00-3.00   sec   256 KBytes  2.10 Mbits/sec   42   1.41 KBytes       \n[  5]   3.00-4.00   sec   256 KBytes  2.10 Mbits/sec   39   1.41 KBytes       \n- - - - - - - - - - - - - - - - - - - - - - - - -\n[ ID] Interval           Transfer     Bitrate         Retr\n[  5]   0.00-4.00   sec  1.25 MBytes  2.62 Mbits/sec  348            sender\n[  5]   0.00-4.00   sec  1.12 MBytes  2.36 Mbits/sec                  receiver\n\niperf Done.\n"
       },
       {
         "dev": "pc2",
         "cmd": "curl -sS -m 12 -o /tmp/big.bin -w 'bytes=%{size_download} speed=%{speed_download}\\n' \\\n  http://10.0.0.21/big.bin",
         "rc": 28,
-        "out": "bytes=1476840 speed=123054\ncurl: (28) Operation timed out after 12001 milliseconds with 1476840 out of 2097152 bytes received\n"
+        "out": "bytes=1481520 speed=123446\ncurl: (28) Operation timed out after 12001 milliseconds with 1481520 out of 2097152 bytes received\n"
       },
       {
         "dev": "ovs1",
@@ -427,7 +427,7 @@
         "dev": "ovs1",
         "cmd": "ovs-ofctl -O OpenFlow13 meter-stats main-net",
         "rc": 0,
-        "out": "OFPST_METER reply (OF1.3) (xid=0x2):\nmeter:1 flow_count:3 packet_in_count:2022 byte_in_count:1971721 duration:16.848s bands:\n0: packet_count:180 byte_count:363780\n\nmeter:2 flow_count:1 packet_in_count:468 byte_in_count:1748109 duration:16.802s bands:\n0: packet_count:75 byte_count:506710\n"
+        "out": "OFPST_METER reply (OF1.3) (xid=0x2):\nmeter:1 flow_count:3 packet_in_count:2011 byte_in_count:1992087 duration:16.868s bands:\n0: packet_count:181 byte_count:380446\n\nmeter:2 flow_count:1 packet_in_count:472 byte_in_count:1754163 duration:16.815s bands:\n0: packet_count:77 byte_count:512634\n"
       },
       {
         "dev": "ovs1",
@@ -439,7 +439,7 @@
         "dev": "pc1",
         "cmd": "iperf3 -c 10.0.0.31 -p 5201 -t 3 -b 12M",
         "rc": 0,
-        "out": "Connecting to host 10.0.0.31, port 5201\n[  5] local 10.0.0.11 port 48250 connected to 10.0.0.31 port 5201\n[ ID] Interval           Transfer     Bitrate         Retr  Cwnd\n[  5]   0.00-1.00   sec  1.50 MBytes  12.6 Mbits/sec   81   9.90 KBytes       \n[  5]   1.00-2.00   sec  1.00 MBytes  8.39 Mbits/sec  220   4.24 KBytes       \n[  5]   2.00-3.00   sec  1.00 MBytes  8.39 Mbits/sec  151   2.83 KBytes       \n- - - - - - - - - - - - - - - - - - - - - - - - -\n[ ID] Interval           Transfer     Bitrate         Retr\n[  5]   0.00-3.00   sec  3.50 MBytes  9.78 Mbits/sec  452            sender\n[  5]   0.00-3.00   sec  3.12 MBytes  8.73 Mbits/sec                  receiver\n\niperf Done.\n"
+        "out": "Connecting to host 10.0.0.31, port 5201\n[  5] local 10.0.0.11 port 59958 connected to 10.0.0.31 port 5201\n[ ID] Interval           Transfer     Bitrate         Retr  Cwnd\n[  5]   0.00-1.00   sec  1.50 MBytes  12.6 Mbits/sec   74   8.48 KBytes       \n[  5]   1.00-2.00   sec  1.12 MBytes  9.44 Mbits/sec  285   5.66 KBytes       \n[  5]   2.00-3.00   sec  1.00 MBytes  8.39 Mbits/sec  166   5.66 KBytes       \n- - - - - - - - - - - - - - - - - - - - - - - - -\n[ ID] Interval           Transfer     Bitrate         Retr\n[  5]   0.00-3.00   sec  3.62 MBytes  10.1 Mbits/sec  525            sender\n[  5]   0.00-3.00   sec  3.12 MBytes  8.73 Mbits/sec                  receiver\n\niperf Done.\n"
       }
     ],
     "Scenarij 3 \u2013 RSTP u trouglu i select grupa": [
@@ -447,13 +447,13 @@
         "dev": "ovs1",
         "cmd": "ovs-appctl rstp/show main-net",
         "rc": 0,
-        "out": "---- main-net ----\nRoot ID:\n  stp-priority    4096\n  stp-system-id   5e:c6:2f:79:b4:41\n  stp-hello-time  2s\n  stp-max-age     20s\n  stp-fwd-delay   15s\n  This bridge is the root\n\nBridge ID:\n  stp-priority    4096\n  stp-system-id   5e:c6:2f:79:b4:41\n  stp-hello-time  2s\n  stp-max-age     20s\n  stp-fwd-delay   15s\n\n  Interface  Role       State      Cost     Pri.Nbr \n  ---------- ---------- ---------- -------- -------\n  eth3       Designated Forwarding 2000     128.4\n  eth0       Designated Forwarding 2000     128.1\n  eth4       Designated Forwarding 2000     128.5\n  eth1       Designated Forwarding 2000     128.2\n  eth2       Designated Forwarding 2000     128.3\n\n"
+        "out": "---- main-net ----\nRoot ID:\n  stp-priority    4096\n  stp-system-id   ba:8a:97:e9:c4:49\n  stp-hello-time  2s\n  stp-max-age     20s\n  stp-fwd-delay   15s\n  This bridge is the root\n\nBridge ID:\n  stp-priority    4096\n  stp-system-id   ba:8a:97:e9:c4:49\n  stp-hello-time  2s\n  stp-max-age     20s\n  stp-fwd-delay   15s\n\n  Interface  Role       State      Cost     Pri.Nbr \n  ---------- ---------- ---------- -------- -------\n  eth3       Designated Forwarding 2000     128.4\n  eth0       Designated Forwarding 2000     128.1\n  eth4       Designated Forwarding 2000     128.5\n  eth1       Designated Forwarding 2000     128.2\n  eth2       Designated Forwarding 2000     128.3\n\n"
       },
       {
         "dev": "ovs3",
         "cmd": "ovs-appctl rstp/show main-net",
         "rc": 0,
-        "out": "---- main-net ----\nRoot ID:\n  stp-priority    4096\n  stp-system-id   5e:c6:2f:79:b4:41\n  stp-hello-time  2s\n  stp-max-age     20s\n  stp-fwd-delay   15s\n  root-port       eth1\n  root-path-cost  2000\n\nBridge ID:\n  stp-priority    12288\n  stp-system-id   92:17:94:67:00:44\n  stp-hello-time  2s\n  stp-max-age     20s\n  stp-fwd-delay   15s\n\n  Interface  Role       State      Cost     Pri.Nbr \n  ---------- ---------- ---------- -------- -------\n  eth0       Designated Forwarding 2000     128.1\n  eth1       Root       Forwarding 2000     128.2\n  eth2       Alternate  Discarding 2000     128.3\n\n"
+        "out": "---- main-net ----\nRoot ID:\n  stp-priority    4096\n  stp-system-id   ba:8a:97:e9:c4:49\n  stp-hello-time  2s\n  stp-max-age     20s\n  stp-fwd-delay   15s\n  root-port       eth1\n  root-path-cost  2000\n\nBridge ID:\n  stp-priority    12288\n  stp-system-id   46:da:b2:ac:21:44\n  stp-hello-time  2s\n  stp-max-age     20s\n  stp-fwd-delay   15s\n\n  Interface  Role       State      Cost     Pri.Nbr \n  ---------- ---------- ---------- -------- -------\n  eth0       Designated Forwarding 2000     128.1\n  eth1       Root       Forwarding 2000     128.2\n  eth2       Alternate  Discarding 2000     128.3\n\n"
       },
       {
         "dev": "ovs1",
@@ -619,7 +619,7 @@
       },
       {
         "dev": "ovs1",
-        "cmd": "ovs-ofctl -O OpenFlow13 add-group main-net \\\n  \"group_id=1,type=select,selection_method=hash,\\\nfields(ip_src,ip_dst,tcp_src,tcp_dst),\\\nbucket=weight:2,actions=output:eth3,\\\nbucket=weight:1,actions=output:eth2\"",
+        "cmd": "ovs-ofctl -O OpenFlow13 add-group main-net \\\n  \"group_id=1,type=select,selection_method=dp_hash,\\\nbucket=weight:2,actions=output:eth3,\\\nbucket=weight:1,actions=output:eth2\"",
         "rc": 0,
         "out": ""
       },
@@ -657,13 +657,13 @@
         "dev": "pc1",
         "cmd": "ping -c 4 -W 2 10.0.0.31",
         "rc": 0,
-        "out": "PING 10.0.0.31 (10.0.0.31): 56 data bytes\n64 bytes from 10.0.0.31: seq=0 ttl=64 time=1.025 ms\n64 bytes from 10.0.0.31: seq=1 ttl=64 time=0.101 ms\n64 bytes from 10.0.0.31: seq=2 ttl=64 time=0.171 ms\n64 bytes from 10.0.0.31: seq=3 ttl=64 time=0.152 ms\n\n--- 10.0.0.31 ping statistics ---\n4 packets transmitted, 4 packets received, 0% packet loss\nround-trip min/avg/max = 0.101/0.362/1.025 ms\n"
+        "out": "PING 10.0.0.31 (10.0.0.31): 56 data bytes\n64 bytes from 10.0.0.31: seq=0 ttl=64 time=1.167 ms\n64 bytes from 10.0.0.31: seq=1 ttl=64 time=0.194 ms\n64 bytes from 10.0.0.31: seq=2 ttl=64 time=0.154 ms\n64 bytes from 10.0.0.31: seq=3 ttl=64 time=0.118 ms\n\n--- 10.0.0.31 ping statistics ---\n4 packets transmitted, 4 packets received, 0% packet loss\nround-trip min/avg/max = 0.118/0.408/1.167 ms\n"
       },
       {
         "dev": "pc1",
-        "cmd": "iperf3 -c 10.0.0.31 -p 5201 -t 2 -P 4 -b 1M",
-        "rc": 0,
-        "out": "Connecting to host 10.0.0.31, port 5201\n[  5] local 10.0.0.11 port 58740 connected to 10.0.0.31 port 5201\n[  7] local 10.0.0.11 port 58750 connected to 10.0.0.31 port 5201\n[  9] local 10.0.0.11 port 58756 connected to 10.0.0.31 port 5201\n[ 11] local 10.0.0.11 port 58770 connected to 10.0.0.31 port 5201\n[ ID] Interval           Transfer     Bitrate         Retr  Cwnd\n[  5]   0.00-1.00   sec   128 KBytes  1.05 Mbits/sec    0    143 KBytes       \n[  7]   0.00-1.00   sec   128 KBytes  1.05 Mbits/sec    0    113 KBytes       \n[  9]   0.00-1.00   sec   128 KBytes  1.05 Mbits/sec    0    113 KBytes       \n[ 11]   0.00-1.00   sec   128 KBytes  1.05 Mbits/sec    0    143 KBytes       \n[SUM]   0.00-1.00   sec   512 KBytes  4.19 Mbits/sec    0             \n- - - - - - - - - - - - - - - - - - - - - - - - -\n[  5]   1.00-2.00   sec   128 KBytes  1.05 Mbits/sec    0    113 KBytes       \n[  7]   1.00-2.00   sec   128 KBytes  1.05 Mbits/sec    0    113 KBytes       \n[  9]   1.00-2.00   sec   128 KBytes  1.05 Mbits/sec    0    113 KBytes       \n[ 11]   1.00-2.00   sec   128 KBytes  1.05 Mbits/sec    0    113 KBytes       \n[SUM]   1.00-2.00   sec   512 KBytes  4.19 Mbits/sec    0             \n- - - - - - - - - - - - - - - - - - - - - - - - -\n[ ID] Interval           Transfer     Bitrate         Retr\n[  5]   0.00-2.00   sec   256 KBytes  1.05 Mbits/sec    0            sender\n[  5]   0.00-2.00   sec   256 KBytes  1.05 Mbits/sec                  receiver\n[  7]   0.00-2.00   sec   256 KBytes  1.05 Mbits/sec    0            sender\n[  7]   0.00-2.00   sec   256 KBytes  1.05 Mbits/sec                  receiver\n[  9]   0.00-2.00   sec   256 KBytes  1.05 Mbits/sec    0            sender\n[  9]   0.00-2.00   sec   256 KBytes  1.05 Mbits/sec                  receiver\n[ 11]   0.00-2.00   sec   256 KBytes  1.05 Mbits/sec    0            sender\n[ 11]   0.00-2.00   sec   256 KBytes  1.05 Mbits/sec                  receiver\n[SUM]   0.00-2.00   sec  1.00 MBytes  4.19 Mbits/sec    0             sender\n[SUM]   0.00-2.00   sec  1.00 MBytes  4.19 Mbits/sec                  receiver\n\niperf Done.\n"
+        "cmd": "iperf3 -c 10.0.0.31 -p 5201 -t 2 -P 8 -b 500K",
+        "rc": 124,
+        "out": "Connecting to host 10.0.0.31, port 5201\n\nTIMEOUT"
       },
       {
         "dev": "ovs1",
@@ -675,25 +675,25 @@
         "dev": "ovs1",
         "cmd": "ovs-ofctl -O OpenFlow13 dump-group-stats main-net",
         "rc": 0,
-        "out": "OFPST_GROUP reply (OF1.3) (xid=0x6):\n group_id=1,duration=5.853s,ref_count=1,packet_count=83,byte_count=1054554,bucket0:packet_count=83,byte_count=1054554,bucket1:packet_count=0,byte_count=0\n"
+        "out": "OFPST_GROUP reply (OF1.3) (xid=0x6):\n group_id=1,duration=33.811s,ref_count=1,packet_count=20,byte_count=1711,bucket0:packet_count=11,byte_count=1045,bucket1:packet_count=9,byte_count=666\n"
       }
     ],
     "Scenarij 3 \u2013 fast-failover": [
       {
         "dev": "ovs1",
-        "cmd": "ovs-vsctl set bridge main-net rstp_enable=true",
+        "cmd": "ovs-vsctl set bridge main-net rstp_enable=true \\\n  other_config:mac-aging-time=15",
         "rc": 0,
         "out": ""
       },
       {
         "dev": "ovs2",
-        "cmd": "ovs-vsctl set bridge main-net rstp_enable=true",
+        "cmd": "ovs-vsctl set bridge main-net rstp_enable=true \\\n  other_config:mac-aging-time=15",
         "rc": 0,
         "out": ""
       },
       {
         "dev": "ovs3",
-        "cmd": "ovs-vsctl set bridge main-net rstp_enable=true",
+        "cmd": "ovs-vsctl set bridge main-net rstp_enable=true \\\n  other_config:mac-aging-time=15",
         "rc": 0,
         "out": ""
       },
@@ -771,7 +771,7 @@
       },
       {
         "dev": "ovs1",
-        "cmd": "sleep 8",
+        "cmd": "sleep 20",
         "rc": 0,
         "out": ""
       },
@@ -791,13 +791,13 @@
         "dev": "ovs1",
         "cmd": "ovs-ofctl -O OpenFlow13 dump-group-stats main-net",
         "rc": 0,
-        "out": "OFPST_GROUP reply (OF1.3) (xid=0x6):\n group_id=2,duration=0.170s,ref_count=1,packet_count=0,byte_count=0,bucket0:packet_count=0,byte_count=0,bucket1:packet_count=0,byte_count=0\n"
+        "out": "OFPST_GROUP reply (OF1.3) (xid=0x6):\n group_id=2,duration=0.155s,ref_count=1,packet_count=0,byte_count=0,bucket0:packet_count=0,byte_count=0,bucket1:packet_count=0,byte_count=0\n"
       },
       {
         "dev": "pc1",
         "cmd": "ping -c 3 -W 2 10.0.0.31",
         "rc": 0,
-        "out": "PING 10.0.0.31 (10.0.0.31): 56 data bytes\n64 bytes from 10.0.0.31: seq=0 ttl=64 time=0.888 ms\n64 bytes from 10.0.0.31: seq=1 ttl=64 time=0.097 ms\n64 bytes from 10.0.0.31: seq=2 ttl=64 time=0.158 ms\n\n--- 10.0.0.31 ping statistics ---\n3 packets transmitted, 3 packets received, 0% packet loss\nround-trip min/avg/max = 0.097/0.381/0.888 ms\n"
+        "out": "PING 10.0.0.31 (10.0.0.31): 56 data bytes\n64 bytes from 10.0.0.31: seq=0 ttl=64 time=0.778 ms\n64 bytes from 10.0.0.31: seq=1 ttl=64 time=0.142 ms\n64 bytes from 10.0.0.31: seq=2 ttl=64 time=0.131 ms\n\n--- 10.0.0.31 ping statistics ---\n3 packets transmitted, 3 packets received, 0% packet loss\nround-trip min/avg/max = 0.131/0.350/0.778 ms\n"
       },
       {
         "dev": "pc1",
@@ -819,7 +819,7 @@
       },
       {
         "dev": "ovs1",
-        "cmd": "sleep 3",
+        "cmd": "sleep 4",
         "rc": 0,
         "out": ""
       },
@@ -831,7 +831,7 @@
       },
       {
         "dev": "ovs1",
-        "cmd": "sleep 5",
+        "cmd": "sleep 6",
         "rc": 0,
         "out": ""
       },
@@ -839,13 +839,13 @@
         "dev": "ovs1",
         "cmd": "ovs-ofctl -O OpenFlow13 dump-group-stats main-net",
         "rc": 0,
-        "out": "OFPST_GROUP reply (OF1.3) (xid=0x6):\n group_id=2,duration=11.606s,ref_count=1,packet_count=23,byte_count=2254,bucket0:packet_count=8,byte_count=784,bucket1:packet_count=15,byte_count=1470\n"
+        "out": "OFPST_GROUP reply (OF1.3) (xid=0x6):\n group_id=2,duration=13.573s,ref_count=1,packet_count=23,byte_count=2254,bucket0:packet_count=7,byte_count=686,bucket1:packet_count=16,byte_count=1568\n"
       },
       {
         "dev": "pc1",
         "cmd": "cat /tmp/ping-ff.txt",
         "rc": 0,
-        "out": "PING 10.0.0.31 (10.0.0.31): 56 data bytes\n64 bytes from 10.0.0.31: seq=0 ttl=64 time=0.107 ms\n64 bytes from 10.0.0.31: seq=1 ttl=64 time=0.164 ms\n64 bytes from 10.0.0.31: seq=2 ttl=64 time=0.128 ms\n64 bytes from 10.0.0.31: seq=3 ttl=64 time=0.170 ms\n64 bytes from 10.0.0.31: seq=4 ttl=64 time=0.088 ms\n64 bytes from 10.0.0.31: seq=5 ttl=64 time=0.148 ms\n\n--- 10.0.0.31 ping statistics ---\n20 packets transmitted, 6 packets received, 70% packet loss\nround-trip min/avg/max = 0.088/0.134/0.170 ms\n"
+        "out": "PING 10.0.0.31 (10.0.0.31): 56 data bytes\n64 bytes from 10.0.0.31: seq=0 ttl=64 time=0.108 ms\n64 bytes from 10.0.0.31: seq=1 ttl=64 time=0.127 ms\n64 bytes from 10.0.0.31: seq=2 ttl=64 time=0.181 ms\n64 bytes from 10.0.0.31: seq=3 ttl=64 time=0.120 ms\n64 bytes from 10.0.0.31: seq=4 ttl=64 time=0.178 ms\n64 bytes from 10.0.0.31: seq=5 ttl=64 time=0.172 ms\n\n--- 10.0.0.31 ping statistics ---\n20 packets transmitted, 6 packets received, 70% packet loss\nround-trip min/avg/max = 0.108/0.147/0.181 ms\n"
       }
     ]
   }
