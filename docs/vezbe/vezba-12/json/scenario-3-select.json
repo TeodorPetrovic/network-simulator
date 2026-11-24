@@ -4,8 +4,7 @@
     {
       "group_id": 1,
       "type": "select",
-      "selection_method": "hash",
-      "fields": "ip_src,ip_dst,tcp_src,tcp_dst",
+      "selection_method": "dp_hash",
       "buckets": [
         {
           "weight": 2,

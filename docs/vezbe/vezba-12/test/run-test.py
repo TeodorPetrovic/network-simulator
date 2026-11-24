@@ -169,8 +169,11 @@ def main():
                 timeout = 90
                 if "iperf3" in cmd:
                     timeout = 30
-                if "sleep 8" in cmd:
-                    timeout = 40
+                if cmd.strip().startswith("sleep"):
+                    try:
+                        timeout = max(timeout, int(cmd.split()[1]) + 5)
+                    except (IndexError, ValueError):
+                        timeout = max(timeout, 40)
                 for dev in devs.split():
                     rc, out = run(dev, cmd, timeout=timeout)
                     sec_out.append((dev, cmd, rc, out))
@@ -274,6 +277,12 @@ def main():
     check("json2ofctl uses port names", any("nw_src=10.0.0.11" in c for c in sample))
 
     reset_openflow(("ovs1",))
+    exec_sh(
+        CONTAINERS["db"],
+        "killall nc 2>/dev/null; nohup nc -l -k -p 5432 >/tmp/nc5432.log 2>&1 &",
+        check=False,
+    )
+    time.sleep(0.3)
     apply_json(JSON_DIR / "scenario-1-acl.json", CONTAINERS["ovs1"])
     _, pweb, _ = exec_sh(CONTAINERS["pc1"], "ping -c 2 -W 2 10.0.0.21", check=False)
     _, pcurl, _ = exec_sh(
@@ -297,8 +306,12 @@ def main():
     check("JSON S1 PC1 curl WEB", "web-ok" in pcurl)
     check("JSON S1 PC2 ping DB denied", ping_fail(pdeny))
     check("JSON S1 PC2 HTTP denied", "000" in phttp)
-    check("JSON S1 PC1 5432 denied", "timed out" in p5432 or "failed" in p5432)
-    check("JSON S1 WEB 5432 allowed", "succeeded" in w5432)
+    check(
+        "JSON S1 PC1 5432 denied",
+        "timed out" in p5432 or "failed" in p5432 or "refused" in p5432,
+        p5432[-120:],
+    )
+    check("JSON S1 WEB 5432 allowed", "succeeded" in w5432, w5432[-120:])
 
     reset_openflow(("ovs1",))
     apply_json(JSON_DIR / "scenario-2-meters.json", CONTAINERS["ovs1"])

@@ -248,8 +248,7 @@ ovs-ofctl -O OpenFlow13 add-flow main-net \
 
 <p class="dev"><b>OVS1</b></p>
 <pre data-dev="ovs1"><code>ovs-ofctl -O OpenFlow13 add-group main-net \
-  "group_id=1,type=select,selection_method=hash,\
-fields(ip_src,ip_dst,tcp_src,tcp_dst),\
+  "group_id=1,type=select,selection_method=dp_hash,\
 bucket=weight:2,actions=output:eth3,\
 bucket=weight:1,actions=output:eth2"
 ovs-ofctl -O OpenFlow13 add-flow main-net \
@@ -265,7 +264,7 @@ ovs-ofctl -O OpenFlow13 add-flow main-net \
 
 <p class="dev"><b>PC1</b></p>
 <pre data-dev="pc1"><code>ping -c 4 -W 2 10.0.0.31
-iperf3 -c 10.0.0.31 -p 5201 -t 2 -P 4 -b 1M</code></pre>
+iperf3 -c 10.0.0.31 -p 5201 -t 2 -P 8 -b 500K</code></pre>
 <pre class="out"><code>4 packets transmitted, 4 packets received, 0% packet loss
 iperf Done. (4 paralelna toka, svaki do 3 Mbit/s)</code></pre>
 
@@ -275,14 +274,15 @@ ovs-ofctl -O OpenFlow13 dump-group-stats main-net</code></pre>
 <pre class="out"><code> group_id=1,type=select,bucket=weight:2,actions=output:4,bucket=actions=output:3
  group_id=1,...,bucket0:packet_count=371733,...,bucket1:packet_count=109212</code></pre>
 
-<p><code>dump-groups</code> ispisuje ofport brojeve (4=eth3, 3=eth2) iako smo grupu pravili imenima. bucket0 : bucket1 ≈ 2:1. Bez <code>selection_method=hash,fields(...)</code> OVS 2.17 često gura sav TCP na jedan bucket.</p>
+<p><code>dump-groups</code> ispisuje ofport brojeve (4=eth3, 3=eth2) iako smo grupu pravili imenima. <code>selection_method=dp_hash</code> hešira 5-tuple u datapath-u, pa paralelni iperf tokovi padaju u oba bucketa (grubo 2:1). Heš samo po IP adresama bi sve TCP sesije ka DB gurnuo u jedan bucket.</p>
 
 <h3>Scenarij 3 – fast-failover</h3>
 
 <p>Tip <code>ff</code> (fast-failover) bira prvi bucket čiji je <code>watch_port</code> UP. Pad eth3 odmah prebacuje na eth2, bez čekanja da RSTP ili MAC tabela „slede“. Povratni saobraćaj i ARP i dalje idu NORMAL, pa RSTP mora ponovo da radi: kad eth3 padne, RSTP podigne OVS3 eth2 i rezerva je stvarno prohodna. Zato prvo vraćamo RSTP i NORMAL, pa tek onda ff grupu.</p>
 
 <p class="dev"><b>OVS1 OVS2 OVS3</b></p>
-<pre data-dev="ovs1 ovs2 ovs3"><code>ovs-vsctl set bridge main-net rstp_enable=true
+<pre data-dev="ovs1 ovs2 ovs3"><code>ovs-vsctl set bridge main-net rstp_enable=true \
+  other_config:mac-aging-time=15
 ovs-ofctl -O OpenFlow13 del-flows main-net
 ovs-ofctl -O OpenFlow13 del-groups main-net
 ovs-ofctl -O OpenFlow13 add-flow main-net priority=0,actions=NORMAL</code></pre>
@@ -295,7 +295,7 @@ ovs-ofctl -O OpenFlow13 add-flow main-net priority=0,actions=NORMAL</code></pre>
 
 <p class="dev"><b>OVS1</b></p>
 <pre data-dev="ovs1"><code>ovs-vsctl set bridge main-net other_config:rstp-priority=4096
-sleep 8
+sleep 20
 ovs-ofctl -O OpenFlow13 add-group main-net \
   "group_id=2,type=ff,bucket=watch_port:eth3,actions=output:eth3,\
 bucket=watch_port:eth2,actions=output:eth2"
@@ -310,9 +310,9 @@ nohup ping -c 20 -i 0.2 -W 1 10.0.0.31 > /tmp/ping-ff.txt 2>&amp;1 &amp;</code><
 <p class="dev"><b>OVS1</b></p>
 <pre data-dev="ovs1"><code>sleep 1
 ip link set eth3 down
-sleep 3
+sleep 4
 ip link set eth3 up
-sleep 5
+sleep 6
 ovs-ofctl -O OpenFlow13 dump-group-stats main-net</code></pre>
 
 <p class="dev"><b>PC1</b></p>
