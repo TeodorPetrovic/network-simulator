@@ -1,0 +1,364 @@
+<h2>Vežba 12, Zadatak – Rešenje (priprema)</h2>
+
+<p>Izlazi su uhvaćeni na Docker topologiji sa <code>gns3/openvswitch</code> 2.17 i slikom <code>flowdeck:latest</code>. Brojači, duration i vremena odziva menjaju se od pokretanja. Konzola switch-a je bash. Naredbe prelomljene sa <code>\</code> nalepe se odjednom. Pokrenite čvorove projekta „Lab 16 – Vežba 12 – Flowdeck (početni projekat)“. Kabl OVS2–OVS3 ostaje suspendovan dok ne uključite RSTP.</p>
+
+<h3>Korak 1 – most, slušaoci, adrese, portovi</h3>
+<p>Appliance drži portove u <code>br0</code>. Most <code>main-net</code> je novi virtuelni switch na kome će biti OpenFlow i RSTP. <code>--may-exist</code> ne javlja grešku ako most već postoji. <code>protocols=OpenFlow13</code> uključuje OpenFlow 1.3. <code>set-fail-mode standalone</code> ostavlja L2 rad kad nema spojenog kontrolera. Slušaoci <code>ptcp:6640</code> (OVSDB) i <code>ptcp:6653</code> (OpenFlow) znače da switch sluša, a Flowdeck se javlja. Na ovoj slici <code>ovsdb-server</code> kreće bez Manager tabele, pa prvo <code>add-remote</code> na tu tabelu, pa tek <code>set-manager</code>. Adresa na mostu je adresa na koju se Flowdeck javlja. Table-miss <code>NORMAL</code> je običan L2 switch i in-band putanja ka Flowdecku.</p>
+
+<p class="dev"><b>OVS1</b></p>
+<pre data-dev="ovs1"><code>ovs-appctl -t ovsdb-server ovsdb-server/list-remotes
+ovs-appctl -t ovsdb-server ovsdb-server/add-remote \
+  db:Open_vSwitch,Open_vSwitch,manager_options || true
+ovs-vsctl --may-exist add-br main-net
+ovs-vsctl set bridge main-net protocols=OpenFlow13
+ovs-vsctl set-fail-mode main-net standalone
+ovs-vsctl set-manager ptcp:6640
+ovs-vsctl set-controller main-net ptcp:6653
+ovs-vsctl --if-exists del-port br0 eth0 || true
+ovs-vsctl --if-exists del-port br0 eth1 || true
+ovs-vsctl --if-exists del-port br0 eth2 || true
+ovs-vsctl --if-exists del-port br0 eth3 || true
+ovs-vsctl --if-exists del-port br0 eth4 || true
+ovs-vsctl --may-exist add-port main-net eth0
+ovs-vsctl --may-exist add-port main-net eth1
+ovs-vsctl --may-exist add-port main-net eth2
+ovs-vsctl --may-exist add-port main-net eth3
+ovs-vsctl --may-exist add-port main-net eth4
+ip addr flush dev main-net 2>/dev/null || true
+ip addr add 10.0.0.251/24 dev main-net
+ip link set main-net up
+ip addr flush dev eth0 2>/dev/null || true
+ip addr flush dev eth1 2>/dev/null || true
+ip addr flush dev eth2 2>/dev/null || true
+ip addr flush dev eth3 2>/dev/null || true
+ip addr flush dev eth4 2>/dev/null || true
+ip link set eth0 up
+ip link set eth1 up
+ip link set eth2 up
+ip link set eth3 up
+ip link set eth4 up
+ovs-ofctl -O OpenFlow13 del-flows main-net
+ovs-ofctl -O OpenFlow13 add-flow main-net priority=0,actions=NORMAL
+ovs-vsctl show</code></pre>
+<pre class="out" data-key="ovs1-show"><code>286d4ff0-ca76-4bac-8ff1-0c8fe3275317
+    Manager "ptcp:6640"
+    Bridge main-net
+        Controller "ptcp:6653"
+        fail_mode: standalone
+        Port eth0
+            Interface eth0
+        Port eth1
+            Interface eth1
+        Port eth2
+            Interface eth2
+        Port eth3
+            Interface eth3
+        Port eth4
+            Interface eth4
+        Port main-net
+            Interface main-net
+                type: internal
+    Bridge br0
+        datapath_type: netdev
+        Port br0
+            Interface br0
+                type: internal</code></pre>
+<p>Appliance ostavlja prazne mostove <code>br0</code>–<code>br3</code>; bitan je <code>main-net</code> sa Manager, Controller, fail_mode i portovima eth0–eth4.</p>
+
+<p class="dev"><b>OVS2</b></p>
+<pre data-dev="ovs2"><code>ovs-appctl -t ovsdb-server ovsdb-server/add-remote \
+  db:Open_vSwitch,Open_vSwitch,manager_options || true
+ovs-vsctl --may-exist add-br main-net
+ovs-vsctl set bridge main-net protocols=OpenFlow13
+ovs-vsctl set-fail-mode main-net standalone
+ovs-vsctl set-manager ptcp:6640
+ovs-vsctl set-controller main-net ptcp:6653
+ovs-vsctl --if-exists del-port br0 eth0 || true
+ovs-vsctl --if-exists del-port br0 eth1 || true
+ovs-vsctl --if-exists del-port br0 eth2 || true
+ovs-vsctl --may-exist add-port main-net eth0
+ovs-vsctl --may-exist add-port main-net eth1
+ovs-vsctl --may-exist add-port main-net eth2
+ip addr flush dev main-net 2>/dev/null || true
+ip addr add 10.0.0.252/24 dev main-net
+ip link set main-net up
+ip addr flush dev eth0 2>/dev/null || true
+ip addr flush dev eth1 2>/dev/null || true
+ip addr flush dev eth2 2>/dev/null || true
+ip link set eth0 up
+ip link set eth1 up
+ip link set eth2 up
+ovs-ofctl -O OpenFlow13 del-flows main-net
+ovs-ofctl -O OpenFlow13 add-flow main-net priority=0,actions=NORMAL</code></pre>
+
+<p class="dev"><b>OVS3</b></p>
+<pre data-dev="ovs3"><code>ovs-appctl -t ovsdb-server ovsdb-server/add-remote \
+  db:Open_vSwitch,Open_vSwitch,manager_options || true
+ovs-vsctl --may-exist add-br main-net
+ovs-vsctl set bridge main-net protocols=OpenFlow13
+ovs-vsctl set-fail-mode main-net standalone
+ovs-vsctl set-manager ptcp:6640
+ovs-vsctl set-controller main-net ptcp:6653
+ovs-vsctl --if-exists del-port br0 eth0 || true
+ovs-vsctl --if-exists del-port br0 eth1 || true
+ovs-vsctl --if-exists del-port br0 eth2 || true
+ovs-vsctl --may-exist add-port main-net eth0
+ovs-vsctl --may-exist add-port main-net eth1
+ovs-vsctl --may-exist add-port main-net eth2
+ip addr flush dev main-net 2>/dev/null || true
+ip addr add 10.0.0.253/24 dev main-net
+ip link set main-net up
+ip addr flush dev eth0 2>/dev/null || true
+ip addr flush dev eth1 2>/dev/null || true
+ip addr flush dev eth2 2>/dev/null || true
+ip link set eth0 up
+ip link set eth1 up
+ip link set eth2 up
+ovs-ofctl -O OpenFlow13 del-flows main-net
+ovs-ofctl -O OpenFlow13 add-flow main-net priority=0,actions=NORMAL</code></pre>
+
+<h3>Korak 1b – RSTP</h3>
+<p>RSTP gasi jedan link u trouglu. Manji <code>rstp-priority</code> pobedi: 4096 (OVS1 koren), 8192, 12288. <code>rstp-admin-edge=true</code> na portu ka hostu znači da sa te strane nema drugog switch-a, pa port odmah ide u Forwarding.</p>
+
+<p class="dev"><b>OVS1</b></p>
+<pre data-dev="ovs1"><code>ovs-vsctl set bridge main-net rstp_enable=true \
+  other_config:rstp-priority=4096
+ovs-vsctl set port eth0 other_config:rstp-admin-edge=true
+ovs-vsctl set port eth1 other_config:rstp-admin-edge=true
+ovs-vsctl set port eth4 other_config:rstp-admin-edge=true</code></pre>
+
+<p class="dev"><b>OVS2</b></p>
+<pre data-dev="ovs2"><code>ovs-vsctl set bridge main-net rstp_enable=true \
+  other_config:rstp-priority=8192
+ovs-vsctl set port eth0 other_config:rstp-admin-edge=true</code></pre>
+
+<p class="dev"><b>OVS3</b></p>
+<pre data-dev="ovs3"><code>ovs-vsctl set bridge main-net rstp_enable=true \
+  other_config:rstp-priority=12288
+ovs-vsctl set port eth0 other_config:rstp-admin-edge=true</code></pre>
+
+<h3>Korak 1c – trajna konfiguracija</h3>
+<p>GNS3/simulator čita <code>/etc/network/interfaces</code> pri startu. Linije <code>up …</code> su iste naredbe kao gore. <code>del-port … || true</code> ne sme da prekine ifup ako je port već na <code>main-net</code>.</p>
+
+<p class="dev"><b>OVS1</b></p>
+<pre data-dev="ovs1"><code>cat >> /etc/network/interfaces << 'EOF'
+auto main-net
+iface main-net inet static
+	address 10.0.0.251
+	netmask 255.255.255.0
+	up ovs-vsctl --may-exist add-br main-net
+	up ovs-vsctl set bridge main-net protocols=OpenFlow13
+	up ovs-vsctl set-fail-mode main-net standalone
+	up ovs-appctl -t ovsdb-server ovsdb-server/add-remote \
+	  db:Open_vSwitch,Open_vSwitch,manager_options || true
+	up ovs-vsctl set-manager ptcp:6640
+	up ovs-vsctl set-controller main-net ptcp:6653
+	up ovs-vsctl --if-exists del-port br0 eth0 || true
+	up ovs-vsctl --if-exists del-port br0 eth1 || true
+	up ovs-vsctl --if-exists del-port br0 eth2 || true
+	up ovs-vsctl --if-exists del-port br0 eth3 || true
+	up ovs-vsctl --if-exists del-port br0 eth4 || true
+	up ovs-vsctl --may-exist add-port main-net eth0
+	up ovs-vsctl --may-exist add-port main-net eth1
+	up ovs-vsctl --may-exist add-port main-net eth2
+	up ovs-vsctl --may-exist add-port main-net eth3
+	up ovs-vsctl --may-exist add-port main-net eth4
+	up ovs-vsctl set bridge main-net rstp_enable=true \
+	  other_config:rstp-priority=4096
+	up ovs-vsctl set port eth0 other_config:rstp-admin-edge=true
+	up ovs-vsctl set port eth1 other_config:rstp-admin-edge=true
+	up ovs-vsctl set port eth4 other_config:rstp-admin-edge=true
+	up ip addr replace 10.0.0.251/24 dev main-net
+	up ip link set main-net up
+EOF</code></pre>
+
+<p>Na OVS2 i OVS3 isti obrazac: adresa .252 / .253, portovi eth0–eth2, RSTP prioritet 8192 / 12288, edge samo eth0.</p>
+
+<p class="dev"><b>OVS2</b></p>
+<pre data-dev="ovs2"><code>cat >> /etc/network/interfaces << 'EOF'
+auto main-net
+iface main-net inet static
+	address 10.0.0.252
+	netmask 255.255.255.0
+	up ovs-vsctl --may-exist add-br main-net
+	up ovs-vsctl set bridge main-net protocols=OpenFlow13
+	up ovs-vsctl set-fail-mode main-net standalone
+	up ovs-appctl -t ovsdb-server ovsdb-server/add-remote \
+	  db:Open_vSwitch,Open_vSwitch,manager_options || true
+	up ovs-vsctl set-manager ptcp:6640
+	up ovs-vsctl set-controller main-net ptcp:6653
+	up ovs-vsctl --if-exists del-port br0 eth0 || true
+	up ovs-vsctl --if-exists del-port br0 eth1 || true
+	up ovs-vsctl --if-exists del-port br0 eth2 || true
+	up ovs-vsctl --may-exist add-port main-net eth0
+	up ovs-vsctl --may-exist add-port main-net eth1
+	up ovs-vsctl --may-exist add-port main-net eth2
+	up ovs-vsctl set bridge main-net rstp_enable=true \
+	  other_config:rstp-priority=8192
+	up ovs-vsctl set port eth0 other_config:rstp-admin-edge=true
+	up ip addr replace 10.0.0.252/24 dev main-net
+	up ip link set main-net up
+EOF</code></pre>
+
+<p class="dev"><b>OVS3</b></p>
+<pre data-dev="ovs3"><code>cat >> /etc/network/interfaces << 'EOF'
+auto main-net
+iface main-net inet static
+	address 10.0.0.253
+	netmask 255.255.255.0
+	up ovs-vsctl --may-exist add-br main-net
+	up ovs-vsctl set bridge main-net protocols=OpenFlow13
+	up ovs-vsctl set-fail-mode main-net standalone
+	up ovs-appctl -t ovsdb-server ovsdb-server/add-remote \
+	  db:Open_vSwitch,Open_vSwitch,manager_options || true
+	up ovs-vsctl set-manager ptcp:6640
+	up ovs-vsctl set-controller main-net ptcp:6653
+	up ovs-vsctl --if-exists del-port br0 eth0 || true
+	up ovs-vsctl --if-exists del-port br0 eth1 || true
+	up ovs-vsctl --if-exists del-port br0 eth2 || true
+	up ovs-vsctl --may-exist add-port main-net eth0
+	up ovs-vsctl --may-exist add-port main-net eth1
+	up ovs-vsctl --may-exist add-port main-net eth2
+	up ovs-vsctl set bridge main-net rstp_enable=true \
+	  other_config:rstp-priority=12288
+	up ovs-vsctl set port eth0 other_config:rstp-admin-edge=true
+	up ip addr replace 10.0.0.253/24 dev main-net
+	up ip link set main-net up
+EOF</code></pre>
+
+<h3>Korak 1d – Resume kabla OVS2–OVS3</h3>
+<p>U simulatoru: kabl OVS2 eth2 – OVS3 eth2, Resume link. RSTP je već uključen, pa treći kabl ne pravi storm: jedan port ide u Alternate/Discarding.</p>
+
+<h3>Korak 1e – čekanje RSTP i povezanost</h3>
+<p class="dev"><b>OVS1</b></p>
+<pre data-dev="ovs1"><code>sleep 15
+ovs-appctl rstp/show main-net</code></pre>
+<pre class="out" data-key="rstp-ovs1"><code>---- main-net ----
+Root ID:
+  stp-priority    4096
+  stp-system-id   36:8c:01:04:48:4d
+  stp-hello-time  2s
+  This bridge is the root
+
+Bridge ID:
+  stp-priority    4096
+  stp-system-id   36:8c:01:04:48:4d
+
+  Interface  Role       State      Cost     Pri.Nbr
+  ---------- ---------- ---------- -------- -------
+  eth0       Designated Forwarding 2000     128.2
+  eth1       Designated Forwarding 2000     128.5
+  eth2       Designated Forwarding 2000     128.4
+  eth3       Designated Forwarding 2000     128.3
+  eth4       Designated Forwarding 2000     128.1</code></pre>
+
+<p class="dev"><b>OVS3</b></p>
+<pre data-dev="ovs3"><code>ovs-appctl rstp/show main-net</code></pre>
+<pre class="out" data-key="rstp-ovs3"><code>---- main-net ----
+Root ID:
+  stp-priority    4096
+  stp-system-id   36:8c:01:04:48:4d
+  root-port       eth1
+  root-path-cost  2000
+
+Bridge ID:
+  stp-priority    12288
+  stp-system-id   4e:b9:a5:cc:e0:4c
+
+  Interface  Role       State      Cost     Pri.Nbr
+  ---------- ---------- ---------- -------- -------
+  eth0       Designated Forwarding 2000     128.1
+  eth2       Alternate  Discarding 2000     128.2
+  eth1       Root       Forwarding 2000     128.3</code></pre>
+
+<p class="dev"><b>PC1</b></p>
+<pre data-dev="pc1"><code>ping -c 2 -W 2 10.0.0.21
+ping -c 2 -W 2 10.0.0.31
+ping -c 2 -W 2 10.0.0.2</code></pre>
+<pre class="out" data-key="ping-pc1"><code>PING 10.0.0.21 (10.0.0.21): 56 data bytes
+64 bytes from 10.0.0.21: seq=0 ttl=64 time=1.586 ms
+64 bytes from 10.0.0.21: seq=1 ttl=64 time=0.095 ms
+--- 10.0.0.21 ping statistics ---
+2 packets transmitted, 2 packets received, 0% packet loss
+PING 10.0.0.31 (10.0.0.31): 56 data bytes
+2 packets transmitted, 2 packets received, 0% packet loss
+PING 10.0.0.2 (10.0.0.2): 56 data bytes
+2 packets transmitted, 2 packets received, 0% packet loss</code></pre>
+
+<h3>Korak 2 – OVS2 eksplicitno, OVS1 skenom</h3>
+<p>Otvorite konzolu FLOWDECK (HTTP :3095). Prvo Switches → Add switch. Connection = <strong>Over the network (IP address)</strong>, ime OVS2, IP <code>10.0.0.252</code>, Bridge <code>main-net</code>, Add switch, zatim Connect u meniju akcije. Flowdeck u bazu upisuje <code>tcp:10.0.0.252</code> i javlja se na 6640/6653.</p>
+<img src="img/add-switch.png" alt="Add switch, Over the network">
+<p class="caption">Slika. Add switch: Connection Over the network, IP switch-a, most main-net.</p>
+<p>Zatim Settings → Automatic discovery: opseg <code>10.0.0.0/24</code> ako je prazan, Scan network now. Sken nađe slušaoce; OVS2 je Already added, OVS1 (i OVS3) se dodaju. Connect na novima.</p>
+<img src="img/discovery.png" alt="Automatic discovery posle skena">
+<p class="caption">Slika. Settings, Automatic discovery, rezultat skena podmreže.</p>
+<img src="img/switches.png" alt="Lista switch-eva">
+<p class="caption">Slika. Switches: OVS1 dodat skenom, OVS2 ručno, status connected.</p>
+<p>Hosts → učenje iz MAC tabele (Learn / Refresh). Topology crta switch-eve i naučene stanice. Isti koraci preko API-ja (sa čvora FLOWDECK, ili sa hosta na mapirani :3095):</p>
+<pre><code>curl -sS -X POST http://127.0.0.1:3095/api/v1/switches \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"OVS2","address":"10.0.0.252","bridge":"main-net"}'
+curl -sS -X POST \
+  http://127.0.0.1:3095/api/v1/discovery/network-scan \
+  -H 'Content-Type: application/json' \
+  -d '{"cidrs":["10.0.0.0/24"],"auto_add":true}'
+curl -sS -X POST \
+  http://127.0.0.1:3095/api/v1/switches/SWITCH_ID/connect
+curl -sS http://127.0.0.1:3095/api/v1/switches
+curl -sS -X POST \
+  http://127.0.0.1:3095/api/v1/switches/SWITCH_ID/learn
+curl -sS http://127.0.0.1:3095/api/v1/hosts
+curl -sS http://127.0.0.1:3095/api/v1/topology</code></pre>
+<pre class="out" data-key="api-switches"><code>POST /api/v1/switches 201
+{"name":"OVS2","container":"tcp:10.0.0.252","bridge":"main-net",
+ "status":"unknown","access":"remote","address":"10.0.0.252"}
+POST /api/v1/discovery/network-scan 200
+ scanned_hosts 256
+ 10.0.0.251 main-net ovsdb true openflow true added true
+ 10.0.0.252 main-net ovsdb true openflow true exists true
+ 10.0.0.253 main-net ovsdb true openflow true added true
+POST .../connect 200 {"status":"connected"}
+GET /api/v1/hosts []
+GET /api/v1/topology switches: 3 connected, hosts: [], links: []
+Learn: warning appctl relay 10.0.0.251:6641 Connection refused</code></pre>
+
+<h3>Korak 3 – JSON: merge, replace, Sync, Drift, greška</h3>
+<p>Na OVS1: Flows → Import / Export → Import JSON. Datoteka <code>json/scenario-1-acl-starter.json</code>, Mode = Merge, bez Apply. Merge dopisuje tokove (ARP, goto_table, drop) u bazu i ne dira switch. Starter na table 1 ima drop za sav IP, pa bi Apply presekao in-band TCP ka Flowdecku. Zato Apply/Sync radite bundle-om koji zadržava <code>priority=0 actions=NORMAL</code> (npr. <code>json/hello.json</code>), ili Replace startera samo u bazi. Drift posle Sync-a hello bundle-a je prazan.</p>
+<img src="img/import-json.png" alt="Import JSON dijalog">
+<p class="caption">Slika. Flows, Import / Export, dijalog Import JSON (merge/replace, apply).</p>
+<p>Export JSON skida željeno stanje. Replace bundle-om sa prioritetom 70000 vraća 400 i putanju <code>flows[0].priority</code>.</p>
+<pre><code>curl -sS -X POST \
+  http://127.0.0.1:3095/api/v1/switches/SWITCH_ID/import \
+  -H 'Content-Type: application/json' \
+  -d '{"mode":"merge","apply":false,"bundle":STAMPA}'
+curl -sS -X POST \
+  http://127.0.0.1:3095/api/v1/switches/SWITCH_ID/import \
+  -H 'Content-Type: application/json' \
+  -d '{"mode":"replace","apply":true,"bundle":STAMPA}'
+curl -sS http://127.0.0.1:3095/api/v1/switches/SWITCH_ID/export
+curl -sS http://127.0.0.1:3095/api/v1/switches/SWITCH_ID/drift
+curl -sS -X POST \
+  http://127.0.0.1:3095/api/v1/switches/SWITCH_ID/import \
+  -H 'Content-Type: application/json' \
+  -d '{"mode":"replace","bundle":{"format":"flowdeck/v1","flows":[\
+{"priority":70000,"actions":[{"type":"drop"}]}]}}'</code></pre>
+<pre class="out" data-key="api-json"><code>merge: {"flows_added":3,"applied":false}
+replace+apply hello.json: {"flows_added":1,"deleted":{"flows":3},
+ "applied":true}
+export: {"format":"flowdeck/v1","flows":[{"table":0,"priority":0,
+ "match":{},"actions":[{"type":"normal"}]}]}
+drift: {"missing":[],"extra":[],"differing":[]}
+loš bundle HTTP 400:
+{"error":{"code":"validation",
+ "message":"flows[0].priority: must be 0..65535"}}</code></pre>
+
+<p class="dev"><b>OVS1</b></p>
+<pre data-dev="ovs1"><code>ovs-ofctl -O OpenFlow13 dump-flows main-net</code></pre>
+<pre class="out" data-key="dump-after-sync"><code>OFPST_FLOW reply (OF1.3) (xid=0x2):
+ cookie=0x0, duration=4.360s, table=0, n_packets=1365, n_bytes=1663737,
+ priority=0 actions=NORMAL</code></pre>
+
+<p>Pre scenarija vratite table-miss NORMAL (obrišite tokove startera ili uvezite bundle koji ima samo <code>priority=0,actions=NORMAL</code> i Apply).</p>
+<p class="dev"><b>OVS1</b></p>
+<pre data-dev="ovs1"><code>ovs-ofctl -O OpenFlow13 del-flows main-net
+ovs-ofctl -O OpenFlow13 add-flow main-net priority=0,actions=NORMAL</code></pre>
