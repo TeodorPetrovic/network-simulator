@@ -1,0 +1,77 @@
+<h2>Vežba 12, Zadatak – Priprema (Flowdeck i OpenFlow)</h2>
+
+<p>Zadatak se radi u simulatoru, u projektu „Lab 16 – Vežba 12 – Flowdeck (početni projekat)“. Topologija je već povezana kablovima: tri Open vSwitch čvora u trouglu (OVS1, OVS2, OVS3), hostovi PC1, PC2, WEB i DB, i čvor FLOWDECK. Hostovi već imaju adrese i servise. Switch-evi nisu podešeni: appliance ih startuje sa podrazumevanim mostom <code>br0</code> i svim portovima u njemu. FLOWDECK je 10.0.0.2; njegova konzola je HTTP UI na portu 3095.</p>
+
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 420" width="920" height="420" style="max-width:100%;height:auto" font-family="DejaVu Sans, sans-serif" font-size="13">
+  <rect x="40" y="40" width="130" height="54" rx="4" fill="#dce6f1" stroke="#555"/>
+  <rect x="40" y="170" width="130" height="54" rx="4" fill="#dce6f1" stroke="#555"/>
+  <rect x="40" y="300" width="130" height="54" rx="4" fill="#dce6f1" stroke="#555"/>
+  <rect x="250" y="150" width="160" height="80" rx="6" fill="#fff3cd" stroke="#555"/>
+  <rect x="500" y="40" width="160" height="80" rx="6" fill="#fff3cd" stroke="#555"/>
+  <rect x="500" y="260" width="160" height="80" rx="6" fill="#fff3cd" stroke="#555"/>
+  <rect x="740" y="50" width="140" height="54" rx="4" fill="#d9ead3" stroke="#555"/>
+  <rect x="740" y="270" width="140" height="54" rx="4" fill="#d9ead3" stroke="#555"/>
+  <g fill="none" stroke="#555" stroke-width="2">
+    <line x1="170" y1="67" x2="250" y2="175"/>
+    <line x1="170" y1="197" x2="250" y2="197"/>
+    <line x1="170" y1="327" x2="250" y2="215"/>
+    <line x1="410" y1="170" x2="500" y2="90"/>
+    <line x1="410" y1="220" x2="500" y2="300"/>
+    <line x1="580" y1="120" x2="580" y2="260"/>
+    <line x1="660" y1="80" x2="740" y2="77"/>
+    <line x1="660" y1="300" x2="740" y2="297"/>
+  </g>
+  <g text-anchor="middle" font-weight="bold">
+    <text x="105" y="62">PC1</text>
+    <text x="105" y="192">PC2</text>
+    <text x="105" y="322">FLOWDECK</text>
+    <text x="330" y="186">OVS1</text>
+    <text x="580" y="76">OVS2</text>
+    <text x="580" y="296">OVS3</text>
+    <text x="810" y="72">WEB</text>
+    <text x="810" y="292">DB</text>
+  </g>
+  <g text-anchor="middle" font-size="11">
+    <text x="105" y="80">10.0.0.11</text>
+    <text x="105" y="210">10.0.0.12</text>
+    <text x="105" y="340">10.0.0.2</text>
+    <text x="330" y="204">.251 · eth0–4</text>
+    <text x="580" y="94">.252</text>
+    <text x="580" y="314">.253</text>
+    <text x="810" y="90">10.0.0.21 :80</text>
+    <text x="810" y="310">10.0.0.31</text>
+    <text x="810" y="326">:5432 :5201</text>
+  </g>
+  <g font-size="11" fill="#aa0000">
+    <text x="178" y="110">eth0</text>
+    <text x="178" y="190">eth1</text>
+    <text x="178" y="250">eth4</text>
+    <text x="430" y="120">eth2</text>
+    <text x="430" y="270">eth3</text>
+    <text x="588" y="180">eth2–eth2</text>
+  </g>
+</svg>
+<p class="caption">Slika. Trougao OVS1–OVS2–OVS3. Kabl OVS2–OVS3 je na startu suspendovan.</p>
+
+<table>
+<caption style="caption-side:top;text-align:left;font-weight:bold;padding:2px 0 4px">Tabela. Čvorovi i veze</caption>
+<tr><th>Čvor</th><th>Adresa / uloga</th><th>Portovi</th></tr>
+<tr><td>OVS1</td><td>10.0.0.251 na mostu (zadatak)</td><td>eth0 PC1, eth1 PC2, eth2 OVS2, eth3 OVS3, eth4 FLOWDECK</td></tr>
+<tr><td>OVS2</td><td>10.0.0.252</td><td>eth0 WEB, eth1 OVS1, eth2 OVS3 (suspendovan)</td></tr>
+<tr><td>OVS3</td><td>10.0.0.253</td><td>eth0 DB, eth1 OVS1, eth2 OVS2 (suspendovan)</td></tr>
+<tr><td>FLOWDECK</td><td>10.0.0.2, UI :3095</td><td>eth0 na OVS1 eth4</td></tr>
+<tr><td>PC1 / PC2</td><td>10.0.0.11 / 10.0.0.12</td><td>na OVS1</td></tr>
+<tr><td>WEB / DB</td><td>10.0.0.21 :80 / 10.0.0.31 :5432 i :5201</td><td>na OVS2 / OVS3</td></tr>
+</table>
+
+<div class="note">Kabl OVS2 eth2 – OVS3 eth2 je <strong>suspendovan</strong>: postoji na mapi, ali uBridge ga ne propušta. Appliance stavlja sve portove u <code>br0</code>, a RSTP još nije uključen, pa bi treći kabl u trouglu napravio broadcast storm. Ne pokrećite „Start all“ sa aktivnom petljom. Posle RSTP na <code>main-net</code> uradite Resume link na tom kablu.</div>
+
+<p>Pokrenite čvorove (OVS, hostovi, FLOWDECK). Konzola switch-a je bash, hostova sh, FLOWDECK-a HTTP UI. U tokovima koristite imena portova. Novi pojmovi (most, fail-mode, ptcp slušaoci, RSTP edge port, Sync, Drift, merge/replace) objašnjeni su u uvodu; ovde radite redom, bez navođenja gotovih naredbi.</p>
+
+<ol>
+<li><strong>Most, slušaoci, RSTP, persistencija, kabl.</strong> Na svakom OVS napravite most <code>main-net</code> (virtuelni switch odvojen od podrazumevanog <code>br0</code>). Premestite zauzete portove sa <code>br0</code> na <code>main-net</code>. Uključite OpenFlow 1.3 — bez toga switch ne prima grupe, metre ni tokove koje šalje Flowdeck. Stavite fail-mode <code>standalone</code>: Flowdeck nije trajno spojen, pa switch mora da radi kao L2 uređaj i kad controller nije na vezi. Otvorite upravljačke slušaoce: OVSDB na TCP 6640 i OpenFlow na TCP 6653, oba kao <em>passive</em> (switch sluša; Flowdeck se javlja njemu). Na slici gns3/openvswitch ovsdb-server često krene bez Manager tabele — uključite taj remote pa tek onda manager. Dajte mostu adresu (OVS1 .251, OVS2 .252, OVS3 .253) i podignite ga. Uključite RSTP na mostu: protokol gasi jedan link u trouglu da L2 petlja ne poplavi mrežu. OVS1 neka bude koren (najmanji RSTP prioritet), zatim OVS2, zatim OVS3. Portove ka hostovima i ka FLOWDECK-u označite kao RSTP edge (host ne šalje RSTP BPDUs, pa switch odmah prelazi u Forwarding). Stavite table-miss tok <code>priority=0</code> sa akcijom <code>NORMAL</code> — običan L2 rad za sve što nijedan drugi tok ne uhvati, i putanja kojom Flowdeck stiže do switch-a. Snimite isto u <code>/etc/network/interfaces</code> (linije <code>up …</code>) da preživi restart. Tek tada Resume na kablu OVS2–OVS3. Sačekajte da RSTP izabere koren i Alternate port, pa proverite da PC1 stiže do WEB-a, DB-a i FLOWDECK-a.</li>
+<li><strong>Povezivanje sa Flowdeckom.</strong> OVS1 povežite <em>pasivno</em>: u UI Settings → Automatic discovery dodajte opseg laboratorijske podmreže ako je prazan, pa Scan network now. Flowdeck skenira TCP portove OVSDB/OpenFlow i sam doda switch; o OVS1 u Flowdecku nije trebalo ništa da piše unapred. OVS2 povežite <em>eksplicitno</em>: Switches → Add switch, Connection = Over the network (IP address), IP OVS2, most <code>main-net</code>. (Docker container on this host ovde ne koristite: FLOWDECK nema docker.sock.) OVS3 bilo kojim načinom. Na svakom uradite Connect. Proverite Hosts (učenje iz MAC tabele) i Topology. Ako Trace/Learn jave da appctl relay na 6641 nije dostupan, to je očekivano dok relaya nema — ostalo radi.</li>
+<li><strong>JSON bundle.</strong> Na jednom spojenom switchu (npr. OVS1) uvezite spreman bundle <code>json/scenario-1-acl-starter.json</code> režimom Merge — upsert, postojeće željeno stanje ostaje. Izvezite željeno stanje, pa uvezite isti ili puniji bundle režimom Replace (briše željeno pa piše bundle). Uključite Apply to switch immediately ili posle uvoza Sync. Drift mora biti prazan (nula razlika). Zatim Replace bundle-om koji je namerno pogrešan (npr. prioritet van opsega ili pogrešan <code>format</code>) i pročitajte poruku: HTTP 400 sa putanjom polja. Vratite ispravan table-miss <code>NORMAL</code> pre scenarija.</li>
+</ol>
+
+<p>Tri OpenFlow scenarija slede. Svaki je posebna priča: posle jednog vratite switch na table-miss <code>NORMAL</code> pre sledećeg. Rešenje svakog scenarija dato je na dva načina: naredbama <code>ovs-ofctl</code> na switchu (tekst u rešenju) i kroz Flowdeck (tabovi editora, ili uvoz <code>json/scenario-N-*.json</code>). Birajte jedan način ili oba.</p>
