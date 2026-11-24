@@ -35,7 +35,7 @@ def check(name, ok, detail=""):
 def ensure_iperf():
     exec_sh(
         CONTAINERS["db"],
-        "killall iperf3 2>/dev/null; sleep 0.2; iperf3 -s -p 5201 -D",
+        "killall -9 iperf3 2>/dev/null; sleep 0.4; iperf3 -s -p 5201 -D; sleep 0.2",
         check=False,
     )
 
