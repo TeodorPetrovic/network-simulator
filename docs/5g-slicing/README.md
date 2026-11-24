@@ -13,6 +13,8 @@ Flowdeck dials **out**. The switch listens.
 | Passive | `ovs-vsctl set-manager ptcp:6640` and `set-controller main-net ptcp:6653`, then Flowdeck **Settings → Automatic discovery → Scan network now** on `10.17.0.0/24`. |
 | Explicit | **Switches → Add switch → Over the network**, IP `10.17.0.251` (AGG) or `.252` (CORE), bridge `main-net`, then Connect. |
 
+On OVS-CORE (miss = `drop`) the bundles carry a priority-35000 pair that allows IP only between FLOWDECK `10.17.0.2` and the switch `10.17.0.252`. Without it the `ptcp` management session itself hits the drop miss and Flowdeck loses OVS-CORE right after the import (found while testing the Flowdeck UI path for Vežba 13).
+
 Do not use “Docker container on this host” from the FLOWDECK node. Keep a table-miss `NORMAL` (AGG) or an ARP allow (CORE isolation) so Sync does not black-hole in-band traffic.
 
 ## Bundles

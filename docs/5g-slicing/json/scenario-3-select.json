@@ -32,6 +32,18 @@
     },
     {
       "table": 0,
+      "priority": 35000,
+      "match": { "dl_type": "0x0800", "nw_src": "10.17.0.2", "nw_dst": "10.17.0.252" },
+      "actions": [{ "type": "normal" }]
+    },
+    {
+      "table": 0,
+      "priority": 35000,
+      "match": { "dl_type": "0x0800", "nw_src": "10.17.0.252", "nw_dst": "10.17.0.2" },
+      "actions": [{ "type": "normal" }]
+    },
+    {
+      "table": 0,
       "priority": 30000,
       "match": { "in_port": "eth0", "dl_type": "0x0800", "ip_dscp": "10", "nw_dst": "10.17.0.21" },
       "actions": [{ "type": "output", "value": "eth1" }]

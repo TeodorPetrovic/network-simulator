@@ -1,6 +1,8 @@
 ovs-ofctl -O OpenFlow13 add-group main-net group_id=2,type=ff,bucket=watch_port:eth2,actions=output:eth2,bucket=watch_port:eth4,actions=mod_dl_dst:02:17:00:00:00:23,output:eth4
 ovs-ofctl -O OpenFlow13 add-group main-net group_id=3,type=ff,bucket=watch_port:eth2,actions=output:eth2,bucket=watch_port:eth4,actions=mod_dl_dst:02:17:00:00:00:23,mod_nw_dst:10.17.0.23,output:eth4
 ovs-ofctl -O OpenFlow13 add-flow main-net table=0,priority=40000,dl_type=0x0806,actions=NORMAL
+ovs-ofctl -O OpenFlow13 add-flow main-net table=0,priority=35000,dl_type=0x0800,nw_src=10.17.0.2,nw_dst=10.17.0.252,actions=NORMAL
+ovs-ofctl -O OpenFlow13 add-flow main-net table=0,priority=35000,dl_type=0x0800,nw_src=10.17.0.252,nw_dst=10.17.0.2,actions=NORMAL
 ovs-ofctl -O OpenFlow13 add-flow main-net table=0,priority=30000,in_port=eth0,dl_type=0x0800,ip_dscp=10,nw_dst=10.17.0.21,actions=output:eth1
 ovs-ofctl -O OpenFlow13 add-flow main-net table=0,priority=30000,in_port=eth0,dl_type=0x0800,ip_dscp=46,nw_dst=10.17.0.22,actions=group:3
 ovs-ofctl -O OpenFlow13 add-flow main-net table=0,priority=30000,in_port=eth0,dl_type=0x0800,ip_dscp=8,nw_dst=10.17.0.24,actions=output:eth3
