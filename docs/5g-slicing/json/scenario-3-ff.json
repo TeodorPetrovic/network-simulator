@@ -1,0 +1,115 @@
+{
+  "format": "flowdeck/v1",
+  "groups": [
+    {
+      "group_id": 2,
+      "type": "ff",
+      "buckets": [
+        {
+          "watch_port": "eth2",
+          "actions": [{ "type": "output", "value": "eth2" }]
+        },
+        {
+          "watch_port": "eth4",
+          "actions": [
+            { "type": "mod_dl_dst", "value": "02:17:00:00:00:23" },
+            { "type": "output", "value": "eth4" }
+          ]
+        }
+      ]
+    },
+    {
+      "group_id": 3,
+      "type": "ff",
+      "buckets": [
+        {
+          "watch_port": "eth2",
+          "actions": [{ "type": "output", "value": "eth2" }]
+        },
+        {
+          "watch_port": "eth4",
+          "actions": [
+            { "type": "mod_dl_dst", "value": "02:17:00:00:00:23" },
+            { "type": "mod_nw_dst", "value": "10.17.0.23" },
+            { "type": "output", "value": "eth4" }
+          ]
+        }
+      ]
+    }
+  ],
+  "meters": [],
+  "flows": [
+    {
+      "table": 0,
+      "priority": 40000,
+      "match": { "dl_type": "0x0806" },
+      "actions": [{ "type": "normal" }]
+    },
+    {
+      "table": 0,
+      "priority": 30000,
+      "match": { "in_port": "eth0", "dl_type": "0x0800", "ip_dscp": "10", "nw_dst": "10.17.0.21" },
+      "actions": [{ "type": "output", "value": "eth1" }]
+    },
+    {
+      "table": 0,
+      "priority": 30000,
+      "match": { "in_port": "eth0", "dl_type": "0x0800", "ip_dscp": "46", "nw_dst": "10.17.0.22" },
+      "actions": [{ "type": "group", "value": "3" }]
+    },
+    {
+      "table": 0,
+      "priority": 30000,
+      "match": { "in_port": "eth0", "dl_type": "0x0800", "ip_dscp": "8", "nw_dst": "10.17.0.24" },
+      "actions": [{ "type": "output", "value": "eth3" }]
+    },
+    {
+      "table": 0,
+      "priority": 20000,
+      "match": { "in_port": "eth0", "dl_type": "0x0800", "ip_dscp": "10", "nw_dst": "10.17.30.0/24" },
+      "actions": [{ "type": "output", "value": "eth1" }]
+    },
+    {
+      "table": 0,
+      "priority": 20000,
+      "match": { "in_port": "eth0", "dl_type": "0x0800", "ip_dscp": "46", "nw_dst": "10.17.30.0/24" },
+      "actions": [{ "type": "group", "value": "2" }]
+    },
+    {
+      "table": 0,
+      "priority": 20000,
+      "match": { "in_port": "eth0", "dl_type": "0x0800", "ip_dscp": "8", "nw_dst": "10.17.30.0/24" },
+      "actions": [{ "type": "output", "value": "eth3" }]
+    },
+    {
+      "table": 0,
+      "priority": 10000,
+      "match": { "in_port": "eth1" },
+      "actions": [{ "type": "output", "value": "eth0" }]
+    },
+    {
+      "table": 0,
+      "priority": 10000,
+      "match": { "in_port": "eth2" },
+      "actions": [{ "type": "output", "value": "eth0" }]
+    },
+    {
+      "table": 0,
+      "priority": 10000,
+      "match": { "in_port": "eth3" },
+      "actions": [{ "type": "output", "value": "eth0" }]
+    },
+    {
+      "table": 0,
+      "priority": 10000,
+      "match": { "in_port": "eth4" },
+      "actions": [{ "type": "output", "value": "eth0" }]
+    },
+    {
+      "table": 0,
+      "priority": 0,
+      "match": {},
+      "actions": [{ "type": "drop" }]
+    }
+  ]
+}

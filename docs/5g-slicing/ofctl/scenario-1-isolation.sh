@@ -1,0 +1,12 @@
+ovs-ofctl -O OpenFlow13 add-flow main-net table=0,priority=40000,dl_type=0x0806,actions=NORMAL
+ovs-ofctl -O OpenFlow13 add-flow main-net table=0,priority=30000,in_port=eth0,dl_type=0x0800,ip_dscp=10,nw_dst=10.17.0.21,actions=output:eth1
+ovs-ofctl -O OpenFlow13 add-flow main-net table=0,priority=30000,in_port=eth0,dl_type=0x0800,ip_dscp=46,nw_dst=10.17.0.22,actions=output:eth2
+ovs-ofctl -O OpenFlow13 add-flow main-net table=0,priority=30000,in_port=eth0,dl_type=0x0800,ip_dscp=8,nw_dst=10.17.0.24,actions=output:eth3
+ovs-ofctl -O OpenFlow13 add-flow main-net table=0,priority=20000,in_port=eth0,dl_type=0x0800,ip_dscp=10,nw_dst=10.17.30.0/24,actions=output:eth1
+ovs-ofctl -O OpenFlow13 add-flow main-net table=0,priority=20000,in_port=eth0,dl_type=0x0800,ip_dscp=46,nw_dst=10.17.30.0/24,actions=output:eth2
+ovs-ofctl -O OpenFlow13 add-flow main-net table=0,priority=20000,in_port=eth0,dl_type=0x0800,ip_dscp=8,nw_dst=10.17.30.0/24,actions=output:eth3
+ovs-ofctl -O OpenFlow13 add-flow main-net table=0,priority=10000,in_port=eth1,actions=output:eth0
+ovs-ofctl -O OpenFlow13 add-flow main-net table=0,priority=10000,in_port=eth2,actions=output:eth0
+ovs-ofctl -O OpenFlow13 add-flow main-net table=0,priority=10000,in_port=eth3,actions=output:eth0
+ovs-ofctl -O OpenFlow13 add-flow main-net table=0,priority=10000,in_port=eth4,actions=output:eth0
+ovs-ofctl -O OpenFlow13 add-flow main-net table=0,priority=0,actions=drop
