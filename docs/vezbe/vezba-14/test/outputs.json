@@ -50,12 +50,12 @@
     {
       "name": "rc=0 [ovs-core] ovs-appctl -t ovsdb-server ovsdb-server/add-remote \\",
       "ok": true,
-      "detail": "netdev |         Port br0 |             Interface br0 |                 type: internal |     Bridge br3 |         datapath_type: netdev |         Port br3 |             Interface br3 |                 type: internal | "
+      "detail": "ort eth2 |             Interface eth2 |         Port eth3 |             Interface eth3 |     Bridge br2 |         datapath_type: netdev |         Port br2 |             Interface br2 |                 type: internal | "
     },
     {
       "name": "output core-show",
       "ok": true,
-      "detail": "e: internal |     Bridge br0 |         datapath_type: netdev |         Port br0 |             Interface br0 |                 type: internal |     Bridge br3 |         datapath_type: netdev |         Port br3 |             Interface br3 |                 type: internal | "
+      "detail": "    Port eth6 |             Interface eth6 |         Port eth2 |             Interface eth2 |         Port eth3 |             Interface eth3 |     Bridge br2 |         datapath_type: netdev |         Port br2 |             Interface br2 |                 type: internal | "
     },
     {
       "name": "rc=0 [guest1] curl -s -m 3 http://10.10.50.21",
@@ -90,17 +90,17 @@
     {
       "name": "explicit POST /switches 201",
       "ok": true,
-      "detail": "{'id': 'd403aaf4-a6f8-4f5a-8515-4c999f06078e', 'name': 'OVS-CORE', 'container': 'tcp:10.10.99.253', 'bridge': 'main-net', 'status': 'unknown', 'access': 'remote', 'address': '10.10.99.253'}"
+      "detail": "{'id': 'bc4718e7-6aa0-4e19-8751-242445c466f3', 'name': 'OVS-CORE', 'container': 'tcp:10.10.99.253', 'bridge': 'main-net', 'status': 'unknown', 'access': 'remote', 'address': '10.10.99.253'}"
     },
     {
       "name": "explicit remote tcp:10.10.99.253",
       "ok": true,
-      "detail": "{'id': 'd403aaf4-a6f8-4f5a-8515-4c999f06078e', 'name': 'OVS-CORE', 'container': 'tcp:10.10.99.253', 'bridge': 'main-net', 'status': 'unknown', 'access': 'remote', 'address': '10.10.99.253'}"
+      "detail": "{'id': 'bc4718e7-6aa0-4e19-8751-242445c466f3', 'name': 'OVS-CORE', 'container': 'tcp:10.10.99.253', 'bridge': 'main-net', 'status': 'unknown', 'access': 'remote', 'address': '10.10.99.253'}"
     },
     {
       "name": "explicit connect OVS-CORE",
       "ok": true,
-      "detail": "{'status': 'connected', 'last_seen': '1795553957'}"
+      "detail": "{'status': 'connected', 'last_seen': '1795555417'}"
     },
     {
       "name": "screenshot discovery (UI scan 10.10.99.0/24)",
@@ -115,17 +115,17 @@
     {
       "name": "connect ovs-acc1",
       "ok": true,
-      "detail": "{'status': 'connected', 'last_seen': '1795553960'}"
+      "detail": "{'status': 'connected', 'last_seen': '1795555420'}"
     },
     {
       "name": "connect ovs-acc2",
       "ok": true,
-      "detail": "{'status': 'connected', 'last_seen': '1795553960'}"
+      "detail": "{'status': 'connected', 'last_seen': '1795555420'}"
     },
     {
       "name": "connect ovs-core",
       "ok": true,
-      "detail": "{'status': 'connected', 'last_seen': '1795553960'}"
+      "detail": "{'status': 'connected', 'last_seen': '1795555420'}"
     },
     {
       "name": "screenshot switches",
@@ -260,17 +260,17 @@
     {
       "name": "Flowdeck still connected to ovs-acc1",
       "ok": true,
-      "detail": "{'id': 'ea244eea-48ee-4574-8e23-2d1dbc4cf0f7', 'name': '10.10.99.251 (main-net)', 'container': 'tcp:10.10.99.251', 'bridge': 'main-net', 'status': 'connected', 'access': 'remote', 'address': '10.10.99.251'}"
+      "detail": "{'id': '9bc53931-bc99-4bf8-8a71-f35bb5837685', 'name': '10.10.99.251 (main-net)', 'container': 'tcp:10.10.99.251', 'bridge': 'main-net', 'status': 'connected', 'access': 'remote', 'address': '10.10.99.251'}"
     },
     {
       "name": "Flowdeck still connected to ovs-acc2",
       "ok": true,
-      "detail": "{'id': 'f9feeac0-a182-49e1-b474-bf5336b854fd', 'name': '10.10.99.252 (main-net)', 'container': 'tcp:10.10.99.252', 'bridge': 'main-net', 'status': 'connected', 'access': 'remote', 'address': '10.10.99.252'}"
+      "detail": "{'id': 'd11e9bac-8809-46be-abb3-715e3fe6ea89', 'name': '10.10.99.252 (main-net)', 'container': 'tcp:10.10.99.252', 'bridge': 'main-net', 'status': 'connected', 'access': 'remote', 'address': '10.10.99.252'}"
     },
     {
       "name": "Flowdeck still connected to ovs-core",
       "ok": true,
-      "detail": "{'id': 'd403aaf4-a6f8-4f5a-8515-4c999f06078e', 'name': 'OVS-CORE', 'container': 'tcp:10.10.99.253', 'bridge': 'main-net', 'status': 'connected', 'access': 'remote', 'address': '10.10.99.253'}"
+      "detail": "{'id': 'bc4718e7-6aa0-4e19-8751-242445c466f3', 'name': 'OVS-CORE', 'container': 'tcp:10.10.99.253', 'bridge': 'main-net', 'status': 'connected', 'access': 'remote', 'address': '10.10.99.253'}"
     },
     {
       "name": "FLOWDECK reaches OVS-ACC1 .251",
@@ -295,12 +295,12 @@
     {
       "name": "slice status counters ovs-acc1",
       "ok": true,
-      "detail": "[{'name': 'mgmt', 'packets': 1720, 'bytes': 10422583, 'drops': 0, 'state': 'in_sync'}, {'name': 'staff', 'packets': 15, 'bytes': 1163, 'drops': 0, 'state': 'in_sync'}]"
+      "detail": "[{'name': 'mgmt', 'packets': 1737, 'bytes': 9166941, 'drops': 0, 'state': 'in_sync'}, {'name': 'staff', 'packets': 14, 'bytes': 1121, 'drops': 0, 'state': 'in_sync'}]"
     },
     {
       "name": "slice states in_sync ovs-acc1",
       "ok": true,
-      "detail": "[{'name': 'mgmt', 'packets': 1720, 'bytes': 10422583, 'drops': 0, 'state': 'in_sync'}, {'name': 'staff', 'packets': 15, 'bytes': 1163, 'drops': 0, 'state': 'in_sync'}]"
+      "detail": "[{'name': 'mgmt', 'packets': 1737, 'bytes': 9166941, 'drops': 0, 'state': 'in_sync'}, {'name': 'staff', 'packets': 14, 'bytes': 1121, 'drops': 0, 'state': 'in_sync'}]"
     },
     {
       "name": "screenshot slices-s1.png",
@@ -340,32 +340,32 @@
     {
       "name": "rc=0 [staff1] iperf3 -c 203.0.113.10 -p 443 -t 5 -f m | tail -4",
       "ok": true,
-      "detail": "[  5]   0.00-5.00   sec  17.4 GBytes  29858 Mbits/sec  613            sender | [  5]   0.00-5.00   sec  17.4 GBytes  29858 Mbits/sec                  receiver |  | iperf Done. | "
+      "detail": "[  5]   0.00-5.00   sec  16.6 GBytes  28509 Mbits/sec  131            sender | [  5]   0.00-5.00   sec  16.6 GBytes  28508 Mbits/sec                  receiver |  | iperf Done. | "
     },
     {
       "name": "output s2-rate-staff",
       "ok": true,
-      "detail": "[  5]   0.00-5.00   sec  17.4 GBytes  29858 Mbits/sec  613            sender | [  5]   0.00-5.00   sec  17.4 GBytes  29858 Mbits/sec                  receiver |  | iperf Done. | "
+      "detail": "[  5]   0.00-5.00   sec  16.6 GBytes  28509 Mbits/sec  131            sender | [  5]   0.00-5.00   sec  16.6 GBytes  28508 Mbits/sec                  receiver |  | iperf Done. | "
     },
     {
       "name": "rc=0 [guest1] iperf3 -c 203.0.113.10 -p 443 -t 5 -f m | tail -4",
       "ok": true,
-      "detail": "[  5]   0.00-5.00   sec  1.62 MBytes  2.73 Mbits/sec  316            sender | [  5]   0.00-5.00   sec  1.50 MBytes  2.52 Mbits/sec                  receiver |  | iperf Done. | "
+      "detail": "[  5]   0.00-5.00   sec  1.62 MBytes  2.73 Mbits/sec  322            sender | [  5]   0.00-5.00   sec  1.38 MBytes  2.31 Mbits/sec                  receiver |  | iperf Done. | "
     },
     {
       "name": "output s2-rate-guest",
       "ok": true,
-      "detail": "[  5]   0.00-5.00   sec  1.62 MBytes  2.73 Mbits/sec  316            sender | [  5]   0.00-5.00   sec  1.50 MBytes  2.52 Mbits/sec                  receiver |  | iperf Done. | "
+      "detail": "[  5]   0.00-5.00   sec  1.62 MBytes  2.73 Mbits/sec  322            sender | [  5]   0.00-5.00   sec  1.38 MBytes  2.31 Mbits/sec                  receiver |  | iperf Done. | "
     },
     {
       "name": "rc=0 [ovs-acc1] ovs-ofctl -O OpenFlow13 meter-stats main-net",
       "ok": true,
-      "detail": "OFPST_METER reply (OF1.3) (xid=0x2): | meter:3 flow_count:3 packet_in_count:701 byte_in_count:2091469 duration:18.734s bands: | 0: packet_count:95 byte_count:471078 | "
+      "detail": "OFPST_METER reply (OF1.3) (xid=0x2): | meter:3 flow_count:3 packet_in_count:655 byte_in_count:2094219 duration:18.747s bands: | 0: packet_count:91 byte_count:479502 | "
     },
     {
       "name": "output s2-meter",
       "ok": true,
-      "detail": "OFPST_METER reply (OF1.3) (xid=0x2): | meter:3 flow_count:3 packet_in_count:701 byte_in_count:2091469 duration:18.734s bands: | 0: packet_count:95 byte_count:471078 | "
+      "detail": "OFPST_METER reply (OF1.3) (xid=0x2): | meter:3 flow_count:3 packet_in_count:655 byte_in_count:2094219 duration:18.747s bands: | 0: packet_count:91 byte_count:479502 | "
     },
     {
       "name": "rc=0 [ovs-acc1] ovs-ofctl -O OpenFlow13 del-flows main-net",
@@ -400,7 +400,7 @@
     {
       "name": "output s2-fd-guest",
       "ok": true,
-      "detail": "INTERNET (EXT) | nc: 10.10.50.21 (10.10.50.21:80): Operation timed out | [  5]   0.00-5.00   sec  1.50 MBytes  2.52 Mbits/sec  294            sender | [  5]   0.00-5.00   sec  1.38 MBytes  2.31 Mbits/sec                  receiver |  | iperf Done. | "
+      "detail": "INTERNET (EXT) | nc: 10.10.50.21 (10.10.50.21:80): Operation timed out | [  5]   0.00-5.00   sec  1.50 MBytes  2.52 Mbits/sec  313            sender | [  5]   0.00-5.00   sec  1.38 MBytes  2.31 Mbits/sec                  receiver |  | iperf Done. | "
     },
     {
       "name": "screenshot tab Meters",
@@ -450,12 +450,12 @@
     {
       "name": "rc=0 [iot-cam1] nc -zv -w 2 10.10.50.41 554",
       "ok": true,
-      "detail": "50.41:554) open | NVR 10.10.50.41 | [  5]   0.00-5.00   sec   512 KBytes  0.84 Mbits/sec  131            sender | [  5]   0.00-5.00   sec   256 KBytes  0.42 Mbits/sec                  receiver |  | iperf Done. | "
+      "detail": "50.41:554) open | NVR 10.10.50.41 | [  5]   0.00-5.00   sec   384 KBytes  0.63 Mbits/sec  131            sender | [  5]   0.00-5.00   sec   256 KBytes  0.42 Mbits/sec                  receiver |  | iperf Done. | "
     },
     {
       "name": "output s3-iot-ok",
       "ok": true,
-      "detail": "10.10.50.41 (10.10.50.41:554) open | NVR 10.10.50.41 | [  5]   0.00-5.00   sec   512 KBytes  0.84 Mbits/sec  131            sender | [  5]   0.00-5.00   sec   256 KBytes  0.42 Mbits/sec                  receiver |  | iperf Done. | "
+      "detail": "10.10.50.41 (10.10.50.41:554) open | NVR 10.10.50.41 | [  5]   0.00-5.00   sec   384 KBytes  0.63 Mbits/sec  131            sender | [  5]   0.00-5.00   sec   256 KBytes  0.42 Mbits/sec                  receiver |  | iperf Done. | "
     },
     {
       "name": "output s3-iot-no",
@@ -490,12 +490,12 @@
     {
       "name": "rc=0 [ovs-acc2] ovs-ofctl -O OpenFlow13 meter-stats main-net | \\",
       "ok": true,
-      "detail": "t:316 byte_in_count:584753 duration:19.772s bands: | 0: packet_count:76 byte_count:199048 | meter:5 flow_count:2 packet_in_count:3 byte_in_count:147 duration:19.769s bands: | 0: packet_count:0 byte_count:0 | "
+      "detail": "t:318 byte_in_count:584885 duration:19.768s bands: | 0: packet_count:78 byte_count:199180 | meter:5 flow_count:2 packet_in_count:3 byte_in_count:147 duration:19.766s bands: | 0: packet_count:0 byte_count:0 | "
     },
     {
       "name": "output s3-meters",
       "ok": true,
-      "detail": "meter:4 flow_count:2 packet_in_count:316 byte_in_count:584753 duration:19.772s bands: | 0: packet_count:76 byte_count:199048 | meter:5 flow_count:2 packet_in_count:3 byte_in_count:147 duration:19.769s bands: | 0: packet_count:0 byte_count:0 | "
+      "detail": "meter:4 flow_count:2 packet_in_count:318 byte_in_count:584885 duration:19.768s bands: | 0: packet_count:78 byte_count:199180 | meter:5 flow_count:2 packet_in_count:3 byte_in_count:147 duration:19.766s bands: | 0: packet_count:0 byte_count:0 | "
     },
     {
       "name": "rc=0 [ovs-acc1] ovs-ofctl -O OpenFlow13 del-flows main-net",
@@ -550,17 +550,17 @@
     {
       "name": "output s3-fd-iot",
       "ok": true,
-      "detail": "0.41 (10.10.50.41:554) open | nc: 10.10.50.21 (10.10.50.21:80): Operation timed out | [  5]   0.00-5.00   sec   384 KBytes  0.63 Mbits/sec  118            sender | [  5]   0.00-5.00   sec   256 KBytes  0.42 Mbits/sec                  receiver |  | iperf Done. | "
+      "detail": "0.41 (10.10.50.41:554) open | nc: 10.10.50.21 (10.10.50.21:80): Operation timed out | [  5]   0.00-5.00   sec   384 KBytes  0.63 Mbits/sec  122            sender | [  5]   0.00-5.00   sec   256 KBytes  0.42 Mbits/sec                  receiver |  | iperf Done. | "
     },
     {
       "name": "slice status counters ovs-acc2",
       "ok": true,
-      "detail": "[{'name': 'mgmt', 'packets': 843, 'bytes': 2704060, 'drops': 0, 'state': 'in_sync'}, {'name': 'staff', 'packets': 0, 'bytes': 0, 'drops': 0, 'state': 'in_sync'}, {'name': 'guest', 'packets': 0, 'bytes': 0, 'drops': 0, 'state': 'in_sync'}, {'name': 'iot', 'packets': 490, 'bytes': 559003, 'drops': 73,"
+      "detail": "[{'name': 'mgmt', 'packets': 832, 'bytes': 2703334, 'drops': 0, 'state': 'in_sync'}, {'name': 'staff', 'packets': 0, 'bytes': 0, 'drops': 0, 'state': 'in_sync'}, {'name': 'guest', 'packets': 0, 'bytes': 0, 'drops': 0, 'state': 'in_sync'}, {'name': 'iot', 'packets': 449, 'bytes': 528783, 'drops': 68,"
     },
     {
       "name": "slice states in_sync ovs-acc2",
       "ok": true,
-      "detail": "[{'name': 'mgmt', 'packets': 843, 'bytes': 2704060, 'drops': 0, 'state': 'in_sync'}, {'name': 'staff', 'packets': 0, 'bytes': 0, 'drops': 0, 'state': 'in_sync'}, {'name': 'guest', 'packets': 0, 'bytes': 0, 'drops': 0, 'state': 'in_sync'}, {'name': 'iot', 'packets': 490, 'bytes': 559003, 'drops': 73,"
+      "detail": "[{'name': 'mgmt', 'packets': 832, 'bytes': 2703334, 'drops': 0, 'state': 'in_sync'}, {'name': 'staff', 'packets': 0, 'bytes': 0, 'drops': 0, 'state': 'in_sync'}, {'name': 'guest', 'packets': 0, 'bytes': 0, 'drops': 0, 'state': 'in_sync'}, {'name': 'iot', 'packets': 449, 'bytes': 528783, 'drops': 68,"
     },
     {
       "name": "screenshot slices-s3.png",
@@ -600,7 +600,7 @@
     {
       "name": "Flowdeck still connected after rollback",
       "ok": true,
-      "detail": "{'id': 'ea244eea-48ee-4574-8e23-2d1dbc4cf0f7', 'name': '10.10.99.251 (main-net)', 'container': 'tcp:10.10.99.251', 'bridge': 'main-net', 'status': 'connected', 'access': 'remote', 'address': '10.10.99.251'}"
+      "detail": "{'id': '9bc53931-bc99-4bf8-8a71-f35bb5837685', 'name': '10.10.99.251 (main-net)', 'container': 'tcp:10.10.99.251', 'bridge': 'main-net', 'status': 'connected', 'access': 'remote', 'address': '10.10.99.251'}"
     },
     {
       "name": "rc=0 [staff1] curl -s -m 3 http://10.10.50.21",
@@ -630,7 +630,7 @@
     {
       "name": "switch untouched, still connected",
       "ok": true,
-      "detail": "{'id': 'ea244eea-48ee-4574-8e23-2d1dbc4cf0f7', 'name': '10.10.99.251 (main-net)', 'container': 'tcp:10.10.99.251', 'bridge': 'main-net', 'status': 'connected', 'access': 'remote', 'address': '10.10.99.251'}"
+      "detail": "{'id': '9bc53931-bc99-4bf8-8a71-f35bb5837685', 'name': '10.10.99.251 (main-net)', 'container': 'tcp:10.10.99.251', 'bridge': 'main-net', 'status': 'connected', 'access': 'remote', 'address': '10.10.99.251'}"
     },
     {
       "name": "UI import scenario-3-all.json on ovs-acc1",
@@ -645,17 +645,17 @@
     {
       "name": "Flowdeck still connected to ovs-acc1",
       "ok": true,
-      "detail": "{'id': 'ea244eea-48ee-4574-8e23-2d1dbc4cf0f7', 'name': '10.10.99.251 (main-net)', 'container': 'tcp:10.10.99.251', 'bridge': 'main-net', 'status': 'connected', 'access': 'remote', 'address': '10.10.99.251'}"
+      "detail": "{'id': '9bc53931-bc99-4bf8-8a71-f35bb5837685', 'name': '10.10.99.251 (main-net)', 'container': 'tcp:10.10.99.251', 'bridge': 'main-net', 'status': 'connected', 'access': 'remote', 'address': '10.10.99.251'}"
     },
     {
       "name": "Flowdeck still connected to ovs-acc2",
       "ok": true,
-      "detail": "{'id': 'f9feeac0-a182-49e1-b474-bf5336b854fd', 'name': '10.10.99.252 (main-net)', 'container': 'tcp:10.10.99.252', 'bridge': 'main-net', 'status': 'connected', 'access': 'remote', 'address': '10.10.99.252'}"
+      "detail": "{'id': 'd11e9bac-8809-46be-abb3-715e3fe6ea89', 'name': '10.10.99.252 (main-net)', 'container': 'tcp:10.10.99.252', 'bridge': 'main-net', 'status': 'connected', 'access': 'remote', 'address': '10.10.99.252'}"
     },
     {
       "name": "Flowdeck still connected to ovs-core",
       "ok": true,
-      "detail": "{'id': 'd403aaf4-a6f8-4f5a-8515-4c999f06078e', 'name': 'OVS-CORE', 'container': 'tcp:10.10.99.253', 'bridge': 'main-net', 'status': 'connected', 'access': 'remote', 'address': '10.10.99.253'}"
+      "detail": "{'id': 'bc4718e7-6aa0-4e19-8751-242445c466f3', 'name': 'OVS-CORE', 'container': 'tcp:10.10.99.253', 'bridge': 'main-net', 'status': 'connected', 'access': 'remote', 'address': '10.10.99.253'}"
     },
     {
       "name": "FLOWDECK reaches OVS-ACC1 .251",
@@ -672,7 +672,7 @@
     "b0-guest": "2 packets transmitted, 2 packets received, 0% packet loss\n2 packets transmitted, 2 packets received, 0% packet loss\n2 packets transmitted, 2 packets received, 0% packet loss",
     "b0-iot": "2 packets transmitted, 2 packets received, 0% packet loss\n2 packets transmitted, 2 packets received, 0% packet loss",
     "b0-staff": "2 packets transmitted, 2 packets received, 0% packet loss\n2 packets transmitted, 2 packets received, 0% packet loss",
-    "core-show": "40bd7c5b-3bea-4417-9bf0-df61dd829130\n    Manager \"ptcp:6640\"\n    Bridge main-net\n        Controller \"ptcp:6653\"\n        fail_mode: standalone\n        Port eth1\n            Interface eth1\n        Port eth5\n            Interface eth5\n        Port main-net\n            Interface main-net\n                type: internal\n        Port eth2\n            Interface eth2\n        Port eth6\n            Interface eth6\n        Port eth3\n            Interface eth3\n        Port eth7\n            Interface eth7\n        Port eth0\n            Interface eth0\n        Port eth4\n            Interface eth4\n    Bridge br1\n        datapath_type: netdev\n        Port br1\n            Interface br1\n                type: internal\n    Bridge br2\n        datapath_type: netdev\n        Port br2\n            Interface br2\n                type: internal\n    Bridge br0\n        datapath_type: netdev\n        Port br0\n            Interface br0\n                type: internal\n    Bridge br3\n        datapath_type: netdev\n        Port br3\n            Interface br3\n                type: internal",
+    "core-show": "92a9686b-54ab-4db7-9aa8-e735e56b431d\n    Manager \"ptcp:6640\"\n    Bridge br1\n        datapath_type: netdev\n        Port br1\n            Interface br1\n                type: internal\n    Bridge br0\n        datapath_type: netdev\n        Port br0\n            Interface br0\n                type: internal\n    Bridge br3\n        datapath_type: netdev\n        Port br3\n            Interface br3\n                type: internal\n    Bridge main-net\n        Controller \"ptcp:6653\"\n        fail_mode: standalone\n        Port eth1\n            Interface eth1\n        Port eth7\n            Interface eth7\n        Port main-net\n            Interface main-net\n                type: internal\n        Port eth4\n            Interface eth4\n        Port eth0\n            Interface eth0\n        Port eth5\n            Interface eth5\n        Port eth6\n            Interface eth6\n        Port eth2\n            Interface eth2\n        Port eth3\n            Interface eth3\n    Bridge br2\n        datapath_type: netdev\n        Port br2\n            Interface br2\n                type: internal",
     "after-main": "WEB 10.10.50.21",
     "fd-reach": "2 packets transmitted, 2 packets received, 0% packet loss\n10.10.99.251 (10.10.99.251:6640) open\n10.10.99.251 (10.10.99.251:6653) open\n10.10.99.252 (10.10.99.252:6653) open\n10.10.99.253 (10.10.99.253:6653) open",
     "s1-admin-ok": "10.10.50.21 (10.10.50.21:22) open\n10.10.50.31 (10.10.50.31:22) open\n10.10.50.21 (10.10.50.21:443) open\n10.10.99.253 (10.10.99.253:6640) open\n10.10.99.251 (10.10.99.251:6653) open",
@@ -686,18 +686,18 @@
     "s1-fd-staff": "WEB 10.10.50.21\nnc: 10.10.50.21 (10.10.50.21:22): Operation timed out\nnc: 10.10.99.253 (10.10.99.253:6640): Operation timed out",
     "s2-guest-ok": "INTERNET (EXT)\n203.0.113.10 (203.0.113.10:443) open",
     "s2-guest-no": "nc: 10.10.50.21 (10.10.50.21:80): Operation timed out\nnc: 203.0.113.10 (203.0.113.10:22): Operation timed out\nnc: 10.10.99.253 (10.10.99.253:6640): Operation timed out\n2 packets transmitted, 0 packets received, 100% packet loss",
-    "s2-rate-staff": "[  5]   0.00-5.00   sec  17.4 GBytes  29858 Mbits/sec  613            sender\n[  5]   0.00-5.00   sec  17.4 GBytes  29858 Mbits/sec                  receiver\n\niperf Done.",
-    "s2-rate-guest": "[  5]   0.00-5.00   sec  1.62 MBytes  2.73 Mbits/sec  316            sender\n[  5]   0.00-5.00   sec  1.50 MBytes  2.52 Mbits/sec                  receiver\n\niperf Done.",
-    "s2-meter": "OFPST_METER reply (OF1.3) (xid=0x2):\nmeter:3 flow_count:3 packet_in_count:701 byte_in_count:2091469 duration:18.734s bands:\n0: packet_count:95 byte_count:471078",
-    "s2-fd-guest": "INTERNET (EXT)\nnc: 10.10.50.21 (10.10.50.21:80): Operation timed out\n[  5]   0.00-5.00   sec  1.50 MBytes  2.52 Mbits/sec  294            sender\n[  5]   0.00-5.00   sec  1.38 MBytes  2.31 Mbits/sec                  receiver\n\niperf Done.",
+    "s2-rate-staff": "[  5]   0.00-5.00   sec  16.6 GBytes  28509 Mbits/sec  131            sender\n[  5]   0.00-5.00   sec  16.6 GBytes  28508 Mbits/sec                  receiver\n\niperf Done.",
+    "s2-rate-guest": "[  5]   0.00-5.00   sec  1.62 MBytes  2.73 Mbits/sec  322            sender\n[  5]   0.00-5.00   sec  1.38 MBytes  2.31 Mbits/sec                  receiver\n\niperf Done.",
+    "s2-meter": "OFPST_METER reply (OF1.3) (xid=0x2):\nmeter:3 flow_count:3 packet_in_count:655 byte_in_count:2094219 duration:18.747s bands:\n0: packet_count:91 byte_count:479502",
+    "s2-fd-guest": "INTERNET (EXT)\nnc: 10.10.50.21 (10.10.50.21:80): Operation timed out\n[  5]   0.00-5.00   sec  1.50 MBytes  2.52 Mbits/sec  313            sender\n[  5]   0.00-5.00   sec  1.38 MBytes  2.31 Mbits/sec                  receiver\n\niperf Done.",
     "s3-tos-before": "tos 0x0\ntos 0x0\ntos 0x0",
-    "s3-iot-ok": "10.10.50.41 (10.10.50.41:554) open\nNVR 10.10.50.41\n[  5]   0.00-5.00   sec   512 KBytes  0.84 Mbits/sec  131            sender\n[  5]   0.00-5.00   sec   256 KBytes  0.42 Mbits/sec                  receiver\n\niperf Done.",
+    "s3-iot-ok": "10.10.50.41 (10.10.50.41:554) open\nNVR 10.10.50.41\n[  5]   0.00-5.00   sec   384 KBytes  0.63 Mbits/sec  131            sender\n[  5]   0.00-5.00   sec   256 KBytes  0.42 Mbits/sec                  receiver\n\niperf Done.",
     "s3-iot-no": "nc: 10.10.50.21 (10.10.50.21:80): Operation timed out\nnc: 203.0.113.10 (203.0.113.10:80): Operation timed out\nnc: 10.10.99.253 (10.10.99.253:6640): Operation timed out\n2 packets transmitted, 0 packets received, 100% packet loss",
     "s3-tos-after": "tos 0xb8\ntos 0xb8\ntos 0xb8",
     "s3-phone-no": "nc: 10.10.50.21 (10.10.50.21:80): Operation timed out\n2 packets transmitted, 0 packets received, 100% packet loss",
-    "s3-meters": "meter:4 flow_count:2 packet_in_count:316 byte_in_count:584753 duration:19.772s bands:\n0: packet_count:76 byte_count:199048\nmeter:5 flow_count:2 packet_in_count:3 byte_in_count:147 duration:19.769s bands:\n0: packet_count:0 byte_count:0",
+    "s3-meters": "meter:4 flow_count:2 packet_in_count:318 byte_in_count:584885 duration:19.768s bands:\n0: packet_count:78 byte_count:199180\nmeter:5 flow_count:2 packet_in_count:3 byte_in_count:147 duration:19.766s bands:\n0: packet_count:0 byte_count:0",
     "s3-fd-tos": "tos 0xb8\ntos 0xb8\ntos 0xb8",
-    "s3-fd-iot": "10.10.50.41 (10.10.50.41:554) open\nnc: 10.10.50.21 (10.10.50.21:80): Operation timed out\n[  5]   0.00-5.00   sec   384 KBytes  0.63 Mbits/sec  118            sender\n[  5]   0.00-5.00   sec   256 KBytes  0.42 Mbits/sec                  receiver\n\niperf Done.",
+    "s3-fd-iot": "10.10.50.41 (10.10.50.41:554) open\nnc: 10.10.50.21 (10.10.50.21:80): Operation timed out\n[  5]   0.00-5.00   sec   384 KBytes  0.63 Mbits/sec  122            sender\n[  5]   0.00-5.00   sec   256 KBytes  0.42 Mbits/sec                  receiver\n\niperf Done.",
     "s3-ss-broken": "HTTP 000",
     "s3-ss-restored": "WEB 10.10.50.21"
   }
