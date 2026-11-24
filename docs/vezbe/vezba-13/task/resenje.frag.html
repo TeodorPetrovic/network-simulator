@@ -1,0 +1,158 @@
+<h2>Vežba 13, Zadatak – Rešenje (priprema)</h2>
+
+<p>Izlazi su uhvaćeni na Docker topologiji Lab 17 sa <code>gns3/openvswitch</code> 2.17, Alpine hostovima (<code>ns-labs/services</code>) i slikom <code>flowdeck:latest</code>. Brojači, duration i vremena odziva menjaju se od pokretanja do pokretanja. Konzola switch-a je bash, hostova sh. Naredbe prelomljene sa <code>\</code> nalepe se odjednom. Pokrenite sve čvorove projekta „Lab 17 – 5G network slicing transport (Flowdeck)“.</p>
+
+<h3>Korak 0 – polazno stanje i radio emulacija</h3>
+<p>Radio veza nije prava: GNB i UE-ovi koriste <code>tc netem</code> (network emulator, deo Linux-a za <code>tc</code>). <code>tc qdisc</code> je „disciplina reda“ koja se kači na interfejs; <code>netem delay 20ms 5ms</code> dodaje svakom paketu 20 ms kašnjenja sa promenom (jitter) od ±5 ms, a <code>loss 0.1%</code> nasumično gubi deo paketa. Svaki slice ima drugačije vrednosti, pa se razlikuje i RTT. Prvo pogledajte šta GNB radi na tri radio interfejsa (eth0 = eMBB, eth1 = URLLC, eth2 = mMTC):</p>
+
+<p class="dev"><b>GNB</b></p>
+<pre data-dev="gnb"><code>tc qdisc show dev eth0
+tc qdisc show dev eth1
+tc qdisc show dev eth2</code></pre>
+<pre class="out" data-key="netem"></pre>
+
+<p>Svaki UE pinguje svoj UPF. Switch-evi su još uvek običan L2 (<code>br0</code>, <code>NORMAL</code>), pa sve radi. Obratite pažnju na prosečno vreme (<code>round-trip … avg</code>): URLLC je za red veličine brži od eMBB, a mMTC je najsporiji.</p>
+
+<p class="dev"><b>UE-eMBB</b></p>
+<pre data-dev="ue-embb"><code>ping -c 3 -W 2 10.17.0.21</code></pre>
+<pre class="out" data-key="base-embb"></pre>
+
+<p class="dev"><b>UE-URLLC</b></p>
+<pre data-dev="ue-urllc"><code>ping -c 3 -W 2 10.17.0.22</code></pre>
+<pre class="out" data-key="base-urllc"></pre>
+
+<p class="dev"><b>UE-mMTC</b></p>
+<pre data-dev="ue-mmtc"><code>ping -c 3 -W 2 10.17.0.24</code></pre>
+<pre class="out" data-key="base-mmtc"></pre>
+
+<h3>Korak 1 – most main-net na OVS-AGG i OVS-CORE</h3>
+<p>Appliance drži portove u <code>br0</code>. Most <code>main-net</code> je novi virtuelni switch na kome će biti OpenFlow pravila. <code>--may-exist</code> ne javlja grešku ako most već postoji. <code>protocols=OpenFlow13</code> uključuje OpenFlow 1.3 (potreban za metre i grupe). <code>set-fail-mode standalone</code> ostavlja L2 rad kad nema spojenog controllera. Slušaoci <code>ptcp:6640</code> (OVSDB, upravljanje) i <code>ptcp:6653</code> (OpenFlow) čekaju da se Flowdeck javi; slovo <code>p</code> znači passive. Portovi se iz <code>br0</code> sele u <code>main-net</code> (petlja <code>for</code> samo ponavlja istu naredbu za svaki port), IP adresa ide na sam most, a tok <code>priority=0,actions=NORMAL</code> je table-miss: sve što nijedan drugi tok ne poklopi radi kao običan L2.</p>
+
+<p class="dev"><b>OVS-AGG</b></p>
+<pre data-dev="ovs-agg"><code>ovs-appctl -t ovsdb-server ovsdb-server/add-remote \
+  db:Open_vSwitch,Open_vSwitch,manager_options || true
+ovs-vsctl --may-exist add-br main-net
+ovs-vsctl set bridge main-net protocols=OpenFlow13
+ovs-vsctl set-fail-mode main-net standalone
+ovs-vsctl set-manager ptcp:6640
+ovs-vsctl set-controller main-net ptcp:6653
+for p in eth0 eth1 eth2; do
+  ovs-vsctl --if-exists del-port br0 $p || true
+  ovs-vsctl --may-exist add-port main-net $p
+  ip addr flush dev $p 2>/dev/null || true
+  ip link set $p up
+done
+ip addr flush dev main-net 2>/dev/null || true
+ip addr add 10.17.0.251/24 dev main-net
+ip link set main-net up
+ovs-ofctl -O OpenFlow13 del-flows main-net
+ovs-ofctl -O OpenFlow13 add-flow main-net priority=0,actions=NORMAL</code></pre>
+
+<p class="dev"><b>OVS-CORE</b></p>
+<pre data-dev="ovs-core"><code>ovs-appctl -t ovsdb-server ovsdb-server/add-remote \
+  db:Open_vSwitch,Open_vSwitch,manager_options || true
+ovs-vsctl --may-exist add-br main-net
+ovs-vsctl set bridge main-net protocols=OpenFlow13
+ovs-vsctl set-fail-mode main-net standalone
+ovs-vsctl set-manager ptcp:6640
+ovs-vsctl set-controller main-net ptcp:6653
+for p in eth0 eth1 eth2 eth3 eth4; do
+  ovs-vsctl --if-exists del-port br0 $p || true
+  ovs-vsctl --may-exist add-port main-net $p
+  ip addr flush dev $p 2>/dev/null || true
+  ip link set $p up
+done
+ip addr flush dev main-net 2>/dev/null || true
+ip addr add 10.17.0.252/24 dev main-net
+ip link set main-net up
+ovs-ofctl -O OpenFlow13 del-flows main-net
+ovs-ofctl -O OpenFlow13 add-flow main-net priority=0,actions=NORMAL
+ovs-vsctl show</code></pre>
+<pre class="out" data-key="core-show"></pre>
+
+<p>Bitan je most <code>main-net</code> sa Manager, Controller, <code>fail_mode</code> i portovima eth0–eth4; prazni mostovi <code>br0</code>–<code>br3</code> koje appliance pravi se ignorišu. Provera da sve i dalje radi: UE još uvek pinguje svoj UPF kroz novi most.</p>
+
+<p class="dev"><b>UE-eMBB</b></p>
+<pre data-dev="ue-embb"><code>ping -c 2 -W 2 10.17.0.21 | grep transmitted</code></pre>
+<pre class="out" data-key="after-mainnet"></pre>
+
+<h3>Korak 1b – trajna konfiguracija</h3>
+<p>Simulator čita <code>/etc/network/interfaces</code> pri startu čvora. Linije <code>up …</code> su iste naredbe kao gore (<code>del-port … || true</code> ne sme da prekine <code>ifup</code> ako je port već na <code>main-net</code>), pa se posle restarta stanje samo vraća.</p>
+
+<p class="dev"><b>OVS-AGG</b></p>
+<pre data-dev="ovs-agg"><code>cat >> /etc/network/interfaces << 'EOF'
+auto main-net
+iface main-net inet static
+	address 10.17.0.251
+	netmask 255.255.255.0
+	up ovs-vsctl --may-exist add-br main-net
+	up ovs-vsctl set bridge main-net protocols=OpenFlow13
+	up ovs-vsctl set-fail-mode main-net standalone
+	up ovs-appctl -t ovsdb-server ovsdb-server/add-remote \
+	  db:Open_vSwitch,Open_vSwitch,manager_options || true
+	up ovs-vsctl set-manager ptcp:6640
+	up ovs-vsctl set-controller main-net ptcp:6653
+	up ovs-vsctl --if-exists del-port br0 eth0 || true
+	up ovs-vsctl --if-exists del-port br0 eth1 || true
+	up ovs-vsctl --if-exists del-port br0 eth2 || true
+	up ovs-vsctl --may-exist add-port main-net eth0
+	up ovs-vsctl --may-exist add-port main-net eth1
+	up ovs-vsctl --may-exist add-port main-net eth2
+	up ip addr replace 10.17.0.251/24 dev main-net
+	up ip link set main-net up
+EOF</code></pre>
+
+<p class="dev"><b>OVS-CORE</b></p>
+<pre data-dev="ovs-core"><code>cat >> /etc/network/interfaces << 'EOF'
+auto main-net
+iface main-net inet static
+	address 10.17.0.252
+	netmask 255.255.255.0
+	up ovs-vsctl --may-exist add-br main-net
+	up ovs-vsctl set bridge main-net protocols=OpenFlow13
+	up ovs-vsctl set-fail-mode main-net standalone
+	up ovs-appctl -t ovsdb-server ovsdb-server/add-remote \
+	  db:Open_vSwitch,Open_vSwitch,manager_options || true
+	up ovs-vsctl set-manager ptcp:6640
+	up ovs-vsctl set-controller main-net ptcp:6653
+	up ovs-vsctl --if-exists del-port br0 eth0 || true
+	up ovs-vsctl --if-exists del-port br0 eth1 || true
+	up ovs-vsctl --if-exists del-port br0 eth2 || true
+	up ovs-vsctl --if-exists del-port br0 eth3 || true
+	up ovs-vsctl --if-exists del-port br0 eth4 || true
+	up ovs-vsctl --may-exist add-port main-net eth0
+	up ovs-vsctl --may-exist add-port main-net eth1
+	up ovs-vsctl --may-exist add-port main-net eth2
+	up ovs-vsctl --may-exist add-port main-net eth3
+	up ovs-vsctl --may-exist add-port main-net eth4
+	up ip addr replace 10.17.0.252/24 dev main-net
+	up ip link set main-net up
+EOF</code></pre>
+
+<h3>Korak 2 – Flowdeck i switch-evi: dva načina povezivanja</h3>
+<p>Flowdeck uvek <em>sam otvara</em> vezu (OVSDB na tcp/6640, OpenFlow na tcp/6653); switch ne može da inicira vezu ka Flowdeck-u. Zato su u koraku 1 uključeni <code>ptcp</code> slušaoci. Isti obrazac je opisan u Vežbi 12. Prvo proverite sa čvora FLOWDECK da su switch-evi dohvatljivi i da portovi slušaju (<code>nc -zv</code> samo pokuša TCP vezu i prijavi „open“):</p>
+
+<p class="dev"><b>FLOWDECK</b></p>
+<pre data-dev="flowdeck"><code>ping -c 2 -W 2 10.17.0.251 | grep transmitted
+nc -zv -w 2 10.17.0.251 6640
+nc -zv -w 2 10.17.0.251 6653
+nc -zv -w 2 10.17.0.252 6640
+nc -zv -w 2 10.17.0.252 6653</code></pre>
+<pre class="out" data-key="fd-reach"></pre>
+
+<p><b>Način 1 – eksplicitno (Add switch).</b> U Flowdeck-u (HTTP UI čvora FLOWDECK, port 3095) idite na Switches → Add switch. Za Connection izaberite <em>Over the network</em>, ime <code>OVS-CORE</code>, IP adresa 10.17.0.252, Bridge <code>main-net</code>. Potvrdite i kliknite Connect. Ovo je način kad tačno znate adresu switch-a ili kad scan nije uključen.</p>
+<img src="img/add-switch.png" alt="Add switch"/>
+<p class="caption">Slika. Switches → Add switch: Connection = Over the network, IP 10.17.0.252, Bridge main-net.</p>
+
+<p><b>Način 2 – pasivno (scan).</b> U Settings → Automatic discovery upišite mrežu <code>10.17.0.0/24</code> i kliknite Scan network now. Flowdeck proba portove 6640 i 6653 na svakoj adresi u opsegu; za svaki odgovor OVSDB-a pročita imena mostova koji imaju portove (prazni <code>br0</code>–<code>br3</code> se preskaču) i, ako je uključeno automatsko dodavanje, sam napravi switch. Scan nalazi OVS-AGG (.251) i preskače OVS-CORE jer je već dodat. Prednost: ne morate da ukucavate adrese, a novi switch-evi se pojave sami.</p>
+<img src="img/discovery.png" alt="Automatic discovery"/>
+<p class="caption">Slika. Settings → Automatic discovery posle skeniranja 10.17.0.0/24: nađeni su .251 i .252 sa mostom main-net.</p>
+
+<p>Na stranici Switches oba switch-a treba da budu <em>connected</em> (zelena tačka). Ako nisu, kliknite Connect na switch-u.</p>
+<img src="img/switches.png" alt="Switches"/>
+<p class="caption">Slika. Switches: 10.17.0.251 (OVS-AGG, dodat scan-om pod imenom adrese) i OVS-CORE (10.17.0.252, dodat ručno), oba connected.</p>
+
+<!--test:fd-explicit-->
+<!--test:fd-scan-->
+
+<p>Koji god način izabrali, ne koristite opciju „Docker container on this host“: čvor FLOWDECK u simulatoru nema Docker. Pre uvoza tokova u Flowdeck uvek ostavite table-miss tok: Sync zamenjuje celu tabelu tokova, pa switch bez <code>NORMAL</code> (ili bez dozvole za upravljački saobraćaj) odseca i sam Flowdeck. To je posebno važno na OVS-CORE u scenarijima 1 i 3, gde je table-miss <code>drop</code>: tamo postoji i izričita dozvola za saobraćaj između Flowdeck-a (10.17.0.2) i switch-a (10.17.0.252).</p>

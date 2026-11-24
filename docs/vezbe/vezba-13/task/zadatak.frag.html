@@ -1,0 +1,131 @@
+<h2>Vežba 13, Zadatak – Priprema (5G network slicing i Flowdeck)</h2>
+
+<p>Zadatak se radi u simulatoru, u projektu „Lab 17 – 5G network slicing transport (Flowdeck)“. Projekat emulira transportnu mrežu jednog 5G operatera: tri korisnička uređaja (UE), jedan GNB (radio čvor), dva Open vSwitch čvora (OVS-AGG i OVS-CORE), četiri UPF čvora (user-plane funkcija jezgra), data mreža DN i čvor FLOWDECK (OpenFlow controller). Sve je već povezano kablovima i svi Linux čvorovi imaju adrese i servise. Switch-evi nisu podešeni: appliance ih startuje sa podrazumevanim mostom <code>br0</code> i svim portovima u njemu, pa rade kao običan L2 switch (<code>NORMAL</code>). Pošto nema petlje između switch-eva (OVS-AGG i OVS-CORE su spojeni jednim kablom), <em>Start all</em> je bezbedan i RSTP nije potreban.</p>
+
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 380" width="1000" height="380" style="max-width:100%;height:auto" font-family="DejaVu Sans, sans-serif" font-size="12">
+  <rect x="10" y="30" width="110" height="44" rx="4" fill="#dce6f1" stroke="#555"/>
+  <rect x="10" y="130" width="110" height="44" rx="4" fill="#dce6f1" stroke="#555"/>
+  <rect x="10" y="230" width="110" height="44" rx="4" fill="#dce6f1" stroke="#555"/>
+  <rect x="190" y="110" width="90" height="84" rx="6" fill="#d9ead3" stroke="#555"/>
+  <rect x="350" y="110" width="100" height="84" rx="6" fill="#fff3cd" stroke="#555"/>
+  <rect x="520" y="110" width="100" height="84" rx="6" fill="#fff3cd" stroke="#555"/>
+  <rect x="345" y="290" width="110" height="44" rx="4" fill="#dce6f1" stroke="#555"/>
+  <rect x="690" y="20" width="110" height="44" rx="4" fill="#d9ead3" stroke="#555"/>
+  <rect x="690" y="100" width="110" height="44" rx="4" fill="#d9ead3" stroke="#555"/>
+  <rect x="690" y="180" width="110" height="44" rx="4" fill="#d9ead3" stroke="#555"/>
+  <rect x="690" y="260" width="110" height="44" rx="4" fill="#d9ead3" stroke="#555"/>
+  <rect x="850" y="20" width="12" height="284" rx="3" fill="#c5d0dc" stroke="#555"/>
+  <rect x="895" y="140" width="95" height="44" rx="4" fill="#dce6f1" stroke="#555"/>
+  <g fill="none" stroke="#555" stroke-width="2">
+    <line x1="120" y1="52" x2="190" y2="130"/>
+    <line x1="120" y1="152" x2="190" y2="152"/>
+    <line x1="120" y1="252" x2="190" y2="174"/>
+    <line x1="280" y1="152" x2="350" y2="152"/>
+    <line x1="450" y1="152" x2="520" y2="152"/>
+    <line x1="400" y1="194" x2="400" y2="290"/>
+    <line x1="620" y1="125" x2="690" y2="42"/>
+    <line x1="620" y1="145" x2="690" y2="122"/>
+    <line x1="620" y1="160" x2="690" y2="282"/>
+    <line x1="620" y1="178" x2="690" y2="202"/>
+    <line x1="800" y1="42" x2="850" y2="42"/>
+    <line x1="800" y1="122" x2="850" y2="122"/>
+    <line x1="800" y1="202" x2="850" y2="202"/>
+    <line x1="800" y1="282" x2="850" y2="282"/>
+    <line x1="862" y1="162" x2="895" y2="162"/>
+  </g>
+  <g text-anchor="middle" font-weight="bold">
+    <text x="65" y="50">UE-eMBB</text>
+    <text x="65" y="150">UE-URLLC</text>
+    <text x="65" y="250">UE-mMTC</text>
+    <text x="235" y="150">GNB</text>
+    <text x="400" y="148">OVS-AGG</text>
+    <text x="570" y="148">OVS-CORE</text>
+    <text x="400" y="316">FLOWDECK</text>
+    <text x="745" y="40">UPF-eMBB</text>
+    <text x="745" y="120">UPF-URLLC</text>
+    <text x="745" y="200">UPF-URLLC-2</text>
+    <text x="745" y="280">UPF-mMTC</text>
+    <text x="856" y="320">N6</text>
+    <text x="942" y="160">DN</text>
+  </g>
+  <g text-anchor="middle" font-size="10.5">
+    <text x="65" y="66">10.17.11.11</text>
+    <text x="65" y="166">10.17.12.12</text>
+    <text x="65" y="266">10.17.13.13</text>
+    <text x="235" y="170">N3 .10</text>
+    <text x="400" y="170">.251</text>
+    <text x="570" y="170">.252</text>
+    <text x="400" y="352">10.17.0.2</text>
+    <text x="745" y="56">N3 .21 · N6 .21</text>
+    <text x="745" y="136">N3 .22 · N6 .22</text>
+    <text x="745" y="216">N3 .23 · N6 .23</text>
+    <text x="745" y="296">N3 .24 · N6 .24</text>
+    <text x="942" y="176">10.17.30.10</text>
+  </g>
+  <g font-size="10.5" fill="#aa0000">
+    <text x="124" y="84">eth0</text>
+    <text x="124" y="146">eth1</text>
+    <text x="124" y="248">eth2</text>
+    <text x="284" y="146">eth3</text>
+    <text x="328" y="146">eth0</text>
+    <text x="454" y="146">eth1</text>
+    <text x="498" y="146">eth0</text>
+    <text x="408" y="236">eth2</text>
+    <text x="408" y="284">eth0</text>
+    <text x="630" y="106">eth1</text>
+    <text x="630" y="140">eth2</text>
+    <text x="630" y="196">eth4</text>
+    <text x="630" y="230">eth3</text>
+  </g>
+</svg>
+<p class="caption">Slika. Lab 17. Crvene oznake su portovi (OVS-AGG eth0–eth2, OVS-CORE eth0–eth4). Radio veze (UE – GNB) su na GNB portovima eth0, eth1, eth2.</p>
+
+<table>
+<caption style="caption-side:top;text-align:left;font-weight:bold;padding:2px 0 4px">Tabela. Veze</caption>
+<tr><th>Čvor</th><th>Port</th><th>Sused</th></tr>
+<tr><td>GNB</td><td>eth0 / eth1 / eth2 / eth3</td><td>UE-eMBB / UE-URLLC / UE-mMTC / OVS-AGG eth0</td></tr>
+<tr><td>OVS-AGG</td><td>eth0 / eth1 / eth2</td><td>GNB eth3 / OVS-CORE eth0 / FLOWDECK eth0</td></tr>
+<tr><td>OVS-CORE</td><td>eth0 / eth1 / eth2 / eth3 / eth4</td><td>OVS-AGG eth1 / UPF-eMBB / UPF-URLLC / UPF-mMTC / UPF-URLLC-2</td></tr>
+<tr><td>UPF-*</td><td>eth0 (N3) / eth1 (N6)</td><td>OVS-CORE / hub N6 (zajedno sa DN)</td></tr>
+</table>
+
+<table>
+<caption style="caption-side:top;text-align:left;font-weight:bold;padding:2px 0 4px">Tabela. Adrese</caption>
+<tr><th>Mreža</th><th>Prefiks</th><th>Čvorovi</th></tr>
+<tr><td>Radio (po jedna za svaki UE)</td><td>10.17.11.0/24, 10.17.12.0/24, 10.17.13.0/24</td><td>UE-eMBB .11 / UE-URLLC .12 / UE-mMTC .13, GNB .1 na svakoj</td></tr>
+<tr><td>N3 (transport)</td><td>10.17.0.0/24</td><td>GNB .10, FLOWDECK .2, UPF-eMBB .21, UPF-URLLC .22, UPF-URLLC-2 .23, UPF-mMTC .24; switch-evi: OVS-AGG .251, OVS-CORE .252 (vi ih postavljate)</td></tr>
+<tr><td>N6 (ka data mreži)</td><td>10.17.30.0/24</td><td>DN .10, UPF-eMBB .21, UPF-URLLC .22, UPF-URLLC-2 .23, UPF-mMTC .24</td></tr>
+</table>
+
+<h3>Šta je ovde „slice“ i koji pojmovi se koriste</h3>
+
+<p><b>Network slice</b> je logička mreža preko zajedničke infrastrukture, sa svojim zahtevima na brzinu i kašnjenje. 5G ima tri standardna tipa; svaki identifikuje <b>S-NSSAI</b>, čiji je glavni deo <b>SST</b> (Slice/Service Type), dok je <b>SD</b> (Slice Differentiator) opcioni dodatak koji razlikuje više slice-ova istog tipa. U ovom labu je radio emuliran (<code>tc netem</code> na GNB-u), a korisnički saobraćaj kroz transport je „GTP-U-sličan“: UDP port 2152 sa DSCP oznakom po slice-u.</p>
+
+<table>
+<tr><th>Slice</th><th>SST</th><th>UE → UPF</th><th>DSCP</th><th>5QI (poučni)</th><th>Cilj</th></tr>
+<tr><td>eMBB</td><td>1</td><td>UE-eMBB → UPF-eMBB (10.17.0.21)</td><td>10</td><td>9</td><td>propusnost, do 50 Mbit/s</td></tr>
+<tr><td>URLLC</td><td>2</td><td>UE-URLLC → UPF-URLLC (10.17.0.22, rezerva .23)</td><td>46</td><td>82</td><td>nisko kašnjenje, bez ograničenja brzine</td></tr>
+<tr><td>mMTC (MIoT)</td><td>3</td><td>UE-mMTC → UPF-mMTC (10.17.0.24)</td><td>8</td><td>9</td><td>mnogo malih uređaja, do 2 Mbit/s</td></tr>
+</table>
+
+<ul>
+<li><b>UPF</b> je funkcija jezgra koja prima korisnički saobraćaj slice-a i prosleđuje ga ka data mreži. U ovom labu svaki slice ima svoj UPF (URLLC ima dva).</li>
+<li><b>N3</b> je veza GNB – UPF (nosi GTP-U preko UDP/2152), <b>N6</b> je veza UPF – data mreža (običan IP).</li>
+<li><b>DSCP</b> je 6-bitna oznaka klase usluge u IP zaglavlju. GNB je u ovom labu postavlja po slice-u (10, 46, 8); u OVS-u se poklapa poljem <code>ip_dscp</code>. U ispisu tokova pojavljuje se kao <code>nw_tos</code> (DSCP × 4: 40, 184, 32).</li>
+<li><b>5QI</b> je oznaka klase toka u 5G (prioritet, dozvoljeno kašnjenje). Transport ne vidi 5QI nego DSCP, pa se 5QI „prevodi“ u DSCP i pravila na switch-u.</li>
+</ul>
+
+<h3>Povezivanje Flowdeck-a sa switch-evima</h3>
+<p>Flowdeck uvek <em>sam otvara</em> vezu ka switch-u (na isti način kao u Vežbi 12); switch samo sluša. Zato se na switch-u moraju uključiti slušaoci <code>ptcp:6640</code> (OVSDB) i <code>ptcp:6653</code> (OpenFlow). Postoje dva načina da Flowdeck sazna za switch:</p>
+<ul>
+<li><b>Pasivno (scan)</b>: u Flowdeck-u Settings → Automatic discovery se upiše mreža (10.17.0.0/24) i pokrene Scan network now. Flowdeck proba portove 6640/6653 na svakoj adresi i sam doda switch-eve koje nađe.</li>
+<li><b>Eksplicitno</b>: Switches → Add switch, Connection = Over the network, upiše se IP adresa switch-a i ime mosta (<code>main-net</code>), pa se klikne Connect.</li>
+</ul>
+<p>Ne koristi se opcija „Docker container on this host“: čvor FLOWDECK u simulatoru nema pristup Docker-u.</p>
+
+<h3>Zadatak 1 – priprema switch-eva i Flowdeck</h3>
+<ol>
+<li>Pokrenite sve čvorove i proverite osnovnu povezanost: svaki UE pinguje svoj UPF (UE-eMBB → 10.17.0.21, UE-URLLC → 10.17.0.22, UE-mMTC → 10.17.0.24). Primetite razliku u RTT između slice-ova (radio emulacija).</li>
+<li>Na OVS-AGG i OVS-CORE napravite most <code>main-net</code> sa OpenFlow 1.3, <code>fail_mode=standalone</code>, slušaocima <code>ptcp:6640</code> i <code>ptcp:6653</code>, prebacite sve portove iz <code>br0</code> u <code>main-net</code>, postavite adrese 10.17.0.251/24 (OVS-AGG) i 10.17.0.252/24 (OVS-CORE) na most i ostavite table-miss tok <code>priority=0,actions=NORMAL</code>. Podesite da konfiguracija preživi restart.</li>
+<li>Povežite Flowdeck sa oba switch-a: OVS-CORE eksplicitno (Add switch), a OVS-AGG pasivnim scan-om. Proverite da su oba switch-a <em>connected</em>.</li>
+</ol>

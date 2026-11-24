@@ -1,0 +1,344 @@
+<h2>Vežba 13, Zadatak – Rešenje (scenariji)</h2>
+
+<p>Izlazi su uhvaćeni na istoj Docker topologiji kao u pripremi. Brojači i vremena se menjaju od pokretanja do pokretanja. Konzola switch-a je bash, hostova sh. U ispisima tokova DSCP se vidi kao <code>nw_tos</code> (DSCP × 4: 10 → 40, 46 → 184, 8 → 32), a <code>--names</code> daje imena portova umesto brojeva. <code>sed</code> iz ispisa uklanja <code>cookie</code> i <code>duration</code> da ostanu samo tokovi i brojači.</p>
+
+<h3>Scenarij 1 – izolacija slice-ova</h3>
+
+<p>Tokovi se biraju po najvećem <code>priority</code>. <code>ip</code> je skraćenica za <code>dl_type=0x0800</code> (IPv4), <code>arp</code> za <code>dl_type=0x0806</code>. <code>ip_dscp=10</code> poklapa DSCP u IP zaglavlju, <code>nw_dst</code> je odredišna IP adresa, a <code>in_port</code> ulazni port. <code>output:eth1</code> šalje okvir na taj port, <code>NORMAL</code> radi kao običan L2 switch, <code>drop</code> odbacuje. <code>add-flows … -</code> čita tokove sa standardnog ulaza, jedan po redu, pa ne treba ponavljati ceo prefiks naredbe. Redosled po prioritetima: ARP (40000) i upravljački saobraćaj Flowdeck – switch (35000) su dozvoljeni uvek; zatim 30000 za saobraćaj adresiran direktno na UPF; 20000 za saobraćaj ka data mreži kroz UPF; 10000 za povratni saobraćaj ka GNB-u; table-miss (0) odbacuje sve ostalo. <code>del-flows</code> na početku briše stari table-miss <code>NORMAL</code> i njegove brojače, pa brojači novih tokova kreću od nule (bez toga bi <code>add-flow</code> sa istim poklapanjem i prioritetom zamenio tok, ali bi preuzeo stare brojače).</p>
+
+<h4>A) ovs-ofctl na OVS-CORE</h4>
+<p class="dev"><b>OVS-CORE</b></p>
+<pre data-dev="ovs-core"><code>ovs-ofctl -O OpenFlow13 del-flows main-net
+ovs-ofctl -O OpenFlow13 add-flows main-net - << 'EOF'
+priority=40000,arp,actions=NORMAL
+priority=35000,ip,nw_src=10.17.0.2,nw_dst=10.17.0.252,actions=NORMAL
+priority=35000,ip,nw_src=10.17.0.252,nw_dst=10.17.0.2,actions=NORMAL
+priority=30000,ip,in_port=eth0,ip_dscp=10,nw_dst=10.17.0.21,actions=output:eth1
+priority=30000,ip,in_port=eth0,ip_dscp=46,nw_dst=10.17.0.22,actions=output:eth2
+priority=30000,ip,in_port=eth0,ip_dscp=8,nw_dst=10.17.0.24,actions=output:eth3
+priority=20000,ip,in_port=eth0,ip_dscp=10,nw_dst=10.17.30.0/24,actions=output:eth1
+priority=20000,ip,in_port=eth0,ip_dscp=46,nw_dst=10.17.30.0/24,actions=output:eth2
+priority=20000,ip,in_port=eth0,ip_dscp=8,nw_dst=10.17.30.0/24,actions=output:eth3
+priority=10000,in_port=eth1,actions=output:eth0
+priority=10000,in_port=eth2,actions=output:eth0
+priority=10000,in_port=eth3,actions=output:eth0
+priority=10000,in_port=eth4,actions=output:eth0
+priority=0,actions=drop
+EOF</code></pre>
+
+<p>Provera sa UE čvorova. <code>ping -c 3</code> šalje tri paketa, <code>-W</code> je čekanje odgovora u sekundama, a <code>grep transmitted</code> ostavlja samo zbirnu liniju. Svoj UPF mora da odgovara (0% gubitka), tuđi ne sme (100% gubitka je ovde ispravan rezultat).</p>
+
+<p class="dev"><b>UE-eMBB</b></p>
+<pre data-dev="ue-embb"><code>ping -c 3 -W 2 10.17.0.21 | grep transmitted
+ping -c 3 -W 1 10.17.0.22 | grep transmitted
+ping -c 3 -W 1 10.17.0.23 | grep transmitted
+ping -c 3 -W 1 10.17.0.24 | grep transmitted</code></pre>
+<pre class="out" data-key="s1-embb"></pre>
+
+<p class="dev"><b>UE-URLLC</b></p>
+<pre data-dev="ue-urllc"><code>ping -c 3 -W 2 10.17.0.22 | grep transmitted
+ping -c 3 -W 1 10.17.0.21 | grep transmitted</code></pre>
+<pre class="out" data-key="s1-urllc"></pre>
+
+<p class="dev"><b>UE-mMTC</b></p>
+<pre data-dev="ue-mmtc"><code>ping -c 3 -W 2 10.17.0.24 | grep transmitted
+ping -c 3 -W 1 10.17.0.21 | grep transmitted</code></pre>
+<pre class="out" data-key="s1-mmtc"></pre>
+
+<p>Korisnički saobraćaj kroz N3 je GTP-U preko UDP porta 2152. Ovde ga emuliramo: <code>iperf3 -u -p 2152</code> šalje UDP tok na port 2152 brzinom <code>-b 2M</code> (2 Mbit/s) u trajanju <code>-t 2</code>; na UPF-u već sluša iperf3 server na tom portu. <code>-f m</code> ispisuje u Mbit/s, a <code>tail -4</code> ostavlja zbir na kraju. Receiver treba da primi skoro sve što je poslato:</p>
+
+<p class="dev"><b>UE-eMBB</b></p>
+<pre data-dev="ue-embb"><code>iperf3 -c 10.17.0.21 -u -p 2152 -t 2 -b 2M -f m | tail -4</code></pre>
+<pre class="out" data-key="s1-udp"></pre>
+
+<p>Tokovi na switch-u sa brojačima. <code>n_packets</code> pokazuje koliko je paketa pogodilo svaki tok: tokovi izolacije (30000, 10000) imaju saobraćaj, a table-miss <code>drop</code> broji sve što je odbijeno (tuđi UPF).</p>
+
+<p class="dev"><b>OVS-CORE</b></p>
+<pre data-dev="ovs-core"><code>ovs-ofctl -O OpenFlow13 --names dump-flows main-net | \
+  sed -e 's/cookie=0x0, //' -e 's/duration=[0-9.]*s, //'</code></pre>
+<pre class="out" data-key="s1-dump"></pre>
+
+<h4>B) Isto u Flowdecku – uvoz JSON-a</h4>
+<p>Prvo vratite switch na <code>NORMAL</code>, da biste videli da uvoz sam postavlja sve:</p>
+<p class="dev"><b>OVS-CORE</b></p>
+<pre data-dev="ovs-core"><code>ovs-ofctl -O OpenFlow13 del-flows main-net
+ovs-ofctl -O OpenFlow13 add-flow main-net priority=0,actions=NORMAL</code></pre>
+
+<p>U Flowdeck-u otvorite OVS-CORE, tab Flows → Import / Export → Import JSON. Izaberite datoteku <code>json/scenario-1-isolation.json</code>, Mode <b>Replace</b> (briše tokove koji su na switch-u i postavlja one iz datoteke), uključite <em>Apply to switch immediately</em> i kliknite Import. JSON je isti sadržaj kao gore napisano u <code>ovs-ofctl</code> obliku: ključevi u <code>match</code> imaju ista imena kao polja u <code>ovs-ofctl</code> (<code>in_port</code>, <code>ip_dscp</code>, <code>nw_dst</code>), a <code>actions</code> je lista (<code>type</code> + <code>value</code>). Izvod (prvi tokovi i table-miss):</p>
+<img src="img/import-s1.png" alt="Import JSON"/>
+<p class="caption">Slika. Flows → Import / Export → Import JSON: datoteka, Mode Replace, Apply to switch immediately.</p>
+
+<pre><code>{
+  "format": "flowdeck/v1",
+  "groups": [],
+  "meters": [],
+  "flows": [
+    {
+      "table": 0,
+      "priority": 40000,
+      "match": { "dl_type": "0x0806" },
+      "actions": [{ "type": "normal" }]
+    },
+    {
+      "table": 0,
+      "priority": 35000,
+      "match": { "dl_type": "0x0800", "nw_src": "10.17.0.2", "nw_dst": "10.17.0.252" },
+      "actions": [{ "type": "normal" }]
+    },
+    {
+      "table": 0,
+      "priority": 30000,
+      "match": { "in_port": "eth0", "dl_type": "0x0800", "ip_dscp": "10", "nw_dst": "10.17.0.21" },
+      "actions": [{ "type": "output", "value": "eth1" }]
+    }
+  ]
+}</code></pre>
+<!--test:fd-import ovs-core scenario-1-isolation.json-->
+<p>Isti skup tokova je sada na switch-u. Brojači su ovde uklonjeni dodatnim <code>sed</code> izrazom, jer zavise od saobraćaja do uvoza; bitni su poklapanja i akcije, koji treba da budu isti kao u A):</p>
+<p class="dev"><b>OVS-CORE</b></p>
+<pre data-dev="ovs-core"><code>ovs-ofctl -O OpenFlow13 --names dump-flows main-net | \
+  sed -e 's/cookie=0x0, //' -e 's/duration=[0-9.]*s, //' \
+  -e 's/n_packets=[0-9]*, n_bytes=[0-9]*, //'</code></pre>
+<pre class="out" data-key="s1-fd-dump"></pre>
+
+<p>Provera je ista, a Flowdeck je i dalje povezan sa OVS-CORE (dozvola 35000):</p>
+<p class="dev"><b>UE-eMBB</b></p>
+<pre data-dev="ue-embb"><code>ping -c 3 -W 2 10.17.0.21 | grep transmitted
+ping -c 3 -W 1 10.17.0.22 | grep transmitted</code></pre>
+<pre class="out" data-key="s1-fd-ping"></pre>
+<!--test:fd-status-->
+
+<h3>Scenarij 2 – QoS: metre i prioritet</h3>
+
+<p><b>Metar</b> (meter) je OpenFlow objekat koji meri brzinu toka i na prekoračenje primenjuje <em>band</em>. <code>kbps</code> znači da je <code>rate</code> u kilobitima u sekundi, <code>burst</code> + <code>burst_size</code> dozvoljavaju kratku „rafalnu“ potrošnju (u kilobitima) pre ograničavanja, a <code>stats</code> uključuje brojače. Band <code>type=drop</code> odbacuje pakete iznad brzine. Tok se vezuje za metru akcijom <code>meter:ID</code>, koja mora biti <em>pre</em> <code>NORMAL</code>/<code>output</code> (OpenFlow 1.3). 5G pandan je <b>AMBR</b>: najveća agregatna brzina koju slice sme da koristi. <code>set_queue:N</code> bira izlazni red (queue) N; kad je na portu podešen QoS (<code>ovs-vsctl set port … qos=…</code>), niži broj reda se opslužuje prvi. U ovom labu na portovima nema queue-ova, pa <code>set_queue</code> samo označava klasu (5QI prioritet: URLLC 0, eMBB 1, mMTC 2), a stvarno ograničenje radi metar; URLLC je „prioritetan“ jer nema metar.</p>
+
+<p>Pre metara izmerite eMBB brzinu: <code>iperf3 -c … -u -b 100M -t 6</code> šalje UDP brzinom 100 Mbit/s 6 sekundi ka UPF-u (server već sluša na 5201). UDP je pogodan za proveru metara jer ne smanjuje brzinu kad se paketi gube: <em>sender</em> uvek šalje 100 Mbit/s, a <em>receiver</em> (poslednja linija sa „receiver“) pokazuje koliko je stvarno stiglo. <code>tail -4</code> ostavlja zbir. Bez metra stiže skoro sve što je poslato.</p>
+
+<p class="dev"><b>UE-eMBB</b></p>
+<pre data-dev="ue-embb"><code>iperf3 -c 10.17.0.21 -u -b 100M -p 5201 -t 6 -f m | tail -4</code></pre>
+<pre class="out" data-key="s2-base"></pre>
+
+<h4>A) ovs-ofctl na OVS-AGG</h4>
+<p class="dev"><b>OVS-AGG</b></p>
+<pre data-dev="ovs-agg"><code>ovs-ofctl -O OpenFlow13 del-flows main-net
+ovs-ofctl -O OpenFlow13 add-meter main-net \
+  meter=1,kbps,burst,stats,band=type=drop,rate=50000,burst_size=50000
+ovs-ofctl -O OpenFlow13 add-meter main-net \
+  meter=2,kbps,burst,stats,band=type=drop,rate=2000,burst_size=2000
+ovs-ofctl -O OpenFlow13 add-flows main-net - << 'EOF'
+priority=20000,ip,ip_dscp=10,actions=meter:1,set_queue:1,NORMAL
+priority=20000,ip,ip_dscp=8,actions=meter:2,set_queue:2,NORMAL
+priority=20000,ip,ip_dscp=46,actions=set_queue:0,NORMAL
+priority=0,actions=NORMAL
+EOF
+ovs-ofctl -O OpenFlow13 dump-meters main-net</code></pre>
+<pre class="out" data-key="s2-meters"></pre>
+
+<p>Merenje, sada sa metrama. Svaki UE ka svom UPF-u:</p>
+<p class="dev"><b>UE-eMBB</b></p>
+<pre data-dev="ue-embb"><code>iperf3 -c 10.17.0.21 -u -b 100M -p 5201 -t 6 -f m | tail -4</code></pre>
+<pre class="out" data-key="s2-embb"></pre>
+
+<p class="dev"><b>UE-mMTC</b></p>
+<pre data-dev="ue-mmtc"><code>iperf3 -c 10.17.0.24 -u -b 100M -p 5201 -t 6 -f m | tail -4</code></pre>
+<pre class="out" data-key="s2-mmtc"></pre>
+
+<p class="dev"><b>UE-URLLC</b></p>
+<pre data-dev="ue-urllc"><code>iperf3 -c 10.17.0.22 -u -b 100M -p 5201 -t 6 -f m | tail -4</code></pre>
+<pre class="out" data-key="s2-urllc"></pre>
+
+<p>Sender je u sva tri slučaja slao 100 Mbit/s, a receiver pokazuje efekat: eMBB prima oko 50 Mbit/s (malo više od praga zbog <code>burst_size</code>, koji metru dozvoljava kratak rafal na početku), mMTC oko 2 Mbit/s, a URLLC prima skoro sve. Procenat u zagradi je gubitak: metar je odbacio ostatak. (TCP bi zbog odbačenih paketa smanjio prozor i zato bi prosek bio ispod praga.) <code>meter-stats</code> pokazuje koliko je paketa metar video (<code>packet_in_count</code>) i koliko je odbacio bandom (<code>packet_count</code> u liniji <code>bands:</code> / <code>0:</code>):</p>
+<p class="dev"><b>OVS-AGG</b></p>
+<pre data-dev="ovs-agg"><code>ovs-ofctl -O OpenFlow13 meter-stats main-net
+ovs-ofctl -O OpenFlow13 --names dump-flows main-net | \
+  sed -e 's/cookie=0x0, //' -e 's/duration=[0-9.]*s, //'</code></pre>
+<pre class="out" data-key="s2-stats"></pre>
+
+<h4>B) Isto u Flowdecku – uvoz JSON-a</h4>
+<p>Vratite OVS-AGG na <code>NORMAL</code> (obrišite tokove i metre), pa u Flowdeck-u na OVS-AGG, tab Flows → Import / Export → Import JSON, uvezite <code>json/scenario-2-qos.json</code> (Replace, Apply to switch immediately). Bundle ima i niz <code>meters</code> (izvod ispod) i dva toka koja zovu <code>meter</code> pre <code>normal</code>. Metri se vide na tabu Meters.</p>
+<pre><code>"meters": [
+  {
+    "meter_id": 1,
+    "flags": ["kbps", "burst"],
+    "bands": [{ "type": "drop", "rate": 50000, "burst_size": 50000 }]
+  },
+  ...
+]</code></pre>
+<p class="dev"><b>OVS-AGG</b></p>
+<pre data-dev="ovs-agg"><code>ovs-ofctl -O OpenFlow13 del-flows main-net
+ovs-ofctl -O OpenFlow13 del-meters main-net
+ovs-ofctl -O OpenFlow13 add-flow main-net priority=0,actions=NORMAL</code></pre>
+<!--test:fd-import ovs-agg scenario-2-qos.json-->
+<!--test:fd-tab ovs-agg Meters-->
+<img src="img/tab-meters.png" alt="Meters tab"/>
+<p class="caption">Slika. OVS-AGG, tab Meters posle uvoza scenario-2-qos.json: metra 1 (50000 kbit/s) i metra 2 (2000 kbit/s).</p>
+
+<p>Isto što je napravio <code>ovs-ofctl</code>, sada sa switch-a:</p>
+<p class="dev"><b>OVS-AGG</b></p>
+<pre data-dev="ovs-agg"><code>ovs-ofctl -O OpenFlow13 dump-meters main-net</code></pre>
+<pre class="out" data-key="s2-fd-meters"></pre>
+<p class="dev"><b>UE-eMBB</b></p>
+<pre data-dev="ue-embb"><code>iperf3 -c 10.17.0.21 -u -b 100M -p 5201 -t 6 -f m | tail -4</code></pre>
+<pre class="out" data-key="s2-fd-embb"></pre>
+
+<h4>C) Slices stranica – scenariji 1 i 2 na OVS-CORE</h4>
+<p>Isti ciljevi (izolacija + ograničenje brzine) mogu se zadati kao tri slice-a. Svaki slice ima polja iz tabele u zadatku; ovde: eMBB (SST 1, DSCP 10, UPF 10.17.0.21, max rate 50000, izolacija, access port <code>eth0</code>, UPF port <code>eth1</code>), URLLC (SST 2, DSCP 46, UPF 10.17.0.22, bez max rate, UPF port <code>eth2</code>), mMTC (SST 3, DSCP 8, UPF 10.17.0.24, max rate 2000, UPF port <code>eth3</code>). Pošto switch koji dobija slice-ove odmah sprovodi izolaciju, to se radi na OVS-CORE (gde su UPF-ovi), a ne na OVS-AGG. Isti sadržaj, kao <code>slices</code> niz u bundle-u (<code>json/slices-lab.json</code>), može se uvesti i u tabu Flows kao u scenariju 1. Pored niza <code>slices</code> bundle nosi iste ARP / upravljačke / povratne tokove i table-miss <code>NORMAL</code>, jer Flowdeck iz slice-a ne generiše table-miss:</p>
+<div class="placeholder">Ovde ide screenshot stranice Slices sa tri definisana slice-a (eMBB, URLLC, mMTC) i živim statusom po slice-u.</div>
+<p class="caption">Slika. Stranica Slices: tri slice-a iz ove vežbe (screenshot se dodaje naknadno).</p>
+
+<pre><code>{
+  "format": "flowdeck/v1",
+  "slices": [
+    {
+      "name": "embb", "sst": 1, "sd": "000001", "priority": 200,
+      "match": { "dscp": 10, "ip_dst": "10.17.0.21", "udp_dst": 2152 },
+      "max_rate_kbps": 50000, "burst": 50000,
+      "isolation": true, "access_ports": ["eth0"], "upf_ports": ["eth1"]
+    },
+    ...
+  ],
+  "flows": [ ...ARP, upravljanje, povratni saobraćaj, table-miss NORMAL... ]
+}</code></pre>
+
+<p class="dev"><b>OVS-CORE</b></p>
+<pre data-dev="ovs-core"><code>ovs-ofctl -O OpenFlow13 del-flows main-net
+ovs-ofctl -O OpenFlow13 add-flow main-net priority=0,actions=NORMAL</code></pre>
+<!--test:fd-import ovs-core slices-lab.json-->
+
+<p>Flowdeck je generisao metre i tokove. Slice-ovi pokrivaju samo GTP-U (<code>udp</code>, port 2152), pa se provera radi UDP saobraćajem na taj port, 10 sekundi, ponuđenih 100 Mbit/s: eMBB mora da se zadrži oko 50 Mbit/s, mMTC oko 2 Mbit/s, URLLC prolazi bez ograničenja. Meter ID-evi prate redosled slice-ova (1 = eMBB, 3 = mMTC; URLLC nema metar, pa je ID 2 preskočen).</p>
+
+<p class="dev"><b>UE-eMBB</b></p>
+<pre data-dev="ue-embb"><code>iperf3 -c 10.17.0.21 -u -p 2152 -t 10 -b 100M -f m | tail -4</code></pre>
+<pre class="out" data-key="sl-embb"></pre>
+<p class="dev"><b>UE-mMTC</b></p>
+<pre data-dev="ue-mmtc"><code>iperf3 -c 10.17.0.24 -u -p 2152 -t 10 -b 100M -f m | tail -4</code></pre>
+<pre class="out" data-key="sl-mmtc"></pre>
+<p class="dev"><b>UE-URLLC</b></p>
+<pre data-dev="ue-urllc"><code>iperf3 -c 10.17.0.22 -u -p 2152 -t 10 -b 100M -f m | tail -4</code></pre>
+<pre class="out" data-key="sl-urllc"></pre>
+
+<p>Izolacija: UE-eMBB šalje GTP-U (UDP/2152) ka UPF-u <em>drugog</em> slice-a. iperf3 kontrolna TCP veza prolazi (nije GTP-U), ali UDP podaci se odbacuju, pa test ne dobija odgovor. Tok izolacije (<code>actions=drop</code>) na switch-u broji odbačene pakete:</p>
+<p class="dev"><b>UE-eMBB</b></p>
+<pre data-dev="ue-embb"><code>iperf3 -c 10.17.0.22 -u -p 2152 -t 2 -b 1M -f m 2>&1 | tail -2</code></pre>
+<pre class="out" data-key="sl-cross"></pre>
+<p class="dev"><b>OVS-CORE</b></p>
+<pre data-dev="ovs-core"><code>ovs-ofctl -O OpenFlow13 --names dump-flows main-net | \
+  sed -e 's/cookie=0x[0-9a-f]*, //' -e 's/duration=[0-9.]*s, //' | grep -E 'priority=(200|300|100)'</code></pre>
+<pre class="out" data-key="sl-dump"></pre>
+
+<p>Slice sa dva UPF porta (na primer URLLC sa <code>eth2</code> i <code>eth4</code>) Flowdeck pretvara u <code>ff</code> ili <code>select</code> grupu. Bucket-i te grupe samo šalju na port (<code>output</code>), bez promene MAC-a ili IP adrese rezervnog UPF-a, pa za failover u ovoj topologiji (UPF-URLLC-2 ima drugu MAC adresu) koristi se ručna grupa iz scenarija 3.</p>
+
+<h3>Scenarij 3 – URLLC failover</h3>
+
+<p><b>Grupa</b> (group) je OpenFlow objekat sa više <em>bucket</em>-a (akcijskih lista); tok je zove akcijom <code>group:ID</code>. Grupa se pravi pre tokova koji je zovu. Tip <code>ff</code> (fast failover) šalje paket kroz prvi bucket čiji je <code>watch_port</code> živ; kad port padne, switch sam, bez controllera, prelazi na sledeći bucket. Tip <code>select</code> deli saobraćaj po težinama: izbor se radi hash-om polja koja se navedu u <code>fields(…)</code>, pa jedan isti tok (ista 5-torka) uvek ide istim putem. <code>mod_dl_dst</code> menja odredišni MAC, <code>mod_nw_dst</code> odredišnu IP adresu: rezervni UPF-URLLC-2 ima drugu MAC adresu (02:17:00:00:00:23) i IP (10.17.0.23), pa paket mora da se prepravi da bi ga on prihvatio.</p>
+
+<h4>A) ovs-ofctl na OVS-CORE</h4>
+<p>Prvo vratite OVS-CORE na <code>NORMAL</code> (obrišite tokove, grupe i metre), da u scenario ne uđe ništa iz prethodnog. Zatim dve grupe i tokovi scenarija 1 gde se URLLC odredišta šalju u grupe:</p>
+<p class="dev"><b>OVS-CORE</b></p>
+<pre data-dev="ovs-core"><code>ovs-ofctl -O OpenFlow13 del-flows main-net
+ovs-ofctl -O OpenFlow13 del-groups main-net
+ovs-ofctl -O OpenFlow13 del-meters main-net
+ovs-ofctl -O OpenFlow13 add-flow main-net priority=0,actions=NORMAL
+ovs-ofctl -O OpenFlow13 add-group main-net \
+  "group_id=2,type=ff,bucket=watch_port:eth2,actions=output:eth2,\
+bucket=watch_port:eth4,actions=mod_dl_dst:02:17:00:00:00:23,output:eth4"
+ovs-ofctl -O OpenFlow13 add-group main-net \
+  "group_id=3,type=ff,bucket=watch_port:eth2,actions=output:eth2,\
+bucket=watch_port:eth4,actions=mod_dl_dst:02:17:00:00:00:23,\
+mod_nw_dst:10.17.0.23,output:eth4"
+ovs-ofctl -O OpenFlow13 add-flows main-net - << 'EOF'
+priority=40000,arp,actions=NORMAL
+priority=35000,ip,nw_src=10.17.0.2,nw_dst=10.17.0.252,actions=NORMAL
+priority=35000,ip,nw_src=10.17.0.252,nw_dst=10.17.0.2,actions=NORMAL
+priority=30000,ip,in_port=eth0,ip_dscp=10,nw_dst=10.17.0.21,actions=output:eth1
+priority=30000,ip,in_port=eth0,ip_dscp=46,nw_dst=10.17.0.22,actions=group:3
+priority=30000,ip,in_port=eth0,ip_dscp=8,nw_dst=10.17.0.24,actions=output:eth3
+priority=20000,ip,in_port=eth0,ip_dscp=10,nw_dst=10.17.30.0/24,actions=output:eth1
+priority=20000,ip,in_port=eth0,ip_dscp=46,nw_dst=10.17.30.0/24,actions=group:2
+priority=20000,ip,in_port=eth0,ip_dscp=8,nw_dst=10.17.30.0/24,actions=output:eth3
+priority=10000,in_port=eth1,actions=output:eth0
+priority=10000,in_port=eth2,actions=output:eth0
+priority=10000,in_port=eth3,actions=output:eth0
+priority=10000,in_port=eth4,actions=output:eth0
+priority=0,actions=drop
+EOF
+ovs-ofctl -O OpenFlow13 dump-groups main-net</code></pre>
+<pre class="out" data-key="s3-groups"></pre>
+
+<p>Provera sa UE-URLLC: DN (10.17.30.10) kroz primarni UPF-URLLC (<code>eth2</code>). Zatim se na OVS-CORE „prekine kabl“ komandom <code>ip link set eth2 down</code> (port je dole, <code>watch_port</code> to vidi) i ping se ponavlja:</p>
+<p class="dev"><b>UE-URLLC</b></p>
+<pre data-dev="ue-urllc"><code>ping -c 3 -W 2 10.17.30.10 | grep -E 'transmitted|round-trip'</code></pre>
+<pre class="out" data-key="s3-ping1"></pre>
+
+<p class="dev"><b>OVS-CORE</b></p>
+<pre data-dev="ovs-core"><code>ip link set eth2 down</code></pre>
+
+<p class="dev"><b>UE-URLLC</b></p>
+<pre data-dev="ue-urllc"><code>ping -c 8 -W 1 10.17.30.10 | grep -E 'transmitted|round-trip'</code></pre>
+<pre class="out" data-key="s3-ping2"></pre>
+
+<p>Odgovori i dalje stižu: UPF-URLLC-2 (<code>eth4</code>) preuzima. Jedan ili dva paketa u trenutku prekida mogu da se izgube (switch tek treba da primeti pad porta), pa ping prikazuje mali gubitak. Brojači grupe: <code>bucket0</code> je primarni (<code>eth2</code>), <code>bucket1</code> rezervni (<code>eth4</code>); posle prekida raste <code>bucket1</code>.</p>
+<p class="dev"><b>OVS-CORE</b></p>
+<pre data-dev="ovs-core"><code>ovs-ofctl -O OpenFlow13 dump-group-stats main-net | sed -e 's/duration=[0-9.]*s,//'</code></pre>
+<pre class="out" data-key="s3-gstats"></pre>
+
+<p>Vratite port; novi paketi opet idu kroz primarni UPF (ff bucket sa prvim živim <code>watch_port</code>-om). Prvi paket odmah posle povratka može da se izgubi dok switch ne primeti da je port ponovo gore:</p>
+<p class="dev"><b>OVS-CORE</b></p>
+<pre data-dev="ovs-core"><code>ip link set eth2 up</code></pre>
+<p class="dev"><b>UE-URLLC</b></p>
+<pre data-dev="ue-urllc"><code>ping -c 3 -W 2 10.17.30.10 | grep -E 'transmitted|round-trip'</code></pre>
+<pre class="out" data-key="s3-ping3"></pre>
+
+<h4>Dodatno: select grupa umesto ff</h4>
+<p>Ista tačka (URLLC ka UPF-u 10.17.0.22) sa <code>select</code> grupom deli saobraćaj između UPF-URLLC (težina 1) i UPF-URLLC-2 (težina 1, sa prepravkom MAC-a i IP-a). Hash radi po 5-torci (<code>ip_src,ip_dst,udp_src,udp_dst,tcp_src,tcp_dst</code>), pa različiti izvorni portovi (<code>--cport</code>) idu različitim putevima. Samo se zamenjuje grupa i jedan tok:</p>
+<p class="dev"><b>OVS-CORE</b></p>
+<pre data-dev="ovs-core"><code>ovs-ofctl -O OpenFlow13 del-groups main-net
+ovs-ofctl -O OpenFlow13 add-group main-net \
+  "group_id=1,type=select,selection_method=hash,\
+fields(ip_src,ip_dst,udp_src,udp_dst,tcp_src,tcp_dst),\
+bucket=weight:1,actions=output:eth2,\
+bucket=weight:1,actions=mod_dl_dst:02:17:00:00:00:23,mod_nw_dst:10.17.0.23,output:eth4"
+ovs-ofctl -O OpenFlow13 add-flow main-net \
+  "priority=30000,ip,in_port=eth0,ip_dscp=46,nw_dst=10.17.0.22,actions=group:1"</code></pre>
+<p class="dev"><b>UE-URLLC</b></p>
+<pre data-dev="ue-urllc"><code>for p in 40001 40002 40003 40004 40005 40006 40007 40008; do
+  timeout 3 iperf3 -c 10.17.0.22 -u -p 2152 -t 1 -b 200K --cport $p > /dev/null 2>&1
+done</code></pre>
+<p class="dev"><b>OVS-CORE</b></p>
+<pre data-dev="ovs-core"><code>ovs-ofctl -O OpenFlow13 dump-group-stats main-net | sed -e 's/duration=[0-9.]*s,//'</code></pre>
+<pre class="out" data-key="s3-select"></pre>
+<p>Oba bucket-a imaju brojač veći od nule: saobraćaj je podeljen.</p>
+
+<h4>B) Isto u Flowdecku – uvoz JSON-a</h4>
+<p>Vratite OVS-CORE na <code>NORMAL</code> (obrišite tokove, grupe i metre), pa uvezite <code>json/scenario-3-ff.json</code> (Replace, Apply to switch immediately). Bundle ima niz <code>groups</code> sa dve <code>ff</code> grupe (<code>watch_port</code> + lista akcija po bucket-u) i tokove koji zovu <code>group</code>. Na tabu Groups se vide obe grupe.</p>
+<pre><code>"groups": [
+  { "group_id": 2, "type": "ff", "buckets": [
+      { "watch_port": "eth2", "actions": [{ "type": "output", "value": "eth2" }] },
+      { "watch_port": "eth4", "actions": [
+          { "type": "mod_dl_dst", "value": "02:17:00:00:00:23" },
+          { "type": "output", "value": "eth4" } ] } ] },
+  ...
+]</code></pre>
+<p class="dev"><b>OVS-CORE</b></p>
+<pre data-dev="ovs-core"><code>ovs-ofctl -O OpenFlow13 del-flows main-net
+ovs-ofctl -O OpenFlow13 del-groups main-net
+ovs-ofctl -O OpenFlow13 del-meters main-net
+ovs-ofctl -O OpenFlow13 add-flow main-net priority=0,actions=NORMAL</code></pre>
+<!--test:fd-import ovs-core scenario-3-ff.json-->
+<!--test:fd-tab ovs-core Groups-->
+<img src="img/tab-groups.png" alt="Groups tab"/>
+<p class="caption">Slika. OVS-CORE, tab Groups posle uvoza scenario-3-ff.json: dve ff grupe.</p>
+
+<p>Provera je ista kao u A): ping DN, prekid <code>eth2</code>, ping, brojači grupa, povratak porta.</p>
+<p class="dev"><b>OVS-CORE</b></p>
+<pre data-dev="ovs-core"><code>ovs-ofctl -O OpenFlow13 dump-groups main-net
+ip link set eth2 down</code></pre>
+<pre class="out" data-key="s3-fd-groups"></pre>
+<p class="dev"><b>UE-URLLC</b></p>
+<pre data-dev="ue-urllc"><code>ping -c 8 -W 1 10.17.30.10 | grep -E 'transmitted|round-trip'</code></pre>
+<pre class="out" data-key="s3-fd-ping"></pre>
+<p class="dev"><b>OVS-CORE</b></p>
+<pre data-dev="ovs-core"><code>ovs-ofctl -O OpenFlow13 dump-group-stats main-net | sed -e 's/duration=[0-9.]*s,//'
+ip link set eth2 up</code></pre>
+<pre class="out" data-key="s3-fd-gstats"></pre>
+<!--test:fd-status-->

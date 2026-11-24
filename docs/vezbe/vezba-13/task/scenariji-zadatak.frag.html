@@ -1,0 +1,59 @@
+<h2>Vežba 13, Zadatak – tri scenarija nad 5G transportom</h2>
+
+<p>Topologija iz pripreme je podignuta: OVS-AGG i OVS-CORE imaju most <code>main-net</code>, OpenFlow 1.3, table-miss tok <code>priority=0,actions=NORMAL</code>, adrese .251 / .252, a Flowdeck je povezan sa oba switch-a. U tokovima koristite <em>imena</em> portova (<code>in_port=eth0</code>, <code>output:eth1</code>), nikad ofport brojeve. Metre i grupe pravite pre tokova koji ih zovu, uz <code>-O OpenFlow13</code>. Svaki scenarij je posebna priča: posle jednog vratite switch na table-miss <code>NORMAL</code> (obrišite tokove, grupe i metre) pre sledećeg.</p>
+
+<p>Svaki scenarij se radi <b>na dva načina</b>: (A) naredbama <code>ovs-ofctl</code> na konzoli switch-a i (B) kroz Flowdeck (uvoz JSON bundle-a u tabu Flows, a za slice-ove i stranica <b>Slices</b>). Rezultat mora da bude isti: iste provere sa UE čvorova prolaze nezavisno od načina.</p>
+
+<h3>Scenarij 1 – izolacija slice-ova (OVS-CORE)</h3>
+
+<p>Operater iznajmljuje istu transportnu mrežu trima korisnicima (slice-ovima): eMBB (video i širok internet), URLLC (industrijska automatizacija) i mMTC (senzori). Ugovor kaže da se slice-ovi ne smeju mešati: saobraćaj jednog slice-a sme da stigne samo do UPF-a svog slice-a (i kroz njega ka data mreži), čak i ako GNB greškom pogrešno usmeri paket. Politika se sprovodi na OVS-CORE, gde su UPF-ovi priključeni.</p>
+
+<ol>
+<li>Paket koji dolazi sa porta ka GNB-u (<code>eth0</code>) sa DSCP 10 sme samo ka UPF-eMBB (10.17.0.21, port <code>eth1</code>); sa DSCP 46 samo ka UPF-URLLC (10.17.0.22, port <code>eth2</code>); sa DSCP 8 samo ka UPF-mMTC (10.17.0.24, port <code>eth3</code>).</li>
+<li>Isti DSCP sme i ka data mreži 10.17.30.0/24, ali samo kroz UPF svog slice-a (isti izlazni port kao u prvoj tački).</li>
+<li>Povratni saobraćaj sa UPF portova (<code>eth1</code>–<code>eth4</code>) ide ka GNB-u (<code>eth0</code>).</li>
+<li>ARP mora da radi. Flowdeck (10.17.0.2) mora i dalje da dohvata OVS-CORE (10.17.0.252), ali samo on: dozvolite IP saobraćaj između te dve adrese. Table-miss postaje <code>drop</code>.</li>
+</ol>
+
+<p>Proverite: svaki UE pinguje svoj UPF (prolazi); UE-eMBB ne pinguje UPF-URLLC, UPF-URLLC-2 i UPF-mMTC; UE-URLLC i UE-mMTC ne pingaju UPF-eMBB; UDP saobraćaj na port 2152 (GTP-U) UE-eMBB → UPF-eMBB radi. Posle uvoza u Flowdeck proverite i da je switch i dalje <em>connected</em>.</p>
+
+<h3>Scenarij 2 – QoS: metre 50 Mbit/s i 2 Mbit/s, prioritet za URLLC (OVS-AGG)</h3>
+
+<p>Na ulazu u transport (OVS-AGG, prvi switch posle GNB-a) treba ograničiti brzinu po slice-u: eMBB najviše 50 Mbit/s, mMTC najviše 2 Mbit/s. URLLC nema ograničenje brzine i ima najviši prioritet. Tok koji se ograničava mora da se poklopi po DSCP-u (ne po adresi), pa ograničenje važi i kad GNB promeni UPF.</p>
+
+<ol>
+<li>Napravite metru 1 (<code>kbps</code>, jedan band tipa <code>drop</code>, rate 50000, burst 50000) i metru 2 (rate 2000, burst 2000).</li>
+<li>Tokovi (prioritet 20000, <code>dl_type=0x0800</code>): DSCP 10 → metra 1, queue 1, <code>NORMAL</code>; DSCP 8 → metra 2, queue 2, <code>NORMAL</code>; DSCP 46 → samo queue 0, <code>NORMAL</code>. Table-miss ostaje <code>NORMAL</code>.</li>
+</ol>
+
+<p>Proverite iperf3 (UDP, ponuđenih 100 Mbit/s, 6 s) od svakog UE ka svom UPF-u <em>pre</em> i <em>posle</em>: bez metara stiže skoro sve poslato; sa metrama eMBB prima red veličine 50 Mbit/s, mMTC red veličine 2 Mbit/s, a URLLC ostaje bez ograničenja. Pogledajte brojače metara (koliko je paketa odbačeno).</p>
+
+<h3>Scenarij 3 – URLLC failover (OVS-CORE)</h3>
+
+<p>URLLC mora da preživi otkaz svog UPF-a ili njegovog kabla. Pored UPF-URLLC (10.17.0.22, <code>eth2</code>) postoji rezervni UPF-URLLC-2 (10.17.0.23, <code>eth4</code>, MAC 02:17:00:00:00:23). OVS-CORE treba da šalje URLLC kroz <code>eth2</code>, a kad port <code>eth2</code> padne, odmah kroz <code>eth4</code>, bez učešća controllera.</p>
+
+<ol>
+<li>Napravite <em>fast-failover</em> grupu: prvi bucket <code>watch_port:eth2</code> → <code>output:eth2</code>; drugi bucket <code>watch_port:eth4</code> → promeni odredišni MAC na MAC rezervnog UPF-a i <code>output:eth4</code>. Za saobraćaj ka data mreži (10.17.30.0/24) dovoljna je promena MAC-a (UPF-URLLC-2 ga rutira dalje). Za saobraćaj <em>adresiran na sam UPF-URLLC</em> (10.17.0.22) potrebna je još i promena odredišne IP adrese na 10.17.0.23. Zato su potrebne dve grupe (id 2 za N6, id 3 za N3).</li>
+<li>Tokovi su isti kao u scenariju 1 (izolacija, ARP, povratni saobraćaj, pristup Flowdeck-a), samo što URLLC tokovi umesto <code>output:eth2</code> koriste <code>group:3</code> (odredište 10.17.0.22) odnosno <code>group:2</code> (odredište 10.17.30.0/24).</li>
+</ol>
+
+<p>Proverite: UE-URLLC pinguje DN (10.17.30.10) kroz primarni UPF; na OVS-CORE spustite port <code>eth2</code> (<code>ip link set eth2 down</code>) i ponovite ping – odgovori i dalje stižu (kroz UPF-URLLC-2); pogledajte brojače grupe; vratite <code>eth2</code>. <em>Dodatno:</em> isti URLLC tok sa <code>select</code> grupom (raspodela po hash-u 5-torke na oba UPF-a) umesto <code>ff</code>.</p>
+
+<h3>Stranica Slices u Flowdeck-u</h3>
+<p>Rad sa pojedinačnim tokovima je dobar za razumevanje, ali operater razmišlja u slice-ovima. Flowdeck ima stranicu <b>Slices</b> (levi meni, ispod Hosts) gde se slice definiše jednim redom, a Flowdeck sam generiše grupe, metre i tokove. Polja slice-a:</p>
+<table>
+<tr><th>Polje</th><th>Značenje</th></tr>
+<tr><td>name</td><td>ime slice-a (slova, cifre, <code>_</code>, <code>-</code>)</td></tr>
+<tr><td>SST (+ SD)</td><td>tip slice-a: 1 eMBB, 2 URLLC, 3 MIoT; SD je opciona oznaka od 24 bita (6 heksadecimalnih cifara)</td></tr>
+<tr><td>priority</td><td>OpenFlow prioritet tokova slice-a</td></tr>
+<tr><td>DSCP</td><td>DSCP vrednost slice-a (0–63)</td></tr>
+<tr><td>UPF IP</td><td>IPv4 adresa UPF-a (<code>nw_dst</code>); tok poklapa i UDP port 2152 (GTP-U)</td></tr>
+<tr><td>max rate (+ burst)</td><td>najveća brzina u kbit/s; Flowdeck pravi metru sa <code>drop</code> bandom</td></tr>
+<tr><td>isolation + access ports</td><td>ako je uključeno, saobraćaj tog slice-a sa pristupnih portova ka UPF-ovima <em>drugih</em> slice-ova se odbacuje</td></tr>
+<tr><td>UPF ports</td><td>jedan ili dva izlazna porta: jedan = <code>output</code>, dva = grupa (<code>ff</code> ili <code>select</code>)</td></tr>
+</table>
+
+<div class="placeholder">Ovde ide screenshot stranice Slices (tabela slice-ova sa poljima iz gornje tabele i statusom po slice-u).</div>
+<p class="caption">Slika. Stranica Slices (screenshot se dodaje naknadno).</p>
+
+<p>Pomoću slice-ova mogu da se urade scenariji 1 i 2 odjednom na OVS-CORE: jedan slice po UE, sa DSCP-om (10 / 46 / 8), adresom UPF-a, ograničenjem brzine (eMBB 50000, mMTC 2000 kbit/s) i uključenom izolacijom. Pošto Flowdeck generiše tokove za GTP-U (UDP 2152), provere se rade UDP saobraćajem na port 2152.</p>

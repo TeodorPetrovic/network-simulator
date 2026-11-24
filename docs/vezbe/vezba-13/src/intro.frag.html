@@ -1,0 +1,41 @@
+<h3>1. 5G network slicing – pozadina</h3>
+
+<p>5G mreža ne pravi poseban fizički mrežni sloj za svaku uslugu. Umesto toga deli zajedničku infrastrukturu na <b>network slice-ove</b>: logičke mreže sa sopstvenim zahtevima na brzinu, kašnjenje i pouzdanost. Slice je identifikovan oznakom <b>S-NSSAI</b> (Single Network Slice Selection Assistance Information). Ona ima dva dela: <b>SST</b> (Slice/Service Type, 8 bita, tip slice-a) i opcioni <b>SD</b> (Slice Differentiator, 24 bita) koji razlikuje više slice-ova istog tipa (na primer dva eMBB kupca). Svaka PDU sesija korisnika vezana je za tačno jedan S-NSSAI. U ovoj vežbi se koriste tri standardizovana tipa (3GPP TS 23.501):</p>
+
+<table>
+<tr><th>SST</th><th>Ime</th><th>Čemu služi</th></tr>
+<tr><td>1</td><td>eMBB (enhanced Mobile Broadband)</td><td>velika propusnost: video, širok internet, AR/VR</td></tr>
+<tr><td>2</td><td>URLLC (Ultra-Reliable Low-Latency)</td><td>industrijska automatizacija, vozila: malo kašnjenje, visoka pouzdanost</td></tr>
+<tr><td>3</td><td>MIoT / mMTC (massive IoT)</td><td>mnogo malih, često „usnulih“ uređaja (senzori)</td></tr>
+</table>
+
+<p><b>Korisnička ravan.</b> Putanja je UE – radio (Uu) – GNB – N3 – UPF – N6 – data mreža (DN). <b>UE</b> je korisnički uređaj, <b>GNB</b> je 5G bazna stanica. <b>UPF</b> (User Plane Function) je funkcija jezgra koja prosleđuje korisnički saobraćaj; uobičajena je šema <em>UPF po slice-u</em>, pa se eMBB video i URLLC kontrola nikada ne mešaju. Interfejsi: <b>N3</b> je GNB – UPF i nosi <b>GTP-U</b> (GPRS Tunnelling Protocol, user plane) kao UDP saobraćaj na portu <b>2152</b>: spoljni IP/UDP zaglavlje nosi mreža, a unutar je korisnički paket. <b>N6</b> je UPF – DN, običan IP bez tunela. <b>N2</b> (GNB – AMF, kontrola) i <b>N4</b> (SMF – UPF, PFCP) su kontrolna ravan i u ovom labu ne postoje; transportnu mrežu zanima samo N3 i N6. U Lab 17 GNB ne gradi pravi GTP stek: usmerava pakete, postavlja DSCP na spoljnom IP zaglavlju, a UE i UPF razmenjuju UDP/2152, što je dovoljno da OpenFlow poklopi ista polja kao pravi N3 ruter.</p>
+
+<p><b>Kako se slice vidi u transportu.</b> Slice ID (S-NSSAI) ne putuje u paketu kroz transport, pa operater slice mapira na nešto što mreža ispod može da klasifikuje: (1) <b>adresa UPF-a</b> (odredišna IP adresa N3 saobraćaja je sam slice), (2) <b>DSCP</b> (6 bita u IP zaglavlju koje označavaju klasu usluge; gNB/SMF kopiraju 5QI u DSCP), (3) VLAN ili MPLS/SR putanja (ovde se ne koristi). U ovom labu: eMBB DSCP 10 (AF11), URLLC DSCP 46 (EF), mMTC DSCP 8 (CS1).</p>
+
+<p><b>QoS: 5QI i AMBR.</b> <b>5QI</b> (5G QoS Identifier) je oznaka klase toka u 5G: koliko kašnjenja je dozvoljeno (PDB) i koliko grešaka (PER). Tokovi koji nemaju garantovanu brzinu (non-GBR, 5QI 9 je tipičan internet) ograničavaju se zbirnim <b>AMBR</b> (Aggregate Maximum Bit Rate); tokovi sa garantovanom brzinom (GBR, 5QI 82–87 za automatizaciju sa vrlo malim kašnjenjem) imaju GFBR/MFBR. Prevod u OpenFlow:</p>
+
+<table>
+<tr><th>5G pojam</th><th>OpenFlow objekat</th><th>Scenarij</th></tr>
+<tr><td>izolacija slice-a</td><td>tokovi: poklapanje <code>ip_dscp</code> + <code>nw_dst</code>, table-miss <code>drop</code></td><td>1</td></tr>
+<tr><td>AMBR (najveća brzina)</td><td>metar (<code>meter</code>) sa band-om <code>drop</code></td><td>2</td></tr>
+<tr><td>5QI prioritet / PDB</td><td>queue + <code>set_queue</code> (niži broj = prvi na redu)</td><td>2</td></tr>
+<tr><td>redundantna putanja</td><td>grupa <code>ff</code> (<code>watch_port</code>) ili <code>select</code> (hash)</td><td>3</td></tr>
+</table>
+
+<h3>2. OpenFlow dodaci iz ove vežbe</h3>
+<p>Ova vežba nadograđuje Vežbu 12 (tokovi, <code>priority</code>, match + actions, meter i group). Novo je sledeće:</p>
+<ul>
+<li><code>ip_dscp=N</code> poklapa DSCP; <code>ovs-ofctl dump-flows</code> ga prikazuje kao <code>nw_tos</code> (DSCP × 4).</li>
+<li><code>ovs-ofctl add-flows most -</code> čita više tokova sa standardnog ulaza, jedan po redu.</li>
+<li><b>Metar:</b> <code>add-meter most meter=1,kbps,burst,stats,band=type=drop,rate=R,burst_size=B</code>; tok ga zove <code>meter:1</code> pre <code>NORMAL</code>/<code>output</code>.</li>
+<li><b>Grupa:</b> <code>add-group most group_id=N,type=ff|select,bucket=…</code>; tok je zove <code>group:N</code>. <code>ff</code> = fast failover (prvi bucket čiji je <code>watch_port</code> živ), <code>select</code> = raspodela hash-om polja iz <code>fields(…)</code>. <code>mod_dl_dst</code> i <code>mod_nw_dst</code> prepravljaju odredišni MAC i IP.</li>
+<li><code>set_queue:N</code> bira queue N na izlaznom portu.</li>
+<li><code>tc qdisc … netem delay D J loss P</code> na hostu emulira radio: kašnjenje D sa jitter-om J i gubitak P.</li>
+</ul>
+
+<h3>3. Dva načina povezivanja Flowdeck-a sa switch-em</h3>
+<p>Isti obrazac kao u Vežbi 12. Flowdeck uvek sam otvara vezu; switch sluša (<code>ovs-vsctl set-manager ptcp:6640</code>, <code>set-controller main-net ptcp:6653</code>). <b>Pasivno</b>: Settings → Automatic discovery, mreža 10.17.0.0/24, Scan network now; Flowdeck nalazi switch-eve koji slušaju. <b>Eksplicitno</b>: Switches → Add switch, Over the network, IP adresa i most <code>main-net</code>. Pre Sync-a uvek ostavite pravilo koje ne odseca upravljački saobraćaj (<code>NORMAL</code> ili izričita dozvola): Sync zamenjuje celu tabelu tokova.</p>
+
+<h3>4. Šta donosi 6G (kratak pregled)</h3>
+<p>ITU-R IMT-2030 (Preporuka M.2160) je okvir koji industrija zove 6G. Slicing u 5G je „dodat“ na zajedničko jezgro; u 6G se slice proučava kao prvoklasan proizvod: API kojim se traži izolacija, dozvoljeno kašnjenje, čak i kvota za senzorsku funkciju, a ne samo 5QI. Očekuje se AI-native RAN i jezgro, gde zatvorena petlja mašinskog učenja (a ne statične 5QI tabele) odlučuje o prijemu slice-a i izolaciji anomalija; kontroler poput Flowdeck-a je mesto u koje bi ta petlja upisivala željeno stanje. Nove frekvencije (sub-THz oko 100 GHz–1 THz i „gornji srednji opseg“ 7–24 GHz) menjaju radio, a ne N3 zaglavlje: transport mora da nosi deblji eMBB slice i strožiji URLLC. Integrisano očitavanje i komunikacija (ISAC) uvodi novi tip slice-a (senzorika kao usluga) sa svojom izolacijom, a satelitski i ne-3GPP pristup pridružuju se istom slice-u (dva N3 puta, što je rođak failover grupe iz scenarija 3). Ništa od toga se ne implementira u ovoj vežbi; ovde se vežbaju tri OpenFlow mehanizma (poklapanje/drop, metar/queue, grupa) koji su istog tipa kao oni koji će i 6G transportu trebati, samo još dublje u nameri (intent) i senzorici.</p>
