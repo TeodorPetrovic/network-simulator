@@ -1,0 +1,24 @@
+{
+  "format": "flowdeck/v1",
+  "groups": [],
+  "meters": [
+    {
+      "meter_id": 1,
+      "flags": ["kbps", "stats"],
+      "bands": [{ "type": "drop", "rate": 1000 }]
+    },
+    {
+      "meter_id": 2,
+      "flags": ["kbps", "burst", "stats"],
+      "bands": [{ "type": "drop", "rate": 2000, "burst_size": 2000 }]
+    }
+  ],
+  "flows": [
+    {
+      "table": 0,
+      "priority": 0,
+      "match": {},
+      "actions": [{ "type": "normal" }]
+    }
+  ]
+}
