@@ -186,14 +186,15 @@ meter:2 flow_count:1 packet_in_count:469 byte_in_count:1761225 bands:
 
 <p><code>packet_in_count</code> je sve što je ušlo u metar; <code>bands:0 packet_count</code> je to što je drop band bacio. Meter 1 ima flow_count=3 jer ga zovu tri toka.</p>
 
+<p>Na OVS 2.17 <code>del-meter</code> pa novi <code>add-meter</code> sa istim ID ostavi tok bez metra (saobraćaj ide punom brzinom). Limit se menja naredbom <code>mod-meter</code>.</p>
+
 <p class="dev"><b>OVS1</b></p>
-<pre data-dev="ovs1"><code>ovs-ofctl -O OpenFlow13 del-meter main-net meter=2
-ovs-ofctl -O OpenFlow13 add-meter main-net \
+<pre data-dev="ovs1"><code>ovs-ofctl -O OpenFlow13 mod-meter main-net \
   meter=2,kbps,burst,stats,band=type=drop,rate=8000,burst_size=4000</code></pre>
 
 <p class="dev"><b>PC1</b></p>
-<pre data-dev="pc1"><code>iperf3 -c 10.0.0.31 -p 5201 -t 3</code></pre>
-<pre class="out"><code>[SUM] receiver Bitrate oko 8 Mbits/sec (burst na početku malo iznad)</code></pre>
+<pre data-dev="pc1"><code>iperf3 -c 10.0.0.31 -p 5201 -t 3 -b 12M</code></pre>
+<pre class="out"><code>receiver Bitrate oko 8 Mbits/sec (ispod -b 12M, iznad prethodnih ~2 Mbit/s)</code></pre>
 
 <p>Posle podizanja limita iperf raste sa ~2 na ~8 Mbit/s.</p>
 
@@ -264,7 +265,7 @@ ovs-ofctl -O OpenFlow13 add-flow main-net \
 
 <p class="dev"><b>PC1</b></p>
 <pre data-dev="pc1"><code>ping -c 4 -W 2 10.0.0.31
-iperf3 -c 10.0.0.31 -p 5201 -t 2 -P 4 -b 3M</code></pre>
+iperf3 -c 10.0.0.31 -p 5201 -t 2 -P 4 -b 1M</code></pre>
 <pre class="out"><code>4 packets transmitted, 4 packets received, 0% packet loss
 iperf Done. (4 paralelna toka, svaki do 3 Mbit/s)</code></pre>
 

@@ -32,23 +32,40 @@ def check(name, ok, detail=""):
     print(f"CHECK {'PASS' if ok else 'FAIL'}: {name} {detail}")
 
 
+def ensure_iperf():
+    exec_sh(
+        CONTAINERS["db"],
+        "killall iperf3 2>/dev/null; sleep 0.2; iperf3 -s -p 5201 -D",
+        check=False,
+    )
+
+
 def run(dev, cmd, timeout=90):
-    ctr = CONTAINERS[dev]
-    shell = "bash" if dev.startswith("ovs") else "sh"
     import subprocess
 
-    p = subprocess.run(
-        ["docker", "exec", ctr, shell, "-c", cmd],
-        capture_output=True,
-        text=True,
-        timeout=timeout,
-    )
-    text = (p.stdout or "") + (p.stderr or "")
+    ctr = CONTAINERS[dev]
+    shell = "bash" if dev.startswith("ovs") else "sh"
+    if "iperf3 -c" in cmd:
+        ensure_iperf()
+        timeout = max(timeout, 25)
+    try:
+        p = subprocess.run(
+            ["docker", "exec", ctr, shell, "-c", cmd],
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+        )
+        text = (p.stdout or "") + (p.stderr or "")
+        rc = p.returncode
+    except subprocess.TimeoutExpired as exc:
+        text = ((exc.stdout or b"") + (exc.stderr or b"")).decode("utf8", "replace")
+        text += "\nTIMEOUT"
+        rc = 124
     print(f"[{dev}]$ {cmd}")
     if text.strip():
         print(text.rstrip())
-    print(f"(rc={p.returncode})")
-    return p.returncode, text
+    print(f"(rc={rc})")
+    return rc, text
 
 
 def parse_blocks(src: str):
@@ -163,17 +180,22 @@ def main():
 
         joined = "\n".join(o for _, _, _, o in sec_out)
         if title.startswith("Scenarij 1 – provera"):
-            pc1 = last_out(sec_out, lambda d, c: d == "pc1" and "curl" in c)
-            # pc1 block has several cmds; collect all pc1
-            pc1all = "\n".join(o for d, c, r, o in sec_out if d == "pc1")
-            pc2all = "\n".join(o for d, c, r, o in sec_out if d == "pc2")
-            weball = "\n".join(o for d, c, r, o in sec_out if d == "web")
-            check("S1 PC1 ping WEB ok", ping_ok(pc1all), pc1all[-180:])
-            check("S1 PC1 curl WEB web-ok", "web-ok" in pc1all, pc1all[-120:])
-            check("S1 PC1 cannot open DB 5432", "timed out" in pc1all or "failed" in pc1all)
-            check("S1 PC2 ping WEB ok", ping_ok(pc2all))
-            check("S1 PC2 ping DB denied", ping_fail(pc2all))
-            check("S1 PC2 HTTP WEB denied", "000" in pc2all or "timed out" in pc2all.lower())
+            def cmd_out(dev, pred):
+                return "\n".join(o for d, c, r, o in sec_out if d == dev and pred(c))
+
+            pc1_web = cmd_out("pc1", lambda c: "ping" in c and "10.0.0.21" in c)
+            pc1_curl = cmd_out("pc1", lambda c: "curl" in c)
+            pc1_nc = cmd_out("pc1", lambda c: "nc " in c)
+            pc2_web = cmd_out("pc2", lambda c: "ping" in c and "10.0.0.21" in c)
+            pc2_db = cmd_out("pc2", lambda c: "ping" in c and "10.0.0.31" in c)
+            pc2_http = cmd_out("pc2", lambda c: "curl" in c)
+            weball = cmd_out("web", lambda c: True)
+            check("S1 PC1 ping WEB ok", ping_ok(pc1_web), pc1_web[-180:])
+            check("S1 PC1 curl WEB web-ok", "web-ok" in pc1_curl, pc1_curl[-120:])
+            check("S1 PC1 cannot open DB 5432", "timed out" in pc1_nc or "failed" in pc1_nc)
+            check("S1 PC2 ping WEB ok", ping_ok(pc2_web))
+            check("S1 PC2 ping DB denied", ping_fail(pc2_db), pc2_db[-180:])
+            check("S1 PC2 HTTP WEB denied", "000" in pc2_http or "timed out" in pc2_http.lower())
             check("S1 WEB opens DB 5432", "succeeded" in weball)
             dumps = last_out(sec_out, lambda d, c: "dump-flows" in c)
             check("S1 drop flow present", "actions=drop" in dumps)
@@ -209,7 +231,11 @@ def main():
                     check("S2 iperf before meter >= 10 Mbit", rates[0] >= 10, rates)
                     check("S2 iperf after meter 2 ~2 Mbit", 0.4 <= rates[1] <= 6.0, rates)
                 if len(rates) >= 3:
-                    check("S2 iperf after raise > after 2M", rates[2] > rates[1] + 1, rates)
+                    check(
+                        "S2 iperf after raise between 5 and 13 Mbit",
+                        5.0 <= rates[2] <= 13.5,
+                        rates,
+                    )
 
         if title.startswith("Scenarij 3 – RSTP"):
             rstp3 = last_out(sec_out, lambda d, c: d == "ovs3" and "rstp/show" in c)
