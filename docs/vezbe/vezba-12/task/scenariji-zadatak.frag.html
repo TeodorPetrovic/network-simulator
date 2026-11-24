@@ -65,7 +65,7 @@
 
 <h3>Scenarij 1 – allow / deny servisa (više table-a)</h3>
 
-<p>Firma „Podrum“ ima dva radna mesta iza OVS1: PC1 je administrator, PC2 je pripravnik. WEB je javni sajt, DB je baza porudžbina. Politika na ivici (OVS1) glasi: administrator sme da otvara HTTP ka WEB-u i da pinguje bilo koga; pripravnik sme samo da pinguje WEB (provera da li sajt „živi“); bazu na tcp/5432 sme da otvori samo WEB (aplikacioni nalog), niko drugi. Sve ostalo se odbacuje. ARP mora da radi, a odgovori na već odobrene veze (povratni paketi) ne smeju da padnu na listu zabrana.</p>
+<p>Firma „Podrum“ ima dva radna mesta iza OVS1: PC1 je administrator, PC2 je pripravnik. WEB je javni sajt, DB je baza porudžbina. Politika na edge switchu (OVS1) glasi: administrator sme da otvara HTTP ka WEB-u i da pinguje bilo koga; pripravnik sme samo da pinguje WEB (provera da li sajt „živi“); bazu na tcp/5432 sme da otvori samo WEB (aplikacioni nalog), niko drugi. Sve ostalo se odbacuje. ARP mora da radi, a odgovori na već odobrene veze (povratni paketi) ne smeju da padnu na listu zabrana.</p>
 
 <ol>
 <li>Na OVS1 uključite OpenFlow 1.3 ako već nije. Table 0 neka <em>klasifikuje</em>: ARP ide kao običan L2 switch; novi IPv4 paket se prvo predaje conntrack-u; već uspostavljen i njemu srodan saobraćaj (established / related) se propušta; sve ostalo ide u table 1. Table 1 je access lista iz politike iznad, sa drop na dnu. Objasnite svako novo polje i akciju pre nego što ih upišete.</li>

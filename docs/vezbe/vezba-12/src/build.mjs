@@ -46,20 +46,23 @@ const addCmd = (label, text) => {
   if (last && last.cmds && last.label === label) last.cmds.push(text);
   else items.push({ label, cmds: [text] });
 };
-for (const m of sol.matchAll(/<h3[^>]*>[\s\S]*?<\/h3>|<p[^>]*>[\s\S]*?<\/p>|<pre class="out"><code>([\s\S]*?)<\/code><\/pre>|<pre([^>]*)><code>([\s\S]*?)<\/code><\/pre>/g)) {
+for (const m of sol.matchAll(/<h3[^>]*>[\s\S]*?<\/h3>|<p(?:\s[^>]*)?>[\s\S]*?<\/p>|<pre class="out"[^>]*>[\s\S]*?<\/pre>|<pre([^>]*)><code>([\s\S]*?)<\/code><\/pre>/g)) {
   const t = m[0];
   if (t.startsWith('<h3')) { items.push({ h: t.replace(/<h3/, '<h3 class="ph"') }); curLabel = null; }
-  else if (t.startsWith('<p')) {
+  else if (t.startsWith('<p>') || t.startsWith('<p ')) {
     const sm = /<(?:strong|b)>([^<]*)<\/(?:strong|b)>/.exec(t);
     if (sm) curLabel = sm[1];
-  } else if (t.startsWith('<pre class="out">')) {
-    const mm = /^([\w.-]+)[#$>] (.+)$/.exec(unesc(m[1]).split('\n')[0]);
-    if (mm) { curLabel = mm[1]; addCmd(mm[1], esc(mm[2])); }
+  } else if (t.startsWith('<pre class="out"')) {
+    continue;
   } else {
-    const dm = /data-dev="([^"]*)"/.exec(m[2] || '');
+    const dm = /data-dev="([^"]*)"/.exec(m[1] || '');
+    const body = m[2] || '';
+    const trimmed = unesc(body).trim();
+    if (trimmed.startsWith('{')) continue;
     const DEV = { ovs1: 'OVS1', ovs2: 'OVS2', ovs3: 'OVS3', pc1: 'PC1', pc2: 'PC2', web: 'WEB', db: 'DB', flowdeck: 'FLOWDECK', curl: 'FLOWDECK' };
     if (dm) curLabel = dm[1].split(' ').map((d) => DEV[d] || d).join(' i ');
-    addCmd(curLabel, m[3]);
+    else if (trimmed.startsWith('curl')) curLabel = 'FLOWDECK';
+    addCmd(curLabel, body);
   }
 }
 for (const it of items) {
@@ -79,9 +82,12 @@ const browser = await chromium.launch({ executablePath: '/home/teodor/.cache/ms-
 for (const [file, parts] of Object.entries(docs)) {
   let body = parts.map((p) => (p === cover ? p : `<section class="page">${p}</section>`)).join('\n');
   let fig = 0;
-  body = body.replace(/(<p class="caption">Slika )\d*\.?/g, (_, pre) => `${pre}${++fig}.`);
-  const imgRoot = path.join(root, 'img');
-  body = body.replace(/src="img\//g, `src="file://${imgRoot}/`);
+  body = body.replace(/(<p class="caption">Slika)\s*\d*\.?\s*/g, (_, pre) => `${pre} ${++fig}. `);
+  body = body.replace(/src="img\/([^"]+)"/g, (_, name) => {
+    const p = path.join(root, 'img', name);
+    const b64 = fs.readFileSync(p).toString('base64');
+    return `src="data:image/png;base64,${b64}"`;
+  });
   checkPre(body, file);
   const html = `<!doctype html><html lang="sr"><head><meta charset="utf-8"><title>Vežba 12</title><style>${css}</style></head><body>${body}</body></html>`;
   fs.writeFileSync(path.join(here, 'build.html'), html);
