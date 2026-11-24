@@ -1,0 +1,167 @@
+{
+  "format": "flowdeck/v1",
+  "slices": [
+    {
+      "name": "embb",
+      "sst": 1,
+      "sd": "000001",
+      "priority": 200,
+      "match": {
+        "dscp": 10,
+        "ip_dst": "10.17.0.21",
+        "udp_dst": 2152
+      },
+      "max_rate_kbps": 50000,
+      "burst": 50000,
+      "isolation": true,
+      "access_ports": [
+        "eth0"
+      ],
+      "upf_ports": [
+        "eth1"
+      ]
+    },
+    {
+      "name": "urllc",
+      "sst": 2,
+      "sd": "000002",
+      "priority": 300,
+      "match": {
+        "dscp": 46,
+        "ip_dst": "10.17.0.22",
+        "udp_dst": 2152
+      },
+      "isolation": true,
+      "access_ports": [
+        "eth0"
+      ],
+      "upf_ports": [
+        "eth2"
+      ]
+    },
+    {
+      "name": "mmtc",
+      "sst": 3,
+      "sd": "000003",
+      "priority": 100,
+      "match": {
+        "dscp": 8,
+        "ip_dst": "10.17.0.24",
+        "udp_dst": 2152
+      },
+      "max_rate_kbps": 2000,
+      "burst": 2000,
+      "isolation": true,
+      "access_ports": [
+        "eth0"
+      ],
+      "upf_ports": [
+        "eth3"
+      ]
+    }
+  ],
+  "flows": [
+    {
+      "table": 0,
+      "priority": 40000,
+      "match": {
+        "dl_type": "0x0806"
+      },
+      "actions": [
+        {
+          "type": "normal"
+        }
+      ]
+    },
+    {
+      "table": 0,
+      "priority": 35000,
+      "match": {
+        "dl_type": "0x0800",
+        "nw_src": "10.17.0.2",
+        "nw_dst": "10.17.0.252"
+      },
+      "actions": [
+        {
+          "type": "normal"
+        }
+      ]
+    },
+    {
+      "table": 0,
+      "priority": 35000,
+      "match": {
+        "dl_type": "0x0800",
+        "nw_src": "10.17.0.252",
+        "nw_dst": "10.17.0.2"
+      },
+      "actions": [
+        {
+          "type": "normal"
+        }
+      ]
+    },
+    {
+      "table": 0,
+      "priority": 10000,
+      "match": {
+        "in_port": "eth1"
+      },
+      "actions": [
+        {
+          "type": "output",
+          "value": "eth0"
+        }
+      ]
+    },
+    {
+      "table": 0,
+      "priority": 10000,
+      "match": {
+        "in_port": "eth2"
+      },
+      "actions": [
+        {
+          "type": "output",
+          "value": "eth0"
+        }
+      ]
+    },
+    {
+      "table": 0,
+      "priority": 10000,
+      "match": {
+        "in_port": "eth3"
+      },
+      "actions": [
+        {
+          "type": "output",
+          "value": "eth0"
+        }
+      ]
+    },
+    {
+      "table": 0,
+      "priority": 10000,
+      "match": {
+        "in_port": "eth4"
+      },
+      "actions": [
+        {
+          "type": "output",
+          "value": "eth0"
+        }
+      ]
+    },
+    {
+      "table": 0,
+      "priority": 0,
+      "match": {},
+      "actions": [
+        {
+          "type": "normal"
+        }
+      ]
+    }
+  ]
+}

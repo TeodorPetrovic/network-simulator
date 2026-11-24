@@ -1,0 +1,53 @@
+{
+  "format": "flowdeck/v1",
+  "groups": [],
+  "meters": [
+    {
+      "meter_id": 1,
+      "flags": ["kbps", "burst", "stats"],
+      "bands": [{ "type": "drop", "rate": 50000, "burst_size": 50000 }]
+    },
+    {
+      "meter_id": 2,
+      "flags": ["kbps", "burst", "stats"],
+      "bands": [{ "type": "drop", "rate": 2000, "burst_size": 2000 }]
+    }
+  ],
+  "flows": [
+    {
+      "table": 0,
+      "priority": 20000,
+      "match": { "dl_type": "0x0800", "ip_dscp": "10" },
+      "actions": [
+        { "type": "meter", "value": "1" },
+        { "type": "set_queue", "value": "1" },
+        { "type": "normal" }
+      ]
+    },
+    {
+      "table": 0,
+      "priority": 20000,
+      "match": { "dl_type": "0x0800", "ip_dscp": "8" },
+      "actions": [
+        { "type": "meter", "value": "2" },
+        { "type": "set_queue", "value": "2" },
+        { "type": "normal" }
+      ]
+    },
+    {
+      "table": 0,
+      "priority": 20000,
+      "match": { "dl_type": "0x0800", "ip_dscp": "46" },
+      "actions": [
+        { "type": "set_queue", "value": "0" },
+        { "type": "normal" }
+      ]
+    },
+    {
+      "table": 0,
+      "priority": 0,
+      "match": {},
+      "actions": [{ "type": "normal" }]
+    }
+  ]
+}

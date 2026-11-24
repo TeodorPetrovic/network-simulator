@@ -1,0 +1,599 @@
+{
+  "pass": 111,
+  "total": 111,
+  "checks": [
+    {
+      "name": "json/scenario-1-isolation.json equals docs/5g-slicing/json",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "json/scenario-3-ff.json equals docs/5g-slicing/json",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "json/scenario-3-select.json equals docs/5g-slicing/json",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "json/scenario-2-qos.json equals docs/5g-slicing/json",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "start state: OVS-CORE ports in br0",
+      "ok": true,
+      "detail": "eth0 eth1 eth2 eth3 eth4 "
+    },
+    {
+      "name": "rc=0 [gnb] tc qdisc show dev eth0",
+      "ok": true,
+      "detail": "5106998317449781105 | qdisc netem 8050: root refcnt 129 limit 1000 delay 2ms  1ms seed 8306321220867040298 | qdisc netem 8051: root refcnt 129 limit 1000 delay 40ms  10ms loss 1% seed 3764366357578049489 | "
+    },
+    {
+      "name": "output netem",
+      "ok": true,
+      "detail": "nt 129 limit 1000 delay 20ms  5ms loss 0.1% seed 15106998317449781105 | qdisc netem 8050: root refcnt 129 limit 1000 delay 2ms  1ms seed 8306321220867040298 | qdisc netem 8051: root refcnt 129 limit 1000 delay 40ms  10ms loss 1% seed 3764366357578049489 | "
+    },
+    {
+      "name": "rc=0 [ue-embb] ping -c 3 -W 2 10.17.0.21",
+      "ok": true,
+      "detail": "ms | 64 bytes from 10.17.0.21: seq=2 ttl=63 time=41.355 ms |  | --- 10.17.0.21 ping statistics --- | 3 packets transmitted, 3 packets received, 0% packet loss | round-trip min/avg/max = 41.355/57.655/82.035 ms | "
+    },
+    {
+      "name": "output base-embb",
+      "ok": true,
+      "detail": "4 bytes from 10.17.0.21: seq=1 ttl=63 time=49.575 ms | 64 bytes from 10.17.0.21: seq=2 ttl=63 time=41.355 ms |  | --- 10.17.0.21 ping statistics --- | 3 packets transmitted, 3 packets received, 0% packet loss | round-trip min/avg/max = 41.355/57.655/82.035 ms | "
+    },
+    {
+      "name": "rc=0 [ue-urllc] ping -c 3 -W 2 10.17.0.22",
+      "ok": true,
+      "detail": "59 ms | 64 bytes from 10.17.0.22: seq=2 ttl=63 time=5.669 ms |  | --- 10.17.0.22 ping statistics --- | 3 packets transmitted, 3 packets received, 0% packet loss | round-trip min/avg/max = 5.669/8.825/12.547 ms | "
+    },
+    {
+      "name": "output base-urllc",
+      "ok": true,
+      "detail": "ms | 64 bytes from 10.17.0.22: seq=1 ttl=63 time=8.259 ms | 64 bytes from 10.17.0.22: seq=2 ttl=63 time=5.669 ms |  | --- 10.17.0.22 ping statistics --- | 3 packets transmitted, 3 packets received, 0% packet loss | round-trip min/avg/max = 5.669/8.825/12.547 ms | "
+    },
+    {
+      "name": "rc=0 [ue-mmtc] ping -c 3 -W 2 10.17.0.24",
+      "ok": true,
+      "detail": " | 64 bytes from 10.17.0.24: seq=2 ttl=63 time=73.112 ms |  | --- 10.17.0.24 ping statistics --- | 3 packets transmitted, 3 packets received, 0% packet loss | round-trip min/avg/max = 73.112/107.262/163.455 ms | "
+    },
+    {
+      "name": "output base-mmtc",
+      "ok": true,
+      "detail": "bytes from 10.17.0.24: seq=1 ttl=63 time=85.220 ms | 64 bytes from 10.17.0.24: seq=2 ttl=63 time=73.112 ms |  | --- 10.17.0.24 ping statistics --- | 3 packets transmitted, 3 packets received, 0% packet loss | round-trip min/avg/max = 73.112/107.262/163.455 ms | "
+    },
+    {
+      "name": "rc=0 [ovs-agg] ovs-appctl -t ovsdb-server ovsdb-server/add-remote \\",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "rc=0 [ovs-core] ovs-appctl -t ovsdb-server ovsdb-server/add-remote \\",
+      "ok": true,
+      "detail": "netdev |         Port br2 |             Interface br2 |                 type: internal |     Bridge br0 |         datapath_type: netdev |         Port br0 |             Interface br0 |                 type: internal | "
+    },
+    {
+      "name": "output core-show",
+      "ok": true,
+      "detail": "e: internal |     Bridge br2 |         datapath_type: netdev |         Port br2 |             Interface br2 |                 type: internal |     Bridge br0 |         datapath_type: netdev |         Port br0 |             Interface br0 |                 type: internal | "
+    },
+    {
+      "name": "rc=0 [ue-embb] ping -c 2 -W 2 10.17.0.21 | grep transmitted",
+      "ok": true,
+      "detail": "2 packets transmitted, 2 packets received, 0% packet loss | "
+    },
+    {
+      "name": "output after-mainnet",
+      "ok": true,
+      "detail": "2 packets transmitted, 2 packets received, 0% packet loss | "
+    },
+    {
+      "name": "rc=0 [ovs-agg] cat >> /etc/network/interfaces << 'EOF'",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "rc=0 [ovs-core] cat >> /etc/network/interfaces << 'EOF'",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "rc=0 [flowdeck] ping -c 2 -W 2 10.17.0.251 | grep transmitted",
+      "ok": true,
+      "detail": "packets transmitted, 2 packets received, 0% packet loss | 10.17.0.251 (10.17.0.251:6640) open | 10.17.0.251 (10.17.0.251:6653) open | 10.17.0.252 (10.17.0.252:6640) open | 10.17.0.252 (10.17.0.252:6653) open | "
+    },
+    {
+      "name": "output fd-reach",
+      "ok": true,
+      "detail": "2 packets transmitted, 2 packets received, 0% packet loss | 10.17.0.251 (10.17.0.251:6640) open | 10.17.0.251 (10.17.0.251:6653) open | 10.17.0.252 (10.17.0.252:6640) open | 10.17.0.252 (10.17.0.252:6653) open | "
+    },
+    {
+      "name": "screenshot add-switch",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "explicit POST /switches 201",
+      "ok": true,
+      "detail": "{'id': 'b9827c34-39c8-46f5-9205-313e4fd81720', 'name': 'OVS-CORE', 'container': 'tcp:10.17.0.252', 'bridge': 'main-net', 'status': 'unknown', 'access': 'remote', 'address': '10.17.0.252'}"
+    },
+    {
+      "name": "explicit remote tcp:10.17.0.252",
+      "ok": true,
+      "detail": "{'id': 'b9827c34-39c8-46f5-9205-313e4fd81720', 'name': 'OVS-CORE', 'container': 'tcp:10.17.0.252', 'bridge': 'main-net', 'status': 'unknown', 'access': 'remote', 'address': '10.17.0.252'}"
+    },
+    {
+      "name": "explicit connect OVS-CORE",
+      "ok": true,
+      "detail": "{'status': 'connected', 'last_seen': '1795548946'}"
+    },
+    {
+      "name": "screenshot discovery (UI scan 10.17.0.0/24)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "scan added OVS-AGG, OVS-CORE not duplicated",
+      "ok": true,
+      "detail": "['10.17.0.251 (main-net)', 'OVS-CORE']"
+    },
+    {
+      "name": "connect ovs-agg",
+      "ok": true,
+      "detail": "{'status': 'connected', 'last_seen': '1795548949'}"
+    },
+    {
+      "name": "connect ovs-core",
+      "ok": true,
+      "detail": "{'status': 'connected', 'last_seen': '1795548949'}"
+    },
+    {
+      "name": "screenshot switches",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "rc=0 [ovs-core] ovs-ofctl -O OpenFlow13 del-flows main-net",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "rc=0 [ue-embb] ping -c 3 -W 2 10.17.0.21 | grep transmitted",
+      "ok": true,
+      "detail": "ved, 0% packet loss | 3 packets transmitted, 0 packets received, 100% packet loss | 3 packets transmitted, 0 packets received, 100% packet loss | 3 packets transmitted, 0 packets received, 100% packet loss | "
+    },
+    {
+      "name": "output s1-embb",
+      "ok": true,
+      "detail": "3 packets transmitted, 3 packets received, 0% packet loss | 3 packets transmitted, 0 packets received, 100% packet loss | 3 packets transmitted, 0 packets received, 100% packet loss | 3 packets transmitted, 0 packets received, 100% packet loss | "
+    },
+    {
+      "name": "rc=0 [ue-urllc] ping -c 3 -W 2 10.17.0.22 | grep transmitted",
+      "ok": true,
+      "detail": "3 packets transmitted, 3 packets received, 0% packet loss | 3 packets transmitted, 0 packets received, 100% packet loss | "
+    },
+    {
+      "name": "output s1-urllc",
+      "ok": true,
+      "detail": "3 packets transmitted, 3 packets received, 0% packet loss | 3 packets transmitted, 0 packets received, 100% packet loss | "
+    },
+    {
+      "name": "rc=0 [ue-mmtc] ping -c 3 -W 2 10.17.0.24 | grep transmitted",
+      "ok": true,
+      "detail": "3 packets transmitted, 3 packets received, 0% packet loss | 3 packets transmitted, 0 packets received, 100% packet loss | "
+    },
+    {
+      "name": "output s1-mmtc",
+      "ok": true,
+      "detail": "3 packets transmitted, 3 packets received, 0% packet loss | 3 packets transmitted, 0 packets received, 100% packet loss | "
+    },
+    {
+      "name": "rc=0 [ue-embb] iperf3 -c 10.17.0.21 -u -p 2152 -t 2 -b 2M -f m | tail -4",
+      "ok": true,
+      "detail": "[  5]   0.00-2.00   sec   489 KBytes  2.00 Mbits/sec  0.000 ms  0/346 (0%)  sender | [  5]   0.00-2.04   sec   486 KBytes  1.96 Mbits/sec  3.771 ms  1/345 (0.29%)  receiver |  | iperf Done. | "
+    },
+    {
+      "name": "output s1-udp",
+      "ok": true,
+      "detail": "[  5]   0.00-2.00   sec   489 KBytes  2.00 Mbits/sec  0.000 ms  0/346 (0%)  sender | [  5]   0.00-2.04   sec   486 KBytes  1.96 Mbits/sec  3.771 ms  1/345 (0.29%)  receiver |  | iperf Done. | "
+    },
+    {
+      "name": "rc=0 [ovs-core] ovs-ofctl -O OpenFlow13 --names dump-flows main-net | \\",
+      "ok": true,
+      "detail": "es=294, priority=10000,in_port=eth3 actions=output:eth0 |  table=0, n_packets=0, n_bytes=0, priority=10000,in_port=eth4 actions=output:eth0 |  table=0, n_packets=16, n_bytes=1540, priority=0 actions=drop | "
+    },
+    {
+      "name": "output s1-dump",
+      "ok": true,
+      "detail": "2 actions=output:eth0 |  table=0, n_packets=3, n_bytes=294, priority=10000,in_port=eth3 actions=output:eth0 |  table=0, n_packets=0, n_bytes=0, priority=10000,in_port=eth4 actions=output:eth0 |  table=0, n_packets=16, n_bytes=1540, priority=0 actions=drop | "
+    },
+    {
+      "name": "rc=0 [ovs-core] ovs-ofctl -O OpenFlow13 del-flows main-net",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "UI import scenario-1-isolation.json on ovs-core",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "rc=0 [ovs-core] ovs-ofctl -O OpenFlow13 --names dump-flows main-net | \\",
+      "ok": true,
+      "detail": ", priority=10000,in_port=eth2 actions=output:eth0 |  table=0, priority=10000,in_port=eth1 actions=output:eth0 |  table=0, priority=10000,in_port=eth3 actions=output:eth0 |  table=0, priority=0 actions=drop | "
+    },
+    {
+      "name": "output s1-fd-dump",
+      "ok": true,
+      "detail": "ty=10000,in_port=eth4 actions=output:eth0 |  table=0, priority=10000,in_port=eth2 actions=output:eth0 |  table=0, priority=10000,in_port=eth1 actions=output:eth0 |  table=0, priority=10000,in_port=eth3 actions=output:eth0 |  table=0, priority=0 actions=drop | "
+    },
+    {
+      "name": "rc=0 [ue-embb] ping -c 3 -W 2 10.17.0.21 | grep transmitted",
+      "ok": true,
+      "detail": "3 packets transmitted, 3 packets received, 0% packet loss | 3 packets transmitted, 0 packets received, 100% packet loss | "
+    },
+    {
+      "name": "output s1-fd-ping",
+      "ok": true,
+      "detail": "3 packets transmitted, 3 packets received, 0% packet loss | 3 packets transmitted, 0 packets received, 100% packet loss | "
+    },
+    {
+      "name": "Flowdeck still connected to ovs-agg",
+      "ok": true,
+      "detail": "{'id': '5cf0f9cc-7e95-41e2-8d75-df9ca3d414d3', 'name': '10.17.0.251 (main-net)', 'container': 'tcp:10.17.0.251', 'bridge': 'main-net', 'status': 'connected', 'access': 'remote', 'address': '10.17.0.251'}"
+    },
+    {
+      "name": "Flowdeck still connected to ovs-core",
+      "ok": true,
+      "detail": "{'id': 'b9827c34-39c8-46f5-9205-313e4fd81720', 'name': 'OVS-CORE', 'container': 'tcp:10.17.0.252', 'bridge': 'main-net', 'status': 'connected', 'access': 'remote', 'address': '10.17.0.252'}"
+    },
+    {
+      "name": "FLOWDECK reaches OVS-CORE .252",
+      "ok": true,
+      "detail": "2 packets transmitted, 2 packets received, 0% packet loss | "
+    },
+    {
+      "name": "rc=0 [ue-embb] iperf3 -c 10.17.0.21 -u -b 100M -p 5201 -t 6 -f m | tail -4",
+      "ok": true,
+      "detail": "[  5]   0.00-6.00   sec  71.5 MBytes   100 Mbits/sec  0.000 ms  0/51803 (0%)  sender | [  5]   0.00-6.04   sec  71.4 MBytes  99.2 Mbits/sec  2.469 ms  77/51793 (0.15%)  receiver |  | iperf Done. | "
+    },
+    {
+      "name": "output s2-base",
+      "ok": true,
+      "detail": "[  5]   0.00-6.00   sec  71.5 MBytes   100 Mbits/sec  0.000 ms  0/51803 (0%)  sender | [  5]   0.00-6.04   sec  71.4 MBytes  99.2 Mbits/sec  2.469 ms  77/51793 (0.15%)  receiver |  | iperf Done. | "
+    },
+    {
+      "name": "rc=0 [ovs-agg] ovs-ofctl -O OpenFlow13 del-flows main-net",
+      "ok": true,
+      "detail": "OFPST_METER_CONFIG reply (OF1.3) (xid=0x2): | meter=1 kbps burst stats bands= | type=drop rate=50000 burst_size=50000 |  | meter=2 kbps burst stats bands= | type=drop rate=2000 burst_size=2000 | "
+    },
+    {
+      "name": "output s2-meters",
+      "ok": true,
+      "detail": "OFPST_METER_CONFIG reply (OF1.3) (xid=0x2): | meter=1 kbps burst stats bands= | type=drop rate=50000 burst_size=50000 |  | meter=2 kbps burst stats bands= | type=drop rate=2000 burst_size=2000 | "
+    },
+    {
+      "name": "rc=0 [ue-embb] iperf3 -c 10.17.0.21 -u -b 100M -p 5201 -t 6 -f m | tail -4",
+      "ok": true,
+      "detail": "[  5]   0.00-6.00   sec  71.5 MBytes   100 Mbits/sec  0.000 ms  0/51793 (0%)  sender | [  5]   0.00-6.04   sec  40.5 MBytes  56.3 Mbits/sec  3.130 ms  22434/51793 (43%)  receiver |  | iperf Done. | "
+    },
+    {
+      "name": "output s2-embb",
+      "ok": true,
+      "detail": "[  5]   0.00-6.00   sec  71.5 MBytes   100 Mbits/sec  0.000 ms  0/51793 (0%)  sender | [  5]   0.00-6.04   sec  40.5 MBytes  56.3 Mbits/sec  3.130 ms  22434/51793 (43%)  receiver |  | iperf Done. | "
+    },
+    {
+      "name": "rc=0 [ue-mmtc] iperf3 -c 10.17.0.24 -u -b 100M -p 5201 -t 6 -f m | tail -4",
+      "ok": true,
+      "detail": "[  5]   0.00-6.00   sec  71.5 MBytes   100 Mbits/sec  0.000 ms  0/51797 (0%)  sender | [  5]   0.00-6.07   sec  1.62 MBytes  2.24 Mbits/sec  8.261 ms  50467/51641 (98%)  receiver |  | iperf Done. | "
+    },
+    {
+      "name": "output s2-mmtc",
+      "ok": true,
+      "detail": "[  5]   0.00-6.00   sec  71.5 MBytes   100 Mbits/sec  0.000 ms  0/51797 (0%)  sender | [  5]   0.00-6.07   sec  1.62 MBytes  2.24 Mbits/sec  8.261 ms  50467/51641 (98%)  receiver |  | iperf Done. | "
+    },
+    {
+      "name": "rc=0 [ue-urllc] iperf3 -c 10.17.0.22 -u -b 100M -p 5201 -t 6 -f m | tail -4",
+      "ok": true,
+      "detail": "[  5]   0.00-6.00   sec  71.5 MBytes   100 Mbits/sec  0.000 ms  0/51804 (0%)  sender | [  5]   0.00-6.01   sec  71.5 MBytes  99.9 Mbits/sec  0.733 ms  2/51804 (0.0039%)  receiver |  | iperf Done. | "
+    },
+    {
+      "name": "output s2-urllc",
+      "ok": true,
+      "detail": "[  5]   0.00-6.00   sec  71.5 MBytes   100 Mbits/sec  0.000 ms  0/51804 (0%)  sender | [  5]   0.00-6.01   sec  71.5 MBytes  99.9 Mbits/sec  0.733 ms  2/51804 (0.0039%)  receiver |  | iperf Done. | "
+    },
+    {
+      "name": "rc=0 [ovs-agg] ovs-ofctl -O OpenFlow13 meter-stats main-net",
+      "ok": true,
+      "detail": "actions=meter:2,set_queue:2,NORMAL |  table=0, n_packets=48266, n_bytes=71903696, priority=20000,ip,nw_tos=184 actions=set_queue:0,NORMAL |  table=0, n_packets=58, n_bytes=9069, priority=0 actions=NORMAL | "
+    },
+    {
+      "name": "output s2-stats",
+      "ok": true,
+      "detail": "31, n_bytes=76458051, priority=20000,ip,nw_tos=32 actions=meter:2,set_queue:2,NORMAL |  table=0, n_packets=48266, n_bytes=71903696, priority=20000,ip,nw_tos=184 actions=set_queue:0,NORMAL |  table=0, n_packets=58, n_bytes=9069, priority=0 actions=NORMAL | "
+    },
+    {
+      "name": "rc=0 [ovs-agg] ovs-ofctl -O OpenFlow13 del-flows main-net",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "UI import scenario-2-qos.json on ovs-agg",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "screenshot tab Meters",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "rc=0 [ovs-agg] ovs-ofctl -O OpenFlow13 dump-meters main-net",
+      "ok": true,
+      "detail": "OFPST_METER_CONFIG reply (OF1.3) (xid=0x2): | meter=1 kbps burst stats bands= | type=drop rate=50000 burst_size=50000 |  | meter=2 kbps burst stats bands= | type=drop rate=2000 burst_size=2000 | "
+    },
+    {
+      "name": "output s2-fd-meters",
+      "ok": true,
+      "detail": "OFPST_METER_CONFIG reply (OF1.3) (xid=0x2): | meter=1 kbps burst stats bands= | type=drop rate=50000 burst_size=50000 |  | meter=2 kbps burst stats bands= | type=drop rate=2000 burst_size=2000 | "
+    },
+    {
+      "name": "rc=0 [ue-embb] iperf3 -c 10.17.0.21 -u -b 100M -p 5201 -t 6 -f m | tail -4",
+      "ok": true,
+      "detail": "[  5]   0.00-6.00   sec  71.5 MBytes   100 Mbits/sec  0.000 ms  0/51804 (0%)  sender | [  5]   0.00-6.05   sec  40.6 MBytes  56.3 Mbits/sec  1.971 ms  22417/51804 (43%)  receiver |  | iperf Done. | "
+    },
+    {
+      "name": "output s2-fd-embb",
+      "ok": true,
+      "detail": "[  5]   0.00-6.00   sec  71.5 MBytes   100 Mbits/sec  0.000 ms  0/51804 (0%)  sender | [  5]   0.00-6.05   sec  40.6 MBytes  56.3 Mbits/sec  1.971 ms  22417/51804 (43%)  receiver |  | iperf Done. | "
+    },
+    {
+      "name": "rc=0 [ovs-core] ovs-ofctl -O OpenFlow13 del-flows main-net",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "UI import slices-lab.json on ovs-core",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "rc=0 [ue-embb] iperf3 -c 10.17.0.21 -u -p 2152 -t 10 -b 100M -f m | tail -4",
+      "ok": true,
+      "detail": "[  5]   0.00-10.00  sec   119 MBytes   100 Mbits/sec  0.000 ms  0/86333 (0%)  sender | [  5]   0.00-10.05  sec  63.7 MBytes  53.2 Mbits/sec  2.471 ms  40180/86330 (47%)  receiver |  | iperf Done. | "
+    },
+    {
+      "name": "output sl-embb",
+      "ok": true,
+      "detail": "[  5]   0.00-10.00  sec   119 MBytes   100 Mbits/sec  0.000 ms  0/86333 (0%)  sender | [  5]   0.00-10.05  sec  63.7 MBytes  53.2 Mbits/sec  2.471 ms  40180/86330 (47%)  receiver |  | iperf Done. | "
+    },
+    {
+      "name": "rc=0 [ue-mmtc] iperf3 -c 10.17.0.24 -u -p 2152 -t 10 -b 100M -f m | tail -4",
+      "ok": true,
+      "detail": "[  5]   0.00-10.00  sec   119 MBytes   100 Mbits/sec  0.000 ms  0/86335 (0%)  sender | [  5]   0.00-10.09  sec  2.55 MBytes  2.12 Mbits/sec  6.657 ms  84428/86275 (98%)  receiver |  | iperf Done. | "
+    },
+    {
+      "name": "output sl-mmtc",
+      "ok": true,
+      "detail": "[  5]   0.00-10.00  sec   119 MBytes   100 Mbits/sec  0.000 ms  0/86335 (0%)  sender | [  5]   0.00-10.09  sec  2.55 MBytes  2.12 Mbits/sec  6.657 ms  84428/86275 (98%)  receiver |  | iperf Done. | "
+    },
+    {
+      "name": "rc=0 [ue-urllc] iperf3 -c 10.17.0.22 -u -p 2152 -t 10 -b 100M -f m | tail -4",
+      "ok": true,
+      "detail": "[  5]   0.00-10.00  sec   119 MBytes   100 Mbits/sec  0.000 ms  0/86335 (0%)  sender | [  5]   0.00-10.01  sec   119 MBytes  99.9 Mbits/sec  0.532 ms  3/86335 (0.0035%)  receiver |  | iperf Done. | "
+    },
+    {
+      "name": "output sl-urllc",
+      "ok": true,
+      "detail": "[  5]   0.00-10.00  sec   119 MBytes   100 Mbits/sec  0.000 ms  0/86335 (0%)  sender | [  5]   0.00-10.01  sec   119 MBytes  99.9 Mbits/sec  0.532 ms  3/86335 (0.0035%)  receiver |  | iperf Done. | "
+    },
+    {
+      "name": "rc=0 [ue-embb] iperf3 -c 10.17.0.22 -u -p 2152 -t 2 -b 1M -f m 2>&1 | tail ",
+      "ok": true,
+      "detail": "Connecting to host 10.17.0.22, port 2152 | iperf3: error - unable to read from stream socket: Resource temporarily unavailable | "
+    },
+    {
+      "name": "output sl-cross",
+      "ok": true,
+      "detail": "Connecting to host 10.17.0.22, port 2152 | iperf3: error - unable to read from stream socket: Resource temporarily unavailable | "
+    },
+    {
+      "name": "rc=0 [ovs-core] ovs-ofctl -O OpenFlow13 --names dump-flows main-net | \\",
+      "ok": true,
+      "detail": ",in_port=eth0,nw_dst=10.17.0.21,nw_tos=40,tp_dst=2152 actions=meter:1,output:eth1 |  table=0, n_packets=0, n_bytes=0, priority=300,udp,in_port=eth0,nw_dst=10.17.0.21,nw_tos=184,tp_dst=2152 actions=drop | "
+    },
+    {
+      "name": "output sl-dump",
+      "ok": true,
+      "detail": "_packets=46161, n_bytes=68778446, priority=200,udp,in_port=eth0,nw_dst=10.17.0.21,nw_tos=40,tp_dst=2152 actions=meter:1,output:eth1 |  table=0, n_packets=0, n_bytes=0, priority=300,udp,in_port=eth0,nw_dst=10.17.0.21,nw_tos=184,tp_dst=2152 actions=drop | "
+    },
+    {
+      "name": "rc=0 [ovs-core] ovs-ofctl -O OpenFlow13 del-flows main-net",
+      "ok": true,
+      "detail": "eld:02:17:00:00:00:23->eth_dst,output:5 |  group_id=3,type=ff,bucket=watch_port:3,actions=output:3,bucket=watch_port:5,actions=set_field:02:17:00:00:00:23->eth_dst,set_field:10.17.0.23->ip_dst,output:5 | "
+    },
+    {
+      "name": "output s3-groups",
+      "ok": true,
+      "detail": "ctions=output:3,bucket=watch_port:5,actions=set_field:02:17:00:00:00:23->eth_dst,output:5 |  group_id=3,type=ff,bucket=watch_port:3,actions=output:3,bucket=watch_port:5,actions=set_field:02:17:00:00:00:23->eth_dst,set_field:10.17.0.23->ip_dst,output:5 | "
+    },
+    {
+      "name": "rc=0 [ue-urllc] ping -c 3 -W 2 10.17.30.10 | grep -E 'transmitted|round-trip",
+      "ok": true,
+      "detail": "3 packets transmitted, 3 packets received, 0% packet loss | round-trip min/avg/max = 3.047/4.510/5.832 ms | "
+    },
+    {
+      "name": "output s3-ping1",
+      "ok": true,
+      "detail": "3 packets transmitted, 3 packets received, 0% packet loss | round-trip min/avg/max = 3.047/4.510/5.832 ms | "
+    },
+    {
+      "name": "rc=0 [ovs-core] ip link set eth2 down",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "rc=0 [ue-urllc] ping -c 8 -W 1 10.17.30.10 | grep -E 'transmitted|round-trip",
+      "ok": true,
+      "detail": "8 packets transmitted, 8 packets received, 0% packet loss | round-trip min/avg/max = 3.486/4.337/6.560 ms | "
+    },
+    {
+      "name": "output s3-ping2",
+      "ok": true,
+      "detail": "8 packets transmitted, 8 packets received, 0% packet loss | round-trip min/avg/max = 3.486/4.337/6.560 ms | "
+    },
+    {
+      "name": "rc=0 [ovs-core] ovs-ofctl -O OpenFlow13 dump-group-stats main-net | sed -e '",
+      "ok": true,
+      "detail": "bucket0:packet_count=2,byte_count=196,bucket1:packet_count=8,byte_count=784 |  group_id=3,ref_count=1,packet_count=0,byte_count=0,bucket0:packet_count=0,byte_count=0,bucket1:packet_count=0,byte_count=0 | "
+    },
+    {
+      "name": "output s3-gstats",
+      "ok": true,
+      "detail": "p_id=2,ref_count=1,packet_count=10,byte_count=980,bucket0:packet_count=2,byte_count=196,bucket1:packet_count=8,byte_count=784 |  group_id=3,ref_count=1,packet_count=0,byte_count=0,bucket0:packet_count=0,byte_count=0,bucket1:packet_count=0,byte_count=0 | "
+    },
+    {
+      "name": "rc=0 [ovs-core] ip link set eth2 up",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "rc=0 [ue-urllc] ping -c 3 -W 2 10.17.30.10 | grep -E 'transmitted|round-trip",
+      "ok": true,
+      "detail": "3 packets transmitted, 3 packets received, 0% packet loss | round-trip min/avg/max = 4.181/5.013/5.868 ms | "
+    },
+    {
+      "name": "output s3-ping3",
+      "ok": true,
+      "detail": "3 packets transmitted, 3 packets received, 0% packet loss | round-trip min/avg/max = 4.181/5.013/5.868 ms | "
+    },
+    {
+      "name": "rc=0 [ovs-core] ovs-ofctl -O OpenFlow13 del-groups main-net",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "rc=0 [ue-urllc] for p in 40001 40002 40003 40004 40005 40006 40007 40008; do",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "rc=0 [ovs-core] ovs-ofctl -O OpenFlow13 dump-group-stats main-net | sed -e '",
+      "ok": true,
+      "detail": "OFPST_GROUP reply (OF1.3) (xid=0x6): |  group_id=1,ref_count=1,packet_count=138,byte_count=84862,bucket0:packet_count=129,byte_count=84280,bucket1:packet_count=9,byte_count=582 | "
+    },
+    {
+      "name": "output s3-select",
+      "ok": true,
+      "detail": "OFPST_GROUP reply (OF1.3) (xid=0x6): |  group_id=1,ref_count=1,packet_count=138,byte_count=84862,bucket0:packet_count=129,byte_count=84280,bucket1:packet_count=9,byte_count=582 | "
+    },
+    {
+      "name": "rc=0 [ovs-core] ovs-ofctl -O OpenFlow13 del-flows main-net",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "UI import scenario-3-ff.json on ovs-core",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "screenshot tab Groups",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "rc=0 [ovs-core] ovs-ofctl -O OpenFlow13 dump-groups main-net",
+      "ok": true,
+      "detail": "eld:02:17:00:00:00:23->eth_dst,output:5 |  group_id=3,type=ff,bucket=watch_port:3,actions=output:3,bucket=watch_port:5,actions=set_field:02:17:00:00:00:23->eth_dst,set_field:10.17.0.23->ip_dst,output:5 | "
+    },
+    {
+      "name": "output s3-fd-groups",
+      "ok": true,
+      "detail": "ctions=output:3,bucket=watch_port:5,actions=set_field:02:17:00:00:00:23->eth_dst,output:5 |  group_id=3,type=ff,bucket=watch_port:3,actions=output:3,bucket=watch_port:5,actions=set_field:02:17:00:00:00:23->eth_dst,set_field:10.17.0.23->ip_dst,output:5 | "
+    },
+    {
+      "name": "rc=0 [ue-urllc] ping -c 8 -W 1 10.17.30.10 | grep -E 'transmitted|round-trip",
+      "ok": true,
+      "detail": "8 packets transmitted, 8 packets received, 0% packet loss | round-trip min/avg/max = 4.102/4.930/5.816 ms | "
+    },
+    {
+      "name": "output s3-fd-ping",
+      "ok": true,
+      "detail": "8 packets transmitted, 8 packets received, 0% packet loss | round-trip min/avg/max = 4.102/4.930/5.816 ms | "
+    },
+    {
+      "name": "rc=0 [ovs-core] ovs-ofctl -O OpenFlow13 dump-group-stats main-net | sed -e '",
+      "ok": true,
+      "detail": "6,bucket0:packet_count=0,byte_count=0,bucket1:packet_count=7,byte_count=686 |  group_id=3,ref_count=1,packet_count=0,byte_count=0,bucket0:packet_count=0,byte_count=0,bucket1:packet_count=0,byte_count=0 | "
+    },
+    {
+      "name": "output s3-fd-gstats",
+      "ok": true,
+      "detail": "roup_id=2,ref_count=1,packet_count=7,byte_count=686,bucket0:packet_count=0,byte_count=0,bucket1:packet_count=7,byte_count=686 |  group_id=3,ref_count=1,packet_count=0,byte_count=0,bucket0:packet_count=0,byte_count=0,bucket1:packet_count=0,byte_count=0 | "
+    },
+    {
+      "name": "Flowdeck still connected to ovs-agg",
+      "ok": true,
+      "detail": "{'id': '5cf0f9cc-7e95-41e2-8d75-df9ca3d414d3', 'name': '10.17.0.251 (main-net)', 'container': 'tcp:10.17.0.251', 'bridge': 'main-net', 'status': 'connected', 'access': 'remote', 'address': '10.17.0.251'}"
+    },
+    {
+      "name": "Flowdeck still connected to ovs-core",
+      "ok": true,
+      "detail": "{'id': 'b9827c34-39c8-46f5-9205-313e4fd81720', 'name': 'OVS-CORE', 'container': 'tcp:10.17.0.252', 'bridge': 'main-net', 'status': 'connected', 'access': 'remote', 'address': '10.17.0.252'}"
+    },
+    {
+      "name": "FLOWDECK reaches OVS-CORE .252",
+      "ok": true,
+      "detail": "2 packets transmitted, 2 packets received, 0% packet loss | "
+    },
+    {
+      "name": "every CHECKS key was produced",
+      "ok": true,
+      "detail": "[]"
+    }
+  ],
+  "outputs": {
+    "netem": "qdisc netem 804f: root refcnt 129 limit 1000 delay 20ms  5ms loss 0.1% seed 15106998317449781105\nqdisc netem 8050: root refcnt 129 limit 1000 delay 2ms  1ms seed 8306321220867040298\nqdisc netem 8051: root refcnt 129 limit 1000 delay 40ms  10ms loss 1% seed 3764366357578049489",
+    "base-embb": "PING 10.17.0.21 (10.17.0.21): 56 data bytes\n64 bytes from 10.17.0.21: seq=0 ttl=63 time=82.035 ms\n64 bytes from 10.17.0.21: seq=1 ttl=63 time=49.575 ms\n64 bytes from 10.17.0.21: seq=2 ttl=63 time=41.355 ms\n\n--- 10.17.0.21 ping statistics ---\n3 packets transmitted, 3 packets received, 0% packet loss\nround-trip min/avg/max = 41.355/57.655/82.035 ms",
+    "base-urllc": "PING 10.17.0.22 (10.17.0.22): 56 data bytes\n64 bytes from 10.17.0.22: seq=0 ttl=63 time=12.547 ms\n64 bytes from 10.17.0.22: seq=1 ttl=63 time=8.259 ms\n64 bytes from 10.17.0.22: seq=2 ttl=63 time=5.669 ms\n\n--- 10.17.0.22 ping statistics ---\n3 packets transmitted, 3 packets received, 0% packet loss\nround-trip min/avg/max = 5.669/8.825/12.547 ms",
+    "base-mmtc": "PING 10.17.0.24 (10.17.0.24): 56 data bytes\n64 bytes from 10.17.0.24: seq=0 ttl=63 time=163.455 ms\n64 bytes from 10.17.0.24: seq=1 ttl=63 time=85.220 ms\n64 bytes from 10.17.0.24: seq=2 ttl=63 time=73.112 ms\n\n--- 10.17.0.24 ping statistics ---\n3 packets transmitted, 3 packets received, 0% packet loss\nround-trip min/avg/max = 73.112/107.262/163.455 ms",
+    "core-show": "9ddb57b1-41f0-4650-9c6f-7c7417478d27\n    Manager \"ptcp:6640\"\n    Bridge br1\n        datapath_type: netdev\n        Port br1\n            Interface br1\n                type: internal\n    Bridge br3\n        datapath_type: netdev\n        Port br3\n            Interface br3\n                type: internal\n    Bridge main-net\n        Controller \"ptcp:6653\"\n        fail_mode: standalone\n        Port eth0\n            Interface eth0\n        Port eth3\n            Interface eth3\n        Port eth1\n            Interface eth1\n        Port eth2\n            Interface eth2\n        Port eth4\n            Interface eth4\n        Port main-net\n            Interface main-net\n                type: internal\n    Bridge br2\n        datapath_type: netdev\n        Port br2\n            Interface br2\n                type: internal\n    Bridge br0\n        datapath_type: netdev\n        Port br0\n            Interface br0\n                type: internal",
+    "after-mainnet": "2 packets transmitted, 2 packets received, 0% packet loss",
+    "fd-reach": "2 packets transmitted, 2 packets received, 0% packet loss\n10.17.0.251 (10.17.0.251:6640) open\n10.17.0.251 (10.17.0.251:6653) open\n10.17.0.252 (10.17.0.252:6640) open\n10.17.0.252 (10.17.0.252:6653) open",
+    "s1-embb": "3 packets transmitted, 3 packets received, 0% packet loss\n3 packets transmitted, 0 packets received, 100% packet loss\n3 packets transmitted, 0 packets received, 100% packet loss\n3 packets transmitted, 0 packets received, 100% packet loss",
+    "s1-urllc": "3 packets transmitted, 3 packets received, 0% packet loss\n3 packets transmitted, 0 packets received, 100% packet loss",
+    "s1-mmtc": "3 packets transmitted, 3 packets received, 0% packet loss\n3 packets transmitted, 0 packets received, 100% packet loss",
+    "s1-udp": "[  5]   0.00-2.00   sec   489 KBytes  2.00 Mbits/sec  0.000 ms  0/346 (0%)  sender\n[  5]   0.00-2.04   sec   486 KBytes  1.96 Mbits/sec  3.771 ms  1/345 (0.29%)  receiver\n\niperf Done.",
+    "s1-dump": " table=0, n_packets=10, n_bytes=420, priority=40000,arp actions=NORMAL\n table=0, n_packets=0, n_bytes=0, priority=35000,ip,nw_src=10.17.0.2,nw_dst=10.17.0.252 actions=NORMAL\n table=0, n_packets=0, n_bytes=0, priority=35000,ip,nw_src=10.17.0.252,nw_dst=10.17.0.2 actions=NORMAL\n table=0, n_packets=353, n_bytes=509148, priority=30000,ip,in_port=eth0,nw_dst=10.17.0.21,nw_tos=40 actions=output:eth1\n table=0, n_packets=3, n_bytes=294, priority=30000,ip,in_port=eth0,nw_dst=10.17.0.22,nw_tos=184 actions=output:eth2\n table=0, n_packets=3, n_bytes=294, priority=30000,ip,in_port=eth0,nw_dst=10.17.0.24,nw_tos=32 actions=output:eth3\n table=0, n_packets=0, n_bytes=0, priority=20000,ip,in_port=eth0,nw_dst=10.17.30.0/24,nw_tos=40 actions=output:eth1\n table=0, n_packets=0, n_bytes=0, priority=20000,ip,in_port=eth0,nw_dst=10.17.30.0/24,nw_tos=184 actions=output:eth2\n table=0, n_packets=0, n_bytes=0, priority=20000,ip,in_port=eth0,nw_dst=10.17.30.0/24,nw_tos=32 actions=output:eth3\n table=0, n_packets=13, n_bytes=962, priority=10000,in_port=eth1 actions=output:eth0\n table=0, n_packets=3, n_bytes=294, priority=10000,in_port=eth2 actions=output:eth0\n table=0, n_packets=3, n_bytes=294, priority=10000,in_port=eth3 actions=output:eth0\n table=0, n_packets=0, n_bytes=0, priority=10000,in_port=eth4 actions=output:eth0\n table=0, n_packets=16, n_bytes=1540, priority=0 actions=drop",
+    "s1-fd-dump": " table=0, priority=40000,arp actions=NORMAL\n table=0, priority=35000,ip,nw_src=10.17.0.2,nw_dst=10.17.0.252 actions=NORMAL\n table=0, priority=35000,ip,nw_src=10.17.0.252,nw_dst=10.17.0.2 actions=NORMAL\n table=0, priority=30000,ip,in_port=eth0,nw_dst=10.17.0.21,nw_tos=40 actions=output:eth1\n table=0, priority=30000,ip,in_port=eth0,nw_dst=10.17.0.24,nw_tos=32 actions=output:eth3\n table=0, priority=30000,ip,in_port=eth0,nw_dst=10.17.0.22,nw_tos=184 actions=output:eth2\n table=0, priority=20000,ip,in_port=eth0,nw_dst=10.17.30.0/24,nw_tos=32 actions=output:eth3\n table=0, priority=20000,ip,in_port=eth0,nw_dst=10.17.30.0/24,nw_tos=40 actions=output:eth1\n table=0, priority=20000,ip,in_port=eth0,nw_dst=10.17.30.0/24,nw_tos=184 actions=output:eth2\n table=0, priority=10000,in_port=eth4 actions=output:eth0\n table=0, priority=10000,in_port=eth2 actions=output:eth0\n table=0, priority=10000,in_port=eth1 actions=output:eth0\n table=0, priority=10000,in_port=eth3 actions=output:eth0\n table=0, priority=0 actions=drop",
+    "s1-fd-ping": "3 packets transmitted, 3 packets received, 0% packet loss\n3 packets transmitted, 0 packets received, 100% packet loss",
+    "s2-base": "[  5]   0.00-6.00   sec  71.5 MBytes   100 Mbits/sec  0.000 ms  0/51803 (0%)  sender\n[  5]   0.00-6.04   sec  71.4 MBytes  99.2 Mbits/sec  2.469 ms  77/51793 (0.15%)  receiver\n\niperf Done.",
+    "s2-meters": "OFPST_METER_CONFIG reply (OF1.3) (xid=0x2):\nmeter=1 kbps burst stats bands=\ntype=drop rate=50000 burst_size=50000\n\nmeter=2 kbps burst stats bands=\ntype=drop rate=2000 burst_size=2000",
+    "s2-embb": "[  5]   0.00-6.00   sec  71.5 MBytes   100 Mbits/sec  0.000 ms  0/51793 (0%)  sender\n[  5]   0.00-6.04   sec  40.5 MBytes  56.3 Mbits/sec  3.130 ms  22434/51793 (43%)  receiver\n\niperf Done.",
+    "s2-mmtc": "[  5]   0.00-6.00   sec  71.5 MBytes   100 Mbits/sec  0.000 ms  0/51797 (0%)  sender\n[  5]   0.00-6.07   sec  1.62 MBytes  2.24 Mbits/sec  8.261 ms  50467/51641 (98%)  receiver\n\niperf Done.",
+    "s2-urllc": "[  5]   0.00-6.00   sec  71.5 MBytes   100 Mbits/sec  0.000 ms  0/51804 (0%)  sender\n[  5]   0.00-6.01   sec  71.5 MBytes  99.9 Mbits/sec  0.733 ms  2/51804 (0.0039%)  receiver\n\niperf Done.",
+    "s2-stats": "OFPST_METER reply (OF1.3) (xid=0x2):\nmeter:1 flow_count:1 packet_in_count:51764 byte_in_count:77096114 duration:22.064s bands:\n0: packet_count:22365 byte_count:33323850\n\nmeter:2 flow_count:1 packet_in_count:51331 byte_in_count:76458051 duration:22.061s bands:\n0: packet_count:50136 byte_count:74702640\n table=0, n_packets=51764, n_bytes=77096114, priority=20000,ip,nw_tos=40 actions=meter:1,set_queue:1,NORMAL\n table=0, n_packets=51331, n_bytes=76458051, priority=20000,ip,nw_tos=32 actions=meter:2,set_queue:2,NORMAL\n table=0, n_packets=48266, n_bytes=71903696, priority=20000,ip,nw_tos=184 actions=set_queue:0,NORMAL\n table=0, n_packets=58, n_bytes=9069, priority=0 actions=NORMAL",
+    "s2-fd-meters": "OFPST_METER_CONFIG reply (OF1.3) (xid=0x2):\nmeter=1 kbps burst stats bands=\ntype=drop rate=50000 burst_size=50000\n\nmeter=2 kbps burst stats bands=\ntype=drop rate=2000 burst_size=2000",
+    "s2-fd-embb": "[  5]   0.00-6.00   sec  71.5 MBytes   100 Mbits/sec  0.000 ms  0/51804 (0%)  sender\n[  5]   0.00-6.05   sec  40.6 MBytes  56.3 Mbits/sec  1.971 ms  22417/51804 (43%)  receiver\n\niperf Done.",
+    "sl-embb": "[  5]   0.00-10.00  sec   119 MBytes   100 Mbits/sec  0.000 ms  0/86333 (0%)  sender\n[  5]   0.00-10.05  sec  63.7 MBytes  53.2 Mbits/sec  2.471 ms  40180/86330 (47%)  receiver\n\niperf Done.",
+    "sl-mmtc": "[  5]   0.00-10.00  sec   119 MBytes   100 Mbits/sec  0.000 ms  0/86335 (0%)  sender\n[  5]   0.00-10.09  sec  2.55 MBytes  2.12 Mbits/sec  6.657 ms  84428/86275 (98%)  receiver\n\niperf Done.",
+    "sl-urllc": "[  5]   0.00-10.00  sec   119 MBytes   100 Mbits/sec  0.000 ms  0/86335 (0%)  sender\n[  5]   0.00-10.01  sec   119 MBytes  99.9 Mbits/sec  0.532 ms  3/86335 (0.0035%)  receiver\n\niperf Done.",
+    "sl-cross": "Connecting to host 10.17.0.22, port 2152\niperf3: error - unable to read from stream socket: Resource temporarily unavailable",
+    "sl-dump": " table=0, n_packets=3, n_bytes=178, priority=10000,in_port=eth4 actions=output:eth0\n table=0, n_packets=31, n_bytes=2910, priority=10000,in_port=eth2 actions=output:eth0\n table=0, n_packets=26, n_bytes=5156, priority=10000,in_port=eth1 actions=output:eth0\n table=0, n_packets=22, n_bytes=1755, priority=10000,in_port=eth3 actions=output:eth0\n table=0, n_packets=0, n_bytes=0, priority=200,udp,in_port=eth0,nw_dst=10.17.0.24,nw_tos=40,tp_dst=2152 actions=drop\n table=0, n_packets=0, n_bytes=0, priority=100,udp,in_port=eth0,nw_dst=10.17.0.22,nw_tos=32,tp_dst=2152 actions=drop\n table=0, n_packets=0, n_bytes=0, priority=300,udp,in_port=eth0,nw_dst=10.17.0.24,nw_tos=184,tp_dst=2152 actions=drop\n table=0, n_packets=1849, n_bytes=2753566, priority=100,udp,in_port=eth0,nw_dst=10.17.0.24,nw_tos=32,tp_dst=2152 actions=meter:3,output:eth3\n table=0, n_packets=0, n_bytes=0, priority=100,udp,in_port=eth0,nw_dst=10.17.0.21,nw_tos=32,tp_dst=2152 actions=drop\n table=0, n_packets=86336, n_bytes=128639196, priority=300,udp,in_port=eth0,nw_dst=10.17.0.22,nw_tos=184,tp_dst=2152 actions=output:eth2\n table=0, n_packets=1, n_bytes=46, priority=200,udp,in_port=eth0,nw_dst=10.17.0.22,nw_tos=40,tp_dst=2152 actions=drop\n table=0, n_packets=46161, n_bytes=68778446, priority=200,udp,in_port=eth0,nw_dst=10.17.0.21,nw_tos=40,tp_dst=2152 actions=meter:1,output:eth1\n table=0, n_packets=0, n_bytes=0, priority=300,udp,in_port=eth0,nw_dst=10.17.0.21,nw_tos=184,tp_dst=2152 actions=drop",
+    "s3-groups": "OFPST_GROUP_DESC reply (OF1.3) (xid=0x2):\n group_id=2,type=ff,bucket=watch_port:3,actions=output:3,bucket=watch_port:5,actions=set_field:02:17:00:00:00:23->eth_dst,output:5\n group_id=3,type=ff,bucket=watch_port:3,actions=output:3,bucket=watch_port:5,actions=set_field:02:17:00:00:00:23->eth_dst,set_field:10.17.0.23->ip_dst,output:5",
+    "s3-ping1": "3 packets transmitted, 3 packets received, 0% packet loss\nround-trip min/avg/max = 3.047/4.510/5.832 ms",
+    "s3-ping2": "8 packets transmitted, 8 packets received, 0% packet loss\nround-trip min/avg/max = 3.486/4.337/6.560 ms",
+    "s3-gstats": "OFPST_GROUP reply (OF1.3) (xid=0x6):\n group_id=2,ref_count=1,packet_count=10,byte_count=980,bucket0:packet_count=2,byte_count=196,bucket1:packet_count=8,byte_count=784\n group_id=3,ref_count=1,packet_count=0,byte_count=0,bucket0:packet_count=0,byte_count=0,bucket1:packet_count=0,byte_count=0",
+    "s3-ping3": "3 packets transmitted, 3 packets received, 0% packet loss\nround-trip min/avg/max = 4.181/5.013/5.868 ms",
+    "s3-select": "OFPST_GROUP reply (OF1.3) (xid=0x6):\n group_id=1,ref_count=1,packet_count=138,byte_count=84862,bucket0:packet_count=129,byte_count=84280,bucket1:packet_count=9,byte_count=582",
+    "s3-fd-groups": "OFPST_GROUP_DESC reply (OF1.3) (xid=0x2):\n group_id=2,type=ff,bucket=watch_port:3,actions=output:3,bucket=watch_port:5,actions=set_field:02:17:00:00:00:23->eth_dst,output:5\n group_id=3,type=ff,bucket=watch_port:3,actions=output:3,bucket=watch_port:5,actions=set_field:02:17:00:00:00:23->eth_dst,set_field:10.17.0.23->ip_dst,output:5",
+    "s3-fd-ping": "8 packets transmitted, 8 packets received, 0% packet loss\nround-trip min/avg/max = 4.102/4.930/5.816 ms",
+    "s3-fd-gstats": "OFPST_GROUP reply (OF1.3) (xid=0x6):\n group_id=2,ref_count=1,packet_count=7,byte_count=686,bucket0:packet_count=0,byte_count=0,bucket1:packet_count=7,byte_count=686\n group_id=3,ref_count=1,packet_count=0,byte_count=0,bucket0:packet_count=0,byte_count=0,bucket1:packet_count=0,byte_count=0"
+  }
+}
