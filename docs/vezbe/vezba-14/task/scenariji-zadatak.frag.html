@@ -1,0 +1,49 @@
+<h2>Vežba 14, Zadatak – tri scenarija nad LAN-om</h2>
+
+<p>Topologija iz pripreme je podignuta: OVS-ACC1, OVS-ACC2 i OVS-CORE imaju most <code>main-net</code>, OpenFlow 1.3, table-miss tok <code>priority=0,actions=NORMAL</code>, adrese .251 / .252 / .253, a Flowdeck je povezan sa sva tri switch-a. U tokovima koristite <em>imena</em> portova ako ih pominjete (<code>in_port=eth0</code>), nikad ofport brojeve. Politika se postavlja na <em>oba pristupna switch-a</em>; OVS-CORE ostaje <code>NORMAL</code>. Scenariji se nadovezuju: svaki dodaje slice-ove onima iz prethodnog.</p>
+
+<p>Svaki scenarij se radi <b>na dva načina</b>: (A) naredbama <code>ovs-ofctl</code> na konzolama switch-eva i (B) kroz Flowdeck (uvoz JSON bundle-a sa nizom <code>slices</code> u tabu Flows, a zatim i stranica <b>Slices</b>). Rezultat mora da bude isti: iste provere sa klijenata prolaze nezavisno od načina. Pre dela B vratite pristupne switch-eve na <code>NORMAL</code> (obrišite tokove i metre).</p>
+
+<h3>Scenarij 1 – MGMT odvojen od korisnika</h3>
+<p>Administratori smeju da upravljaju, ali samo upravljačkim portovima; korisnici ne smeju da dohvate upravljanje, a Flowdeck mora da ostane povezan.</p>
+<ol>
+<li>ARP mora da radi na svim portovima (iznad svih slice-ova).</li>
+<li>MGMT (10.10.99.0/24, prioritet 300): TCP 22 i 443 i UDP 161 ka serverskoj zoni 10.10.50.0/24; TCP 22, 6640 i 6653 ka upravljačkoj mreži 10.10.99.0/24 (switch-evi i Flowdeck, oba smera veze) i ICMP unutar nje; sve ostalo iz 10.10.99.0/24 se odbacuje.</li>
+<li>STAFF (10.10.10.0/24, prioritet 200–220): TCP 80 i 443 ka WEB-u (10.10.50.21), TCP 5432 ka DB-u (10.10.50.31) i internet (svi odredišni IP-ovi koji <em>nisu</em> privatni: 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16); privatne mreže su zabranjene.</li>
+</ol>
+<p>Proverite: ADMIN sme SSH na WEB i DB, HTTPS na WEB i upravljačke portove switch-eva (6640 na OVS-CORE, 6653 na OVS-ACC1), ali ne HTTP na WEB, ne bazu i ne ping servera; STAFF1 dohvata WEB (HTTP), bazu i internet, ali ne SSH servera, ne 6640 na OVS-CORE, ne NVR i ne pinguje ADMIN; STAFF2 (drugi switch) ima ista prava; FLOWDECK i dalje pinguje switch-eve i dohvata 6653. U Flowdeck-u proverite i da su switch-evi <em>connected</em>, da kolona Owner u tabu Flows pokazuje <code>slice:mgmt</code> i <code>slice:staff</code> i pregledajte stranicu Slices i njen Access matrix.</p>
+
+<h3>Scenarij 2 – GUEST izolovan i ograničen</h3>
+<p>Gost sme samo internet, sporo, i ne sme da vidi nijedan interni sistem.</p>
+<ol>
+<li>Metar od 4096 kbit/s sa <code>drop</code> bandom i rafalom 512 (metar se pravi pre tokova koji ga koriste).</li>
+<li>GUEST (10.10.20.0/24): TCP 80 i 443 i UDP 53, <em>samo</em> ka odredištima koja nisu privatna; sve privatne mreže se odbacuju, a sve ostalo iz 10.10.20.0/24 takođe; dozvoljeni tokovi koriste metar.</li>
+</ol>
+<p>Proverite: GUEST1 dohvata HTTP i 443 na EXT-u, ali ne WEB, ne SSH na EXT-u, ne 6640 na OVS-CORE i ne pinguje STAFF1. <code>iperf3</code> od STAFF1 i od GUEST1 ka EXT:443 (5 s): STAFF1 nije ograničen, a GUEST1 dobija oko 3–4 Mbit/s. Pogledajte brojač metra. U Flowdeck-u slice se zadaje poljem <code>max_rate_kbps</code> uz <code>burst</code>, a usluga „internet“ poljem <code>except</code>; isti slice napravite i formom <b>Add slice</b> na stranici Slices.</p>
+
+<h3>Scenarij 3 – IOT i VOICE, pa Safe Sync</h3>
+<p>Kamere smeju samo ka NVR-u, uz tanak metar; telefoni samo ka PBX-u, sa DSCP oznakom za glas.</p>
+<ol>
+<li>IOT (10.10.30.0/24, prioritet 150): TCP 554 i 80 ka NVR-u (10.10.50.41), metar 512 kbit/s; ostalo se odbacuje (prioritet 149).</li>
+<li>VOICE (10.10.40.0/24, prioritet 400): UDP 5060 i 10000 ka PBX-u (10.10.50.51), metar 2000 kbit/s, oznaka DSCP 46; ostalo se odbacuje (prioritet 399).</li>
+</ol>
+<p>Proverite: IOT-CAM1 dohvata NVR (554, HTTP) brzinom oko 0,5 Mbit/s, ali ne WEB, ne internet, ne 6640 i ne pinguje STAFF1. Uhvatite SIP saobraćaj telefona <code>tcpdump</code>-om na PBX-u <em>pre</em> i <em>posle</em> slice-a VOICE: pre je <code>tos 0x0</code>, posle <code>tos 0xb8</code> (DSCP 46 × 4). PHONE1 ne dohvata ništa drugo osim PBX-a.</p>
+<p><b>Safe Sync (Flowdeck)</b>: uvezite <code>json/bad-staff-no-web.json</code> (slice STAFF bez usluge <code>web</code>) samo kao željeno stanje, pa na tabu Drift uradite Sync sa auto-rollback-om od 30 s i bez potvrde. Primetite da STAFF1 gubi web uslugu, a posle isteka roka Flowdeck vraća switch. Zatim uvezite <code>json/bad-mgmt-no-switches.json</code> (MGMT bez upravljačkih portova switch-a) i pokušajte Sync: pročitajte upozorenje <code>management_path_blocked</code> i <em>nemojte</em> ga potvrditi. Objasnite zašto auto-rollback ne bi pomogao da je potvrđeno.</p>
+
+<h3>Stranica Slices u Flowdeck-u</h3>
+<p>Rad sa pojedinačnim tokovima je dobar za razumevanje, ali operater razmišlja u slice-ovima. Flowdeck ima stranicu <b>Slices</b> (levi meni) gde se slice definiše jednim redom, a Flowdeck sam generiše metre i tokove. Polja slice-a:</p>
+<table>
+<tr><th>Polje</th><th>Značenje</th></tr>
+<tr><td>name, description</td><td>ime slice-a (slova, cifre, <code>_</code>, <code>-</code>) i opis</td></tr>
+<tr><td>priority</td><td>OpenFlow prioritet tokova slice-a (2–65535); podrazumevani <code>drop</code> koristi <code>priority − 1</code></td></tr>
+<tr><td>sources</td><td>ko je u slice-u: <code>ip_src</code> (CIDR-ovi), <code>in_ports</code> (portovi) ili <code>vlan</code>; svaka stavka je posebna grana (ILI)</td></tr>
+<tr><td>services</td><td>lista dozvola: ime, odredište (<code>ip_dst</code>, CIDR), protokol (<code>tcp</code>, <code>udp</code>, <code>icmp</code>, <code>any</code>), portovi i opciono <code>except</code> (CIDR-ovi izuzeti iz odredišta)</td></tr>
+<tr><td>default_action</td><td><code>deny</code> (podrazumevano) ili <code>normal</code> za sve što nije u listi usluga</td></tr>
+<tr><td>max_rate_kbps (+ burst)</td><td>najveća brzina; Flowdeck pravi metar sa <code>drop</code> bandom</td></tr>
+<tr><td>dscp_mark</td><td>DSCP vrednost (0–63) koja se upisuje u dozvoljene pakete</td></tr>
+<tr><td>stateless_reply, allow_arp, allow_icmp</td><td>povratni tokovi (zamenjeni izvor i odredište), ARP iz izvora slice-a, ICMP</td></tr>
+</table>
+
+<img src="img/slices-empty.png" alt="Slices page, no slices"/>
+<p class="caption">Slika. Stranica Slices bez slice-ova: izbor switch-a, Presets, Add slice, Save / Save &amp; Sync i prekidač Table / Access matrix.</p>
+<p>Pored forme, slice-ovi se mogu uvesti u tabu Flows kao <code>slices</code> niz u bundle-u (<code>json/*.json</code>); bundle nosi i table-miss <code>NORMAL</code>, jer Flowdeck iz slice-a ne generiše tok prioriteta 0. Pregled generisanih tokova daje <b>Preview JSON</b>.</p>
