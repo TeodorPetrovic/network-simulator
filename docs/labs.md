@@ -38,6 +38,7 @@ bun scripts/labs.mjs configure 06               # re-push router configs to an a
 | 10 | Linux gateway: DHCP, DNS and NAT | built `ns-labs/services` |
 | 14 | Vežba 10 – BGP, početni projekat (bez podešavanja) | `frrouting/frr`, CHR |
 | 15 | Vežba 11 – spine-leaf, početni projekat (bez podešavanja) | kao lab 13 |
+| 16 | Vežba 12 – Flowdeck, početni projekat (hostovi sa IP/servisima, OVS bez OpenFlow/RSTP) | `gns3/openvswitch`, `flowdeck:latest`, built `ns-labs/services` |
 | 13 | Spine-leaf: eBGP Clos, emulated MLAG pair (OVS + LACP), NAT edge | `gns3/frr`, `gns3/openvswitch`, built `ns-labs/frr-lab` + `ns-labs/services` |
 
 Labs 05, 06, 07 and 08 boot RouterOS or IOS and take a few minutes. Labs 04 and 10 use the NAT node and expect the

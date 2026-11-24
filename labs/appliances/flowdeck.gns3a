@@ -1,0 +1,33 @@
+{
+    "appliance_id": "77c28972-a21d-5607-ba0a-f47b6ac95ccd",
+    "name": "Flowdeck",
+    "category": "guest",
+    "description": "Flowdeck is a web SDN/OpenFlow controller for Open vSwitch nodes: flows, groups, meters, desired-state sync with drift detection, packet trace and topology. Inside a lab it manages switches over the network (OVSDB tcp:6640 and OpenFlow tcp:6653), like a real SDN controller.",
+    "vendor_name": "Flowdeck",
+    "vendor_url": "https://github.com/TeodorPetrovic/flowdeck",
+    "documentation_url": "https://github.com/TeodorPetrovic/flowdeck/blob/main/appliance/README.md",
+    "product_name": "Flowdeck",
+    "registry_version": 8,
+    "status": "experimental",
+    "maintainer": "Flowdeck",
+    "maintainer_email": "flowdeck@users.noreply.github.com",
+    "usage": "Build the image on the GNS3/simulator host first: `docker build -t flowdeck:latest .` in the Flowdeck repository.\n\nGive eth0 an address in the lab (Configure > Edit network configuration), e.g. `address 10.0.0.2` / `netmask 255.255.255.0`, and link it to an Open vSwitch node. Open the console (HTTP, port 3095) for the web UI.\n\nEach switch must listen on the network: `ovs-vsctl set-manager ptcp:6640`, `ovs-vsctl set-controller <bridge> ptcp:6653` and `ovs-vsctl set-fail-mode <bridge> standalone`; give the bridge an IP and add it in Flowdeck with Add switch > Over the network. Packet trace and the MAC table also need the appctl relay on tcp:6641 (see README). The Flowdeck database is in the persistent /data volume.",
+    "symbol": ":/symbols/docker_guest.svg",
+    "settings": [
+        {
+            "name": "Default template settings",
+            "default": true,
+            "template_type": "docker",
+            "template_properties": {
+                "adapters": 1,
+                "image": "flowdeck:latest",
+                "console_type": "http",
+                "console_http_port": 3095,
+                "console_http_path": "/",
+                "extra_volumes": [
+                    "/data"
+                ]
+            }
+        }
+    ]
+}
