@@ -288,6 +288,25 @@ def reset_openflow(keys=("ovs1", "ovs2", "ovs3")):
         )
 
 
+def restore_l2(wait=True):
+    """Re-enable RSTP + NORMAL on all switches after select/ff left them off."""
+    exec_sh(CONTAINERS["ovs1"], "ip link set eth3 up", check=False)
+    exec_sh(CONTAINERS["ovs3"], "ip link set eth1 up", check=False)
+    for key in ("ovs1", "ovs2", "ovs3"):
+        prio = OVS_RSTP_PRIO[key]
+        exec_sh(
+            CONTAINERS[key],
+            f"ovs-vsctl set bridge main-net rstp_enable=true "
+            f"other_config:rstp-priority={prio}; "
+            "ovs-ofctl -O OpenFlow13 del-flows main-net; "
+            "ovs-ofctl -O OpenFlow13 del-groups main-net 2>/dev/null || true; "
+            "ovs-ofctl -O OpenFlow13 del-meters main-net 2>/dev/null || true; "
+            "ovs-ofctl -O OpenFlow13 add-flow main-net priority=0,actions=NORMAL",
+        )
+    if wait:
+        wait_rstp()
+
+
 if __name__ == "__main__":
     if len(sys.argv) > 1 and sys.argv[1] == "down":
         cleanup()

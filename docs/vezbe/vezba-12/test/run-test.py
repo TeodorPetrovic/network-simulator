@@ -15,7 +15,7 @@ import time
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
 import json2ofctl
-from topo import CONTAINERS, cleanup, exec_sh, reset_openflow, setup
+from topo import CONTAINERS, cleanup, exec_sh, reset_openflow, restore_l2, setup
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 RESENJE = ROOT / "task" / "scenariji-resenje.frag.html"
@@ -61,6 +61,12 @@ def run(dev, cmd, timeout=90):
         text = ((exc.stdout or b"") + (exc.stderr or b"")).decode("utf8", "replace")
         text += "\nTIMEOUT"
         rc = 124
+        if "iperf3" in cmd:
+            exec_sh(ctr, "killall iperf3 2>/dev/null", check=False)
+            if dev != "db":
+                ensure_iperf()
+    if "iperf3 -c" in cmd:
+        exec_sh(ctr, "killall iperf3 2>/dev/null", check=False)
     print(f"[{dev}]$ {cmd}")
     if text.strip():
         print(text.rstrip())
@@ -269,6 +275,7 @@ def main():
                 check("S3 ff ping log present", False, pinglog[-200:])
 
     print("\n##### JSON converter + apply")
+    restore_l2(wait=True)
     sample = json2ofctl.bundle_to_commands(
         json.loads((JSON_DIR / "scenario-1-acl.json").read_text())
     )

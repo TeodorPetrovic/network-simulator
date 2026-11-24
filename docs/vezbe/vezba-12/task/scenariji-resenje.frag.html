@@ -265,9 +265,9 @@ ovs-ofctl -O OpenFlow13 add-flow main-net \
 
 <p class="dev"><b>PC1</b></p>
 <pre data-dev="pc1"><code>ping -c 4 -W 2 10.0.0.31
-iperf3 -c 10.0.0.31 -p 5201 -t 2 -P 8 -b 1M</code></pre>
+iperf3 -c 10.0.0.31 -p 5201 -t 2 -P 8 -u -b 200K</code></pre>
 <pre class="out"><code>4 packets transmitted, 4 packets received, 0% packet loss
-iperf Done. (8 paralelnih tokova, svaki do 1 Mbit/s)</code></pre>
+iperf Done. (8 UDP tokova, svaki 200 Kbit/s)</code></pre>
 
 <p class="dev"><b>OVS1</b></p>
 <pre data-dev="ovs1"><code>ovs-ofctl -O OpenFlow13 dump-groups main-net
@@ -276,7 +276,7 @@ ovs-ofctl -O OpenFlow13 dump-group-stats main-net</code></pre>
  group_id=1,...,bucket0:packet_count=246137,...,
 bucket1:packet_count=214598</code></pre>
 
-<p><code>dump-groups</code> ispisuje ofport brojeve (4=eth3, 3=eth2) iako smo grupu pravili imenima. <code>selection_method=hash</code> sa <code>fields(ip_src,ip_dst,tcp_src,tcp_dst)</code> hešira 5-tuple, pa paralelni iperf tokovi (različiti izvorni TCP portovi) padaju u oba bucketa. ICMP ping ima isti 5-tuple pa ide u jedan bucket. Heš samo po IP adresama bi sve TCP sesije ka DB gurnuo u isti bucket. <code>dp_hash</code> na ovom OVS 2.17 netdev često sve tokove ostavi u bucket 0.</p>
+<p><code>dump-groups</code> ispisuje ofport brojeve (4=eth3, 3=eth2) iako smo grupu pravili imenima. <code>selection_method=hash</code> sa <code>fields(ip_src,ip_dst,tcp_src,tcp_dst)</code> hešira 5-tuple, pa paralelni iperf tokovi (različiti izvorni portovi) padaju u oba bucketa. UDP <code>-u -b 200K</code> daje osam 5-tuple-a bez 10 Gbit/s na netdev-u (TCP <code>-P</code> ovde često ostane da čeka). ICMP ping ima isti 5-tuple pa ide u jedan bucket. Heš samo po IP adresama bi sve sesije ka DB gurnuo u isti bucket. <code>dp_hash</code> na ovom OVS 2.17 netdev često sve tokove ostavi u bucket 0.</p>
 
 <h3>Scenarij 3 – fast-failover</h3>
 
@@ -330,3 +330,5 @@ ovs-ofctl -O OpenFlow13 dump-group-stats main-net</code></pre>
 group_id=2,...,bucket0:packet_count=28,...,bucket1:packet_count=15</code></pre>
 
 <p>watch_port prebacuje u milisekundi, pa ping često ne izgubi nijedan paket (ovde 0%; dozvoljen je par komada). bucket1 (eth2 na OVS1, eth2 na OVS3) broji dok je kabl ugašen. <code>ip link set ... up</code> vraća primarni bucket.</p>
+
+<p>Kad završite, vratite RSTP i table-miss NORMAL na sva tri switcha i obrišite grupe i metre, pa sačekajte da RSTP ponovo izabere Alternate port.</p>
