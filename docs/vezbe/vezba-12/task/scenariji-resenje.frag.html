@@ -306,9 +306,9 @@ ovs-ofctl -O OpenFlow13 add-flow main-net \
 
 <p class="dev"><b>PC1</b></p>
 <pre data-dev="pc1"><code>ping -c 3 -W 2 10.0.0.31
-nohup ping -c 16 -i 0.5 -W 1 10.0.0.31 > /tmp/ping-ff.txt 2>&amp;1 &amp;</code></pre>
+nohup ping -c 12 -i 0.5 -W 1 10.0.0.31 > /tmp/ping-ff.txt 2>&amp;1 &amp;</code></pre>
 
-<p>Prvo gasimo OVS3 eth1 (povrat već na rezervi), odmah zatim OVS1 eth3 (odlazni ff). Razmak između dva <code>docker exec</code> je deo gubitka.</p>
+<p>Prvo gasimo OVS3 eth1 (povrat već na rezervi), odmah zatim OVS1 eth3 (odlazni ff). Kabl ostaje ugašen oko jedne sekunde da ping stigne da pogodi backup bucket, pa se diže pre nego što statistika pinga bude gotova.</p>
 
 <p class="dev"><b>OVS3</b></p>
 <pre data-dev="ovs3"><code>sleep 1
@@ -318,20 +318,20 @@ ip link set eth1 down</code></pre>
 <pre data-dev="ovs1"><code>ip link set eth3 down</code></pre>
 
 <p class="dev"><b>OVS3</b></p>
-<pre data-dev="ovs3"><code>sleep 3
+<pre data-dev="ovs3"><code>sleep 1
 ip link set eth1 up</code></pre>
 
 <p class="dev"><b>OVS1</b></p>
 <pre data-dev="ovs1"><code>ip link set eth3 up</code></pre>
 
 <p class="dev"><b>OVS1</b></p>
-<pre data-dev="ovs1"><code>sleep 3
+<pre data-dev="ovs1"><code>sleep 5
 ovs-ofctl -O OpenFlow13 dump-group-stats main-net</code></pre>
 
 <p class="dev"><b>PC1</b></p>
 <pre data-dev="pc1"><code>cat /tmp/ping-ff.txt</code></pre>
-<pre class="out"><code>20 packets transmitted, 20 packets received, 0% packet loss
-group_id=2,...,bucket0:packet_count=28,...,bucket1:packet_count=15</code></pre>
+<pre class="out"><code>12 packets transmitted, 10 packets received, 16% packet loss
+group_id=2,...,bucket0:packet_count=11,...,bucket1:packet_count=7</code></pre>
 
 <p>watch_port prebacuje u milisekundi, pa ping često ne izgubi nijedan paket (ovde 0%; dozvoljen je par komada). bucket1 (eth2 na OVS1, eth2 na OVS3) broji dok je kabl ugašen. <code>ip link set ... up</code> vraća primarni bucket.</p>
 
