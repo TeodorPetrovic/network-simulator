@@ -53,7 +53,7 @@
 <tr><td>UPF ports</td><td>jedan ili dva izlazna porta: jedan = <code>output</code>, dva = grupa (<code>ff</code> ili <code>select</code>)</td></tr>
 </table>
 
-<div class="placeholder">Ovde ide screenshot stranice Slices (tabela slice-ova sa poljima iz gornje tabele i statusom po slice-u).</div>
-<p class="caption">Slika. Stranica Slices (screenshot se dodaje naknadno).</p>
+<img src="img/slices-empty.png" alt="Slices page"/>
+<p class="caption">Slika. Stranica Slices bez slice-ova: izbor switch-a, Presets (uključujući 5G eMBB/URLLC/mMTC), Add slice, Save / Save &amp; Sync.</p>
 
 <p>Pomoću slice-ova mogu da se urade scenariji 1 i 2 odjednom na OVS-CORE: jedan slice po UE, sa DSCP-om (10 / 46 / 8), adresom UPF-a, ograničenjem brzine (eMBB 50000, mMTC 2000 kbit/s) i uključenom izolacijom. Pošto Flowdeck generiše tokove za GTP-U (UDP 2152), provere se rade UDP saobraćajem na port 2152.</p>

@@ -183,8 +183,8 @@ ovs-ofctl -O OpenFlow13 add-flow main-net priority=0,actions=NORMAL</code></pre>
 
 <h4>C) Slices stranica – scenariji 1 i 2 na OVS-CORE</h4>
 <p>Isti ciljevi (izolacija + ograničenje brzine) mogu se zadati kao tri slice-a. Svaki slice ima polja iz tabele u zadatku; ovde: eMBB (SST 1, DSCP 10, UPF 10.17.0.21, max rate 50000, izolacija, access port <code>eth0</code>, UPF port <code>eth1</code>), URLLC (SST 2, DSCP 46, UPF 10.17.0.22, bez max rate, UPF port <code>eth2</code>), mMTC (SST 3, DSCP 8, UPF 10.17.0.24, max rate 2000, UPF port <code>eth3</code>). Pošto switch koji dobija slice-ove odmah sprovodi izolaciju, to se radi na OVS-CORE (gde su UPF-ovi), a ne na OVS-AGG. Isti sadržaj, kao <code>slices</code> niz u bundle-u (<code>json/slices-lab.json</code>), može se uvesti i u tabu Flows kao u scenariju 1. Pored niza <code>slices</code> bundle nosi iste ARP / upravljačke / povratne tokove i table-miss <code>NORMAL</code>, jer Flowdeck iz slice-a ne generiše table-miss:</p>
-<div class="placeholder">Ovde ide screenshot stranice Slices sa tri definisana slice-a (eMBB, URLLC, mMTC) i živim statusom po slice-u.</div>
-<p class="caption">Slika. Stranica Slices: tri slice-a iz ove vežbe (screenshot se dodaje naknadno).</p>
+<img src="img/slices-5g.png" alt="Slices page, 5G slices"/>
+<p class="caption">Slika. Stranica Slices na OVS-CORE: slice-ovi eMBB, URLLC i mMTC sa Live status brojačima (mMTC ima odbačene pakete metra).</p>
 
 <pre><code>{
   "format": "flowdeck/v1",
