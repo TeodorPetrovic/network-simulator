@@ -50,7 +50,10 @@ def group_line(bridge: str, group: dict) -> str:
     if group.get("selection_method"):
         fields.append(f"selection_method={group['selection_method']}")
     if group.get("fields"):
-        fields.append(f"fields({group['fields']})")
+        raw = group["fields"]
+        if isinstance(raw, (list, tuple)):
+            raw = ",".join(raw)
+        fields.append(f"fields({raw})")
     fields.extend(bucket_text(b) for b in group.get("buckets") or [])
     body = ",".join(fields)
     return f"ovs-ofctl -O OpenFlow13 add-group {bridge} {body}"

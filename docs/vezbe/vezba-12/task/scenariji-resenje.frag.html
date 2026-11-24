@@ -202,7 +202,7 @@ meter:2 flow_count:1 packet_in_count:469 byte_in_count:1761225 bands:
 
 <p>Grupa je skup <em>bucket</em>-a. Tok kaže <code>group:N</code>, a switch bira bucket. Tip <code>select</code> deli tokove po hešu (ovde IP/TCP polja) i težini (<code>weight</code>): 2:1 znači grubo dve trećine na prvi bucket. <code>output:eth3</code> šalje okvir na imenovani port, mimo MAC tabele.</p>
 
-<p>RSTP u trouglu gasi jedan link da NORMAL ne bi pravio petlju. Na ovoj topologiji OVS1 je koren (priority 4096); OVS3 eth2 je Alternate Discarding (rezerva OVS2–OVS3). Select bucket koji šalje na eth2 završava na tom ugašenom portu, pa se saobraćaj ne deli. Rešenje provereno na kontejnerima: <strong>isključiti RSTP na sva tri switcha</strong> i <strong>zameniti table-miss NORMAL sa drop</strong>, pa eksplicitno usmeriti samo PC1↔DB (ARP i IPv4). Nema poplave, nema petlje, oba kabla su prohodna. Posle eksperimenta RSTP i NORMAL se vraćaju.</p>
+<p>RSTP u trouglu gasi jedan link da NORMAL ne bi pravio petlju. Na ovoj topologiji OVS1 je koren (priority 4096); OVS3 eth2 je Alternate Discarding (rezerva OVS2–OVS3). Select bucket koji šalje na eth2 završava na tom ugašenom portu, pa se saobraćaj ne deli. Rešenje provereno na kontejnerima: <strong>isključiti RSTP na sva tri switcha</strong> i <strong>zameniti table-miss NORMAL sa drop</strong>, pa eksplicitno usmeriti samo PC1↔DB (ARP i IPv4). Nema poplave, nema petlje, oba kabla su prohodna. RSTP ostaje ugašen i kroz fast-failover: NORMAL bi ponovo ostavio OVS3 eth2 Discarding i rezerva ne bi nosila okvire.</p>
 
 <p class="dev"><b>OVS1</b></p>
 <pre data-dev="ovs1"><code>ovs-appctl rstp/show main-net</code></pre>
@@ -248,7 +248,8 @@ ovs-ofctl -O OpenFlow13 add-flow main-net \
 
 <p class="dev"><b>OVS1</b></p>
 <pre data-dev="ovs1"><code>ovs-ofctl -O OpenFlow13 add-group main-net \
-  "group_id=1,type=select,selection_method=dp_hash,\
+  "group_id=1,type=select,selection_method=hash,\
+fields(ip_src,ip_dst,tcp_src,tcp_dst),\
 bucket=weight:2,actions=output:eth3,\
 bucket=weight:1,actions=output:eth2"
 ovs-ofctl -O OpenFlow13 add-flow main-net \
@@ -264,71 +265,68 @@ ovs-ofctl -O OpenFlow13 add-flow main-net \
 
 <p class="dev"><b>PC1</b></p>
 <pre data-dev="pc1"><code>ping -c 4 -W 2 10.0.0.31
-iperf3 -c 10.0.0.31 -p 5201 -t 2 -P 8 -b 500K</code></pre>
+iperf3 -c 10.0.0.31 -p 5201 -t 2 -P 8 -b 1M</code></pre>
 <pre class="out"><code>4 packets transmitted, 4 packets received, 0% packet loss
-iperf Done. (4 paralelna toka, svaki do 3 Mbit/s)</code></pre>
+iperf Done. (8 paralelnih tokova, svaki do 1 Mbit/s)</code></pre>
 
 <p class="dev"><b>OVS1</b></p>
 <pre data-dev="ovs1"><code>ovs-ofctl -O OpenFlow13 dump-groups main-net
 ovs-ofctl -O OpenFlow13 dump-group-stats main-net</code></pre>
 <pre class="out"><code> group_id=1,type=select,bucket=weight:2,actions=output:4,bucket=actions=output:3
- group_id=1,...,bucket0:packet_count=371733,...,bucket1:packet_count=109212</code></pre>
+ group_id=1,...,bucket0:packet_count=246137,...,
+bucket1:packet_count=214598</code></pre>
 
-<p><code>dump-groups</code> ispisuje ofport brojeve (4=eth3, 3=eth2) iako smo grupu pravili imenima. <code>selection_method=dp_hash</code> hešira 5-tuple u datapath-u, pa paralelni iperf tokovi padaju u oba bucketa (grubo 2:1). Heš samo po IP adresama bi sve TCP sesije ka DB gurnuo u jedan bucket.</p>
+<p><code>dump-groups</code> ispisuje ofport brojeve (4=eth3, 3=eth2) iako smo grupu pravili imenima. <code>selection_method=hash</code> sa <code>fields(ip_src,ip_dst,tcp_src,tcp_dst)</code> hešira 5-tuple, pa paralelni iperf tokovi (različiti izvorni TCP portovi) padaju u oba bucketa. ICMP ping ima isti 5-tuple pa ide u jedan bucket. Heš samo po IP adresama bi sve TCP sesije ka DB gurnuo u isti bucket. <code>dp_hash</code> na ovom OVS 2.17 netdev često sve tokove ostavi u bucket 0.</p>
 
 <h3>Scenarij 3 – fast-failover</h3>
 
-<p>Tip <code>ff</code> (fast-failover) bira prvi bucket čiji je <code>watch_port</code> UP. Pad eth3 odmah prebacuje na eth2, bez čekanja da RSTP ili MAC tabela „slede“. Povratni saobraćaj i ARP i dalje idu NORMAL, pa RSTP mora ponovo da radi: kad eth3 padne, RSTP podigne OVS3 eth2 i rezerva je stvarno prohodna. Zato prvo vraćamo RSTP i NORMAL, pa tek onda ff grupu.</p>
+<p>Tip <code>ff</code> (fast-failover) bira prvi bucket čiji je <code>watch_port</code> UP. Pad porta odmah prebacuje na sledeći bucket, bez čekanja da se MAC tabela „nauči“. <code>watch_port</code> gleda lokalni netdev: kad je eth3 down, OVS1 više ne šalje na njega.</p>
 
-<p class="dev"><b>OVS1 OVS2 OVS3</b></p>
-<pre data-dev="ovs1 ovs2 ovs3"><code>ovs-vsctl set bridge main-net rstp_enable=true \
-  other_config:mac-aging-time=15
-ovs-ofctl -O OpenFlow13 del-flows main-net
-ovs-ofctl -O OpenFlow13 del-groups main-net
-ovs-ofctl -O OpenFlow13 add-flow main-net priority=0,actions=NORMAL</code></pre>
-
-<p class="dev"><b>OVS2</b></p>
-<pre data-dev="ovs2"><code>ovs-vsctl set bridge main-net other_config:rstp-priority=8192</code></pre>
-
-<p class="dev"><b>OVS3</b></p>
-<pre data-dev="ovs3"><code>ovs-vsctl set bridge main-net other_config:rstp-priority=12288</code></pre>
+<p>Eksplicitni tokovi sa selecta ostaju (RSTP i dalje ugašen, table-miss drop). Menjamo samo grupe. Na OVS1 ff prebacuje PC1→DB. Na OVS3 ista grupa gleda eth1 pa eth2 za povrat ka PC1: inače bi odgovor i dalje išao na ugašeni kabl. Docker mreža je bridge, pa <code>ip link set eth3 down</code> na OVS1 <em>ne</em> gasi OVS3 eth1; zato gasimo oba kraja kabla.</p>
 
 <p class="dev"><b>OVS1</b></p>
-<pre data-dev="ovs1"><code>ovs-vsctl set bridge main-net other_config:rstp-priority=4096
-sleep 20
+<pre data-dev="ovs1"><code>ovs-ofctl -O OpenFlow13 del-groups main-net
 ovs-ofctl -O OpenFlow13 add-group main-net \
   "group_id=2,type=ff,bucket=watch_port:eth3,actions=output:eth3,\
 bucket=watch_port:eth2,actions=output:eth2"
 ovs-ofctl -O OpenFlow13 add-flow main-net \
-  "priority=20000,ip,in_port=eth0,nw_dst=10.0.0.31,actions=group:2"
-ovs-ofctl -O OpenFlow13 dump-group-stats main-net</code></pre>
+  "priority=20000,ip,in_port=eth0,nw_dst=10.0.0.31,actions=group:2"</code></pre>
+
+<p class="dev"><b>OVS3</b></p>
+<pre data-dev="ovs3"><code>ovs-ofctl -O OpenFlow13 add-group main-net \
+  "group_id=2,type=ff,bucket=watch_port:eth1,actions=output:eth1,\
+bucket=watch_port:eth2,actions=output:eth2"
+ovs-ofctl -O OpenFlow13 add-flow main-net \
+  "priority=20000,ip,nw_dst=10.0.0.11,actions=group:2"</code></pre>
+
+<p class="dev"><b>OVS1</b></p>
+<pre data-dev="ovs1"><code>ovs-ofctl -O OpenFlow13 dump-group-stats main-net</code></pre>
 
 <p class="dev"><b>PC1</b></p>
 <pre data-dev="pc1"><code>ping -c 3 -W 2 10.0.0.31
 nohup ping -c 20 -i 0.2 -W 1 10.0.0.31 > /tmp/ping-ff.txt 2>&amp;1 &amp;</code></pre>
 
-<p>ff grupa odmah prebacuje <em>odlazni</em> IPv4 na eth2. Povratni paketi i dalje idu NORMAL preko MAC tabele: OVS3 još misli da je PC1 iza eth1 (mrtav kabl). Zato odmah posle pada flush-ujemo FDB na sva tri switcha; RSTP je već odblokirao OVS3 eth2.</p>
-
 <p class="dev"><b>OVS1</b></p>
 <pre data-dev="ovs1"><code>sleep 1
-ip link set eth3 down
-ovs-appctl fdb/flush main-net</code></pre>
-
-<p class="dev"><b>OVS2</b></p>
-<pre data-dev="ovs2"><code>ovs-appctl fdb/flush main-net</code></pre>
+ip link set eth3 down</code></pre>
 
 <p class="dev"><b>OVS3</b></p>
-<pre data-dev="ovs3"><code>ovs-appctl fdb/flush main-net</code></pre>
+<pre data-dev="ovs3"><code>ip link set eth1 down</code></pre>
 
 <p class="dev"><b>OVS1</b></p>
-<pre data-dev="ovs1"><code>sleep 4
-ip link set eth3 up
-sleep 6
+<pre data-dev="ovs1"><code>sleep 2
+ip link set eth3 up</code></pre>
+
+<p class="dev"><b>OVS3</b></p>
+<pre data-dev="ovs3"><code>ip link set eth1 up</code></pre>
+
+<p class="dev"><b>OVS1</b></p>
+<pre data-dev="ovs1"><code>sleep 3
 ovs-ofctl -O OpenFlow13 dump-group-stats main-net</code></pre>
 
 <p class="dev"><b>PC1</b></p>
 <pre data-dev="pc1"><code>cat /tmp/ping-ff.txt</code></pre>
-<pre class="out"><code>20 packets transmitted, 17 packets received, 15% packet loss
-group_id=2,...,bucket0:packet_count=17,...,bucket1:packet_count=6</code></pre>
+<pre class="out"><code>20 packets transmitted, 20 packets received, 0% packet loss
+group_id=2,...,bucket0:packet_count=28,...,bucket1:packet_count=15</code></pre>
 
-<p>Tri izgubljena paketa (par komada) dok watch_port vidi da je eth3 down i dok RSTP podigne rezervu. bucket1 (eth2) preuzima dok je eth3 ugašen. <code>ip link set eth3 up</code> vraća primarni bucket.</p>
+<p>watch_port prebacuje u milisekundi, pa ping često ne izgubi nijedan paket (ovde 0%; dozvoljen je par komada). bucket1 (eth2 na OVS1, eth2 na OVS3) broji dok je kabl ugašen. <code>ip link set ... up</code> vraća primarni bucket.</p>
