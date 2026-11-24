@@ -265,20 +265,17 @@ ovs-ofctl -O OpenFlow13 add-flow main-net \
 
 <p class="dev"><b>PC1</b></p>
 <pre data-dev="pc1"><code>ping -c 4 -W 2 10.0.0.31
-iperf3 -c 10.0.0.31 -p 5201 -t 1 -b 2M
 for i in $(seq 12); do echo s$i | nc -w 1 10.0.0.31 5432; done</code></pre>
 <pre class="out"><code>4 packets transmitted, 4 packets received, 0% packet loss
-iperf Done.
 Connection to 10.0.0.31 5432 port [tcp/*] succeeded!</code></pre>
 
 <p class="dev"><b>OVS1</b></p>
 <pre data-dev="ovs1"><code>ovs-ofctl -O OpenFlow13 dump-groups main-net
 ovs-ofctl -O OpenFlow13 dump-group-stats main-net</code></pre>
 <pre class="out"><code> group_id=1,type=select,bucket=weight:2,actions=output:4,bucket=actions=output:3
- group_id=1,...,bucket0:packet_count=246137,...,
-bucket1:packet_count=214598</code></pre>
+ group_id=1,...,bucket0:packet_count=29,...,bucket1:packet_count=16</code></pre>
 
-<p><code>dump-groups</code> ispisuje ofport brojeve (4=eth3, 3=eth2) iako smo grupu pravili imenima. <code>selection_method=hash</code> sa <code>fields(ip_src,ip_dst,tcp_src,tcp_dst)</code> hešira 5-tuple. Jedan iperf tok i ICMP ping imaju isti 5-tuple pa padaju u jedan bucket. Petlja <code>nc</code> ka tcp/5432 otvara 12 veza sa različitim izvornim portovima, pa heš pogodi oba bucketa. Heš samo po IP adresama bi sve sesije ka DB gurnuo u isti bucket. <code>iperf3 -P</code> na ovom OVS 2.17 netdev često ostane na „Connecting“ (control TCP kroz select). <code>dp_hash</code> često sve tokove ostavi u bucket 0.</p>
+<p><code>dump-groups</code> ispisuje ofport brojeve (4=eth3, 3=eth2) iako smo grupu pravili imenima. <code>selection_method=hash</code> sa <code>fields(ip_src,ip_dst,tcp_src,tcp_dst)</code> hešira 5-tuple. ICMP ping ima isti 5-tuple pa ide u jedan bucket. Petlja <code>nc</code> ka tcp/5432 otvara 12 veza sa različitim izvornim portovima, pa heš pogodi oba bucketa. Heš samo po IP adresama bi sve sesije ka DB gurnuo u isti bucket. <code>iperf3 -P</code> na ovom OVS 2.17 netdev ostane na „Connecting“ kada control TCP ide kroz select grupu. <code>dp_hash</code> često sve tokove ostavi u bucket 0.</p>
 
 <h3>Scenarij 3 – fast-failover</h3>
 
@@ -331,7 +328,7 @@ ovs-ofctl -O OpenFlow13 dump-group-stats main-net</code></pre>
 <p class="dev"><b>PC1</b></p>
 <pre data-dev="pc1"><code>cat /tmp/ping-ff.txt</code></pre>
 <pre class="out"><code>12 packets transmitted, 10 packets received, 16% packet loss
-group_id=2,...,bucket0:packet_count=11,...,bucket1:packet_count=7</code></pre>
+group_id=2,...,bucket0:packet_count=12,...,bucket1:packet_count=3</code></pre>
 
 <p>watch_port prebacuje u milisekundi, pa ping često ne izgubi nijedan paket (ovde 0%; dozvoljen je par komada). bucket1 (eth2 na OVS1, eth2 na OVS3) broji dok je kabl ugašen. <code>ip link set ... up</code> vraća primarni bucket.</p>
 
