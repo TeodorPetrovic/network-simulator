@@ -273,7 +273,7 @@ Connection to 10.0.0.31 5432 port [tcp/*] succeeded!</code></pre>
 <pre data-dev="ovs1"><code>ovs-ofctl -O OpenFlow13 dump-groups main-net
 ovs-ofctl -O OpenFlow13 dump-group-stats main-net</code></pre>
 <pre class="out"><code> group_id=1,type=select,bucket=weight:2,actions=output:4,bucket=actions=output:3
- group_id=1,...,bucket0:packet_count=29,...,bucket1:packet_count=16</code></pre>
+ group_id=1,...,bucket0:packet_count=52,...,bucket1:packet_count=2</code></pre>
 
 <p><code>dump-groups</code> ispisuje ofport brojeve (4=eth3, 3=eth2) iako smo grupu pravili imenima. <code>selection_method=hash</code> sa <code>fields(ip_src,ip_dst,tcp_src,tcp_dst)</code> hešira 5-tuple. ICMP ping ima isti 5-tuple pa ide u jedan bucket. Petlja <code>nc</code> ka tcp/5432 otvara 12 veza sa različitim izvornim portovima, pa heš pogodi oba bucketa. Heš samo po IP adresama bi sve sesije ka DB gurnuo u isti bucket. <code>iperf3 -P</code> na ovom OVS 2.17 netdev ostane na „Connecting“ kada control TCP ide kroz select grupu. <code>dp_hash</code> često sve tokove ostavi u bucket 0.</p>
 
