@@ -1,786 +1,100 @@
 {
-  "pass": 36,
-  "total": 36,
-  "checks": [
-    {
-      "name": "pre lines <= ~108 chars",
-      "ok": true,
-      "detail": "[]"
-    },
-    {
-      "name": "baseline PC1->WEB before scenarios",
-      "ok": true,
-      "detail": "2.292 ms\n64 bytes from 10.0.0.21: seq=1 ttl=64 time=0.185 ms\n\n--- 10.0.0.21 ping statistics ---\n2 packets transmitted, 2 packets received, 0% packet loss\nround-trip min/avg/max = 0.185/1.238/2.292 ms\n"
-    },
-    {
-      "name": "S1 PC1 ping WEB ok",
-      "ok": true,
-      "detail": "om 10.0.0.21: seq=1 ttl=64 time=0.318 ms\n\n--- 10.0.0.21 ping statistics ---\n2 packets transmitted, 2 packets received, 0% packet loss\nround-trip min/avg/max = 0.318/0.534/0.751 ms\n"
-    },
-    {
-      "name": "S1 PC1 curl WEB web-ok",
-      "ok": true,
-      "detail": "web-ok\n"
-    },
-    {
-      "name": "S1 PC1 cannot open DB 5432",
-      "ok": true,
-      "detail": ""
-    },
-    {
-      "name": "S1 PC2 ping WEB ok",
-      "ok": true,
-      "detail": ""
-    },
-    {
-      "name": "S1 PC2 ping DB denied",
-      "ok": true,
-      "detail": "PING 10.0.0.31 (10.0.0.31): 56 data bytes\n\n--- 10.0.0.31 ping statistics ---\n2 packets transmitted, 0 packets received, 100% packet loss\n"
-    },
-    {
-      "name": "S1 PC2 HTTP WEB denied",
-      "ok": true,
-      "detail": ""
-    },
-    {
-      "name": "S1 WEB opens DB 5432",
-      "ok": true,
-      "detail": ""
-    },
-    {
-      "name": "S1 drop flow present",
-      "ok": true,
-      "detail": ""
-    },
-    {
-      "name": "S1 goto_table:1 present",
-      "ok": true,
-      "detail": ""
-    },
-    {
-      "name": "S1 HTTP allow counter",
-      "ok": true,
-      "detail": ""
-    },
-    {
-      "name": "S1 trace allow HTTP",
-      "ok": true,
-      "detail": ""
-    },
-    {
-      "name": "S1 trace deny PC2 ICMP DB",
-      "ok": true,
-      "detail": ""
-    },
-    {
-      "name": "S2 meter 1 1000 kbps",
-      "ok": true,
-      "detail": ""
-    },
-    {
-      "name": "S2 meter 2 configured",
-      "ok": true,
-      "detail": ""
-    },
-    {
-      "name": "S2 meter-stats has band counters",
-      "ok": true,
-      "detail": ""
-    },
-    {
-      "name": "S2 HTTP download around 1 Mbps",
-      "ok": true,
-      "detail": "bytes=1488424 speed=124018\ncurl: (28) Operation timed out after 12001 milliseconds with 1488424 out of 2097152 bytes received\n"
-    },
-    {
-      "name": "S2 iperf before meter >= 10 Mbit",
-      "ok": true,
-      "detail": "[20.4, 2.36, 8.73]"
-    },
-    {
-      "name": "S2 iperf after meter 2 ~2 Mbit",
-      "ok": true,
-      "detail": "[20.4, 2.36, 8.73]"
-    },
-    {
-      "name": "S2 iperf after raise between 5 and 13 Mbit",
-      "ok": true,
-      "detail": "[20.4, 2.36, 8.73]"
-    },
-    {
-      "name": "S3 OVS3 eth2 Alternate/Discarding",
-      "ok": true,
-      "detail": "rface  Role       State      Cost     Pri.Nbr \n  ---------- ---------- ---------- -------- -------\n  eth0       Designated Forwarding 2000     128.1\n  eth1       Root       Forwarding 2000     128.2\n  eth2       Alternate  Discarding 2000     128.3\n\n"
-    },
-    {
-      "name": "S3 select ping PC1->DB",
-      "ok": true,
-      "detail": "e=0.140 ms\n\n--- 10.0.0.31 ping statistics ---\n4 packets transmitted, 4 packets received, 0% packet loss\nround-trip min/avg/max = 0.140/0.309/0.811 ms\n"
-    },
-    {
-      "name": "S3 both select buckets used",
-      "ok": true,
-      "detail": "OFPST_GROUP reply (OF1.3) (xid=0x6):\n group_id=1,duration=15.616s,ref_count=1,packet_count=54,byte_count=3821,bucket0:packet_count=52,byte_count=3673,bucket1:packet_count=2,byte_count=148\n"
-    },
-    {
-      "name": "S3 ff backup bucket saw packets",
-      "ok": true,
-      "detail": "OFPST_GROUP reply (OF1.3) (xid=0x6):\n group_id=2,duration=9.851s,ref_count=1,packet_count=15,byte_count=1470,bucket0:packet_count=12,byte_count=1176,bucket1:packet_count=3,byte_count=294\n"
-    },
-    {
-      "name": "S3 ff ping lost at most a few",
-      "ok": true,
-      "detail": "3 ms\n64 bytes from 10.0.0.31: seq=11 ttl=64 time=0.134 ms\n\n--- 10.0.0.31 ping statistics ---\n12 packets transmitted, 10 packets received, 16% packet loss\nround-trip min/avg/max = 0.090/0.117/0.183 ms\n"
-    },
-    {
-      "name": "json2ofctl emits ct(table=0)",
-      "ok": true,
-      "detail": ""
-    },
-    {
-      "name": "json2ofctl emits goto_table:1",
-      "ok": true,
-      "detail": ""
-    },
-    {
-      "name": "json2ofctl uses port names",
-      "ok": true,
-      "detail": ""
-    },
-    {
-      "name": "JSON S1 PC1 ping WEB",
-      "ok": true,
-      "detail": ""
-    },
-    {
-      "name": "JSON S1 PC1 curl WEB",
-      "ok": true,
-      "detail": ""
-    },
-    {
-      "name": "JSON S1 PC2 ping DB denied",
-      "ok": true,
-      "detail": ""
-    },
-    {
-      "name": "JSON S1 PC2 HTTP denied",
-      "ok": true,
-      "detail": ""
-    },
-    {
-      "name": "JSON S1 PC1 5432 denied",
-      "ok": true,
-      "detail": "nc: connect to 10.0.0.31 port 5432 (tcp) timed out: Operation in progress\n"
-    },
-    {
-      "name": "JSON S1 WEB 5432 allowed",
-      "ok": true,
-      "detail": "Connection to 10.0.0.31 5432 port [tcp/postgresql] succeeded!\n"
-    },
-    {
-      "name": "JSON S2 meters installed",
-      "ok": true,
-      "detail": ""
-    }
-  ],
-  "sections": {
-    "Scenarij 1 \u2013 vi\u0161e table-a i conntrack": [
-      {
-        "dev": "ovs1",
-        "cmd": "ovs-vsctl set bridge main-net protocols=OpenFlow13",
-        "rc": 0,
-        "out": ""
-      },
-      {
-        "dev": "ovs1",
-        "cmd": "ovs-ofctl -O OpenFlow13 del-flows main-net",
-        "rc": 0,
-        "out": ""
-      },
-      {
-        "dev": "ovs1",
-        "cmd": "ovs-ofctl -O OpenFlow13 add-flow main-net \\\n  \"table=0,priority=40000,arp,actions=NORMAL\"",
-        "rc": 0,
-        "out": ""
-      },
-      {
-        "dev": "ovs1",
-        "cmd": "ovs-ofctl -O OpenFlow13 add-flow main-net \\\n  \"table=0,priority=30000,ip,ct_state=-trk,actions=ct(table=0)\"",
-        "rc": 0,
-        "out": ""
-      },
-      {
-        "dev": "ovs1",
-        "cmd": "ovs-ofctl -O OpenFlow13 add-flow main-net \\\n  \"table=0,priority=20000,ct_state=+trk+est,actions=NORMAL\"",
-        "rc": 0,
-        "out": ""
-      },
-      {
-        "dev": "ovs1",
-        "cmd": "ovs-ofctl -O OpenFlow13 add-flow main-net \\\n  \"table=0,priority=19000,ct_state=+trk+rel,actions=NORMAL\"",
-        "rc": 0,
-        "out": ""
-      },
-      {
-        "dev": "ovs1",
-        "cmd": "ovs-ofctl -O OpenFlow13 add-flow main-net \\\n  \"table=0,priority=1000,actions=goto_table:1\"",
-        "rc": 0,
-        "out": ""
-      },
-      {
-        "dev": "ovs1",
-        "cmd": "ovs-ofctl -O OpenFlow13 add-flow main-net \\\n  \"table=1,priority=300,icmp,nw_src=10.0.0.11,actions=ct(commit),NORMAL\"",
-        "rc": 0,
-        "out": ""
-      },
-      {
-        "dev": "ovs1",
-        "cmd": "ovs-ofctl -O OpenFlow13 add-flow main-net \\\n  \"table=1,priority=300,tcp,nw_src=10.0.0.11,nw_dst=10.0.0.21,tp_dst=80,\\\nactions=ct(commit),NORMAL\"",
-        "rc": 0,
-        "out": ""
-      },
-      {
-        "dev": "ovs1",
-        "cmd": "ovs-ofctl -O OpenFlow13 add-flow main-net \\\n  \"table=1,priority=300,icmp,nw_src=10.0.0.12,nw_dst=10.0.0.21,\\\nactions=ct(commit),NORMAL\"",
-        "rc": 0,
-        "out": ""
-      },
-      {
-        "dev": "ovs1",
-        "cmd": "ovs-ofctl -O OpenFlow13 add-flow main-net \\\n  \"table=1,priority=300,tcp,nw_src=10.0.0.21,nw_dst=10.0.0.31,tp_dst=5432,\\\nactions=ct(commit),NORMAL\"",
-        "rc": 0,
-        "out": ""
-      },
-      {
-        "dev": "ovs1",
-        "cmd": "ovs-ofctl -O OpenFlow13 add-flow main-net \\\n  \"table=1,priority=0,actions=drop\"",
-        "rc": 0,
-        "out": ""
-      }
-    ],
-    "Scenarij 1 \u2013 provera allow / deny": [
-      {
-        "dev": "pc1",
-        "cmd": "ping -c 2 -W 2 10.0.0.21",
-        "rc": 0,
-        "out": "PING 10.0.0.21 (10.0.0.21): 56 data bytes\n64 bytes from 10.0.0.21: seq=0 ttl=64 time=0.751 ms\n64 bytes from 10.0.0.21: seq=1 ttl=64 time=0.318 ms\n\n--- 10.0.0.21 ping statistics ---\n2 packets transmitted, 2 packets received, 0% packet loss\nround-trip min/avg/max = 0.318/0.534/0.751 ms\n"
-      },
-      {
-        "dev": "pc1",
-        "cmd": "ping -c 2 -W 2 10.0.0.31",
-        "rc": 0,
-        "out": "PING 10.0.0.31 (10.0.0.31): 56 data bytes\n64 bytes from 10.0.0.31: seq=0 ttl=64 time=1.238 ms\n64 bytes from 10.0.0.31: seq=1 ttl=64 time=0.626 ms\n\n--- 10.0.0.31 ping statistics ---\n2 packets transmitted, 2 packets received, 0% packet loss\nround-trip min/avg/max = 0.626/0.932/1.238 ms\n"
-      },
-      {
-        "dev": "pc1",
-        "cmd": "ping -c 2 -W 2 10.0.0.12",
-        "rc": 0,
-        "out": "PING 10.0.0.12 (10.0.0.12): 56 data bytes\n64 bytes from 10.0.0.12: seq=0 ttl=64 time=0.539 ms\n64 bytes from 10.0.0.12: seq=1 ttl=64 time=0.495 ms\n\n--- 10.0.0.12 ping statistics ---\n2 packets transmitted, 2 packets received, 0% packet loss\nround-trip min/avg/max = 0.495/0.517/0.539 ms\n"
-      },
-      {
-        "dev": "pc1",
-        "cmd": "curl -sS -m 4 http://10.0.0.21/",
-        "rc": 0,
-        "out": "web-ok\n"
-      },
-      {
-        "dev": "pc1",
-        "cmd": "nc -w 2 -zv 10.0.0.31 5432",
-        "rc": 1,
-        "out": "nc: connect to 10.0.0.31 port 5432 (tcp) timed out: Operation in progress\n"
-      },
-      {
-        "dev": "pc2",
-        "cmd": "ping -c 2 -W 2 10.0.0.21",
-        "rc": 0,
-        "out": "PING 10.0.0.21 (10.0.0.21): 56 data bytes\n64 bytes from 10.0.0.21: seq=0 ttl=64 time=1.442 ms\n64 bytes from 10.0.0.21: seq=1 ttl=64 time=0.604 ms\n\n--- 10.0.0.21 ping statistics ---\n2 packets transmitted, 2 packets received, 0% packet loss\nround-trip min/avg/max = 0.604/1.023/1.442 ms\n"
-      },
-      {
-        "dev": "pc2",
-        "cmd": "ping -c 2 -W 1 10.0.0.31",
-        "rc": 1,
-        "out": "PING 10.0.0.31 (10.0.0.31): 56 data bytes\n\n--- 10.0.0.31 ping statistics ---\n2 packets transmitted, 0 packets received, 100% packet loss\n"
-      },
-      {
-        "dev": "pc2",
-        "cmd": "curl -sS -m 3 -o /dev/null -w '%{http_code}\\n' http://10.0.0.21/",
-        "rc": 28,
-        "out": "000\ncurl: (28) Connection timed out after 3001 milliseconds\n"
-      },
-      {
-        "dev": "web",
-        "cmd": "nc -w 2 -zv 10.0.0.31 5432",
-        "rc": 0,
-        "out": "Connection to 10.0.0.31 5432 port [tcp/postgresql] succeeded!\n"
-      },
-      {
-        "dev": "ovs1",
-        "cmd": "ovs-ofctl -O OpenFlow13 --names dump-flows main-net | sed -e 's/cookie=0x0, //' \\\n  -e 's/duration=[0-9.]*s, //'",
-        "rc": 0,
-        "out": " table=0, n_packets=16, n_bytes=672, priority=40000,arp actions=NORMAL\n table=0, n_packets=37, n_bytes=3377, priority=30000,ct_state=-trk,ip actions=ct(table=0)\n table=0, n_packets=25, n_bytes=2337, priority=20000,ct_state=+est+trk actions=NORMAL\n table=0, n_packets=0, n_bytes=0, priority=19000,ct_state=+rel+trk actions=NORMAL\n table=0, n_packets=21, n_bytes=1666, priority=1000 actions=goto_table:1\n table=1, n_packets=3, n_bytes=294, priority=300,icmp,nw_src=10.0.0.11 actions=ct(commit),NORMAL\n table=1, n_packets=1, n_bytes=74, priority=300,tcp,nw_src=10.0.0.11,nw_dst=10.0.0.21,tp_dst=80 actions=ct(commit),NORMAL\n table=1, n_packets=1, n_bytes=74, priority=300,tcp,nw_src=10.0.0.21,nw_dst=10.0.0.31,tp_dst=5432 actions=ct(commit),NORMAL\n table=1, n_packets=1, n_bytes=98, priority=300,icmp,nw_src=10.0.0.12,nw_dst=10.0.0.21 actions=ct(commit),NORMAL\n table=1, n_packets=15, n_bytes=1126, priority=0 actions=drop\n"
-      },
-      {
-        "dev": "ovs1",
-        "cmd": "ovs-appctl ofproto/trace main-net \\\n  in_port=eth0,dl_type=0x0800,nw_src=10.0.0.11,nw_dst=10.0.0.21,nw_proto=6,\\\ntp_src=40000,tp_dst=80",
-        "rc": 0,
-        "out": "Flow: tcp,in_port=1,vlan_tci=0x0000,dl_src=00:00:00:00:00:00,dl_dst=00:00:00:00:00:00,nw_src=10.0.0.11,nw_dst=10.0.0.21,nw_tos=0,nw_ecn=0,nw_ttl=0,nw_frag=no,tp_src=40000,tp_dst=80,tcp_flags=0\n\nbridge(\"main-net\")\n------------------\n 0. ct_state=-trk,ip, priority 30000\n    ct(table=0)\n    drop\n     -> A clone of the packet is forked to recirculate. The forked pipeline will be resumed at table 0.\n     -> Sets the packet to an untracked state, and clears all the conntrack fields.\n\nFinal flow: unchanged\nMegaflow: recirc_id=0,ct_state=-trk,eth,ip,in_port=1,dl_dst=00:00:00:00:00:00,nw_frag=no\nDatapath actions: ct,recirc(0x3)\n\n===============================================================================\nrecirc(0x3) - resume conntrack with default ct_state=trk|new (use --ct-next to customize)\n===============================================================================\n\nFlow: recirc_id=0x3,ct_state=new|trk,eth,tcp,in_port=1,vlan_tci=0x0000,dl_src=00:00:00:00:00:00,dl_dst=00:00:00:00:00:00,nw_src=10.0.0.11,nw_dst=10.0.0.21,nw_tos=0,nw_ecn=0,nw_ttl=0,nw_frag=no,tp_src=40000,tp_dst=80,tcp_flags=0\n\nbridge(\"main-net\")\n------------------\n    thaw\n        Resuming from table 0\n 0. priority 1000\n    goto_table:1\n 1. tcp,nw_src=10.0.0.11,nw_dst=10.0.0.21,tp_dst=80, priority 300\n    ct(commit)\n    drop\n     -> Sets the packet to an untracked state, and clears all the conntrack fields.\n    NORMAL\n     -> no learned MAC for destination, flooding\n\nFinal flow: recirc_id=0x3,eth,tcp,in_port=1,vlan_tci=0x0000,dl_src=00:00:00:00:00:00,dl_dst=00:00:00:00:00:00,nw_src=10.0.0.11,nw_dst=10.0.0.21,nw_tos=0,nw_ecn=0,nw_ttl=0,nw_frag=no,tp_src=40000,tp_dst=80,tcp_flags=0\nMegaflow: recirc_id=0x3,ct_state=-est-rel+trk,eth,tcp,in_port=1,dl_src=00:00:00:00:00:00,dl_dst=00:00:00:00:00:00,nw_src=10.0.0.11,nw_dst=10.0.0.21,nw_frag=no,tp_dst=80\nDatapath actions: ct(commit),1,3,4,5,6\n"
-      },
-      {
-        "dev": "ovs1",
-        "cmd": "ovs-appctl ofproto/trace main-net \\\n  in_port=eth1,dl_type=0x0800,nw_src=10.0.0.12,nw_dst=10.0.0.31,nw_proto=1",
-        "rc": 0,
-        "out": "Flow: icmp,in_port=2,vlan_tci=0x0000,dl_src=00:00:00:00:00:00,dl_dst=00:00:00:00:00:00,nw_src=10.0.0.12,nw_dst=10.0.0.31,nw_tos=0,nw_ecn=0,nw_ttl=0,nw_frag=no,icmp_type=0,icmp_code=0\n\nbridge(\"main-net\")\n------------------\n 0. ct_state=-trk,ip, priority 30000\n    ct(table=0)\n    drop\n     -> A clone of the packet is forked to recirculate. The forked pipeline will be resumed at table 0.\n     -> Sets the packet to an untracked state, and clears all the conntrack fields.\n\nFinal flow: unchanged\nMegaflow: recirc_id=0,ct_state=-trk,eth,ip,in_port=2,dl_dst=00:00:00:00:00:00,nw_frag=no\nDatapath actions: ct,recirc(0x6)\n\n===============================================================================\nrecirc(0x6) - resume conntrack with default ct_state=trk|new (use --ct-next to customize)\n===============================================================================\n\nFlow: recirc_id=0x6,ct_state=new|trk,eth,icmp,in_port=2,vlan_tci=0x0000,dl_src=00:00:00:00:00:00,dl_dst=00:00:00:00:00:00,nw_src=10.0.0.12,nw_dst=10.0.0.31,nw_tos=0,nw_ecn=0,nw_ttl=0,nw_frag=no,icmp_type=0,icmp_code=0\n\nbridge(\"main-net\")\n------------------\n    thaw\n        Resuming from table 0\n 0. priority 1000\n    goto_table:1\n 1. priority 0\n    drop\n\nFinal flow: unchanged\nMegaflow: recirc_id=0x6,ct_state=-est-rel+trk,eth,icmp,in_port=2,nw_src=10.0.0.12,nw_dst=10.0.0.31,nw_frag=no\nDatapath actions: drop\n"
-      }
-    ],
-    "Scenarij 2 \u2013 metri: kbps, burst, stats": [
-      {
-        "dev": "ovs1",
-        "cmd": "ovs-vsctl set bridge main-net protocols=OpenFlow13",
-        "rc": 0,
-        "out": ""
-      },
-      {
-        "dev": "ovs1",
-        "cmd": "ovs-ofctl -O OpenFlow13 del-flows main-net",
-        "rc": 0,
-        "out": ""
-      },
-      {
-        "dev": "ovs1",
-        "cmd": "ovs-ofctl -O OpenFlow13 del-groups main-net",
-        "rc": 0,
-        "out": ""
-      },
-      {
-        "dev": "ovs1",
-        "cmd": "ovs-ofctl -O OpenFlow13 del-meters main-net",
-        "rc": 0,
-        "out": ""
-      },
-      {
-        "dev": "ovs1",
-        "cmd": "ovs-ofctl -O OpenFlow13 add-flow main-net priority=0,actions=NORMAL",
-        "rc": 0,
-        "out": ""
-      },
-      {
-        "dev": "pc1",
-        "cmd": "iperf3 -c 10.0.0.31 -p 5201 -t 2 -b 20M",
-        "rc": 0,
-        "out": "Connecting to host 10.0.0.31, port 5201\n[  5] local 10.0.0.11 port 47884 connected to 10.0.0.31 port 5201\n[ ID] Interval           Transfer     Bitrate         Retr  Cwnd\n[  5]   0.00-1.00   sec  2.50 MBytes  20.9 Mbits/sec    0    331 KBytes       \n[  5]   1.00-2.00   sec  2.38 MBytes  19.9 Mbits/sec    0    331 KBytes       \n- - - - - - - - - - - - - - - - - - - - - - - - -\n[ ID] Interval           Transfer     Bitrate         Retr\n[  5]   0.00-2.00   sec  4.88 MBytes  20.4 Mbits/sec    0            sender\n[  5]   0.00-2.00   sec  4.88 MBytes  20.4 Mbits/sec                  receiver\n\niperf Done.\n"
-      },
-      {
-        "dev": "ovs1",
-        "cmd": "ovs-ofctl -O OpenFlow13 add-meter main-net \\\n  meter=1,kbps,stats,band=type=drop,rate=1000",
-        "rc": 0,
-        "out": ""
-      },
-      {
-        "dev": "ovs1",
-        "cmd": "ovs-ofctl -O OpenFlow13 add-meter main-net \\\n  meter=2,kbps,burst,stats,band=type=drop,rate=2000,burst_size=2000",
-        "rc": 0,
-        "out": ""
-      },
-      {
-        "dev": "ovs1",
-        "cmd": "ovs-ofctl -O OpenFlow13 add-flow main-net \\\n  \"priority=20000,icmp,nw_src=10.0.0.12,nw_dst=10.0.0.21,actions=meter:1,NORMAL\"",
-        "rc": 0,
-        "out": ""
-      },
-      {
-        "dev": "ovs1",
-        "cmd": "ovs-ofctl -O OpenFlow13 add-flow main-net \\\n  \"priority=20000,tcp,nw_src=10.0.0.12,nw_dst=10.0.0.21,tp_dst=80,\\\nactions=meter:1,NORMAL\"",
-        "rc": 0,
-        "out": ""
-      },
-      {
-        "dev": "ovs1",
-        "cmd": "ovs-ofctl -O OpenFlow13 add-flow main-net \\\n  \"priority=20000,tcp,nw_src=10.0.0.21,nw_dst=10.0.0.12,tp_src=80,\\\nactions=meter:1,NORMAL\"",
-        "rc": 0,
-        "out": ""
-      },
-      {
-        "dev": "ovs1",
-        "cmd": "ovs-ofctl -O OpenFlow13 add-flow main-net \\\n  \"priority=20000,ip,nw_src=10.0.0.11,nw_dst=10.0.0.31,actions=meter:2,NORMAL\"",
-        "rc": 0,
-        "out": ""
-      },
-      {
-        "dev": "pc1",
-        "cmd": "iperf3 -c 10.0.0.31 -p 5201 -t 4",
-        "rc": 0,
-        "out": "Connecting to host 10.0.0.31, port 5201\n[  5] local 10.0.0.11 port 47904 connected to 10.0.0.31 port 5201\n[ ID] Interval           Transfer     Bitrate         Retr  Cwnd\n[  5]   0.00-1.00   sec   512 KBytes  4.19 Mbits/sec  186   2.83 KBytes       \n[  5]   1.00-2.00   sec   256 KBytes  2.10 Mbits/sec   39   1.41 KBytes       \n[  5]   2.00-3.00   sec   256 KBytes  2.10 Mbits/sec   48   2.83 KBytes       \n[  5]   3.00-4.00   sec   256 KBytes  2.09 Mbits/sec   40   9.90 KBytes       \n- - - - - - - - - - - - - - - - - - - - - - - - -\n[ ID] Interval           Transfer     Bitrate         Retr\n[  5]   0.00-4.00   sec  1.25 MBytes  2.62 Mbits/sec  313            sender\n[  5]   0.00-4.00   sec  1.12 MBytes  2.36 Mbits/sec                  receiver\n\niperf Done.\n"
-      },
-      {
-        "dev": "pc2",
-        "cmd": "curl -sS -m 12 -o /tmp/big.bin -w 'bytes=%{size_download} speed=%{speed_download}\\n' \\\n  http://10.0.0.21/big.bin",
-        "rc": 28,
-        "out": "bytes=1488424 speed=124018\ncurl: (28) Operation timed out after 12001 milliseconds with 1488424 out of 2097152 bytes received\n"
-      },
-      {
-        "dev": "ovs1",
-        "cmd": "ovs-ofctl -O OpenFlow13 dump-meters main-net",
-        "rc": 0,
-        "out": "OFPST_METER_CONFIG reply (OF1.3) (xid=0x2):\nmeter=1 kbps stats bands=\ntype=drop rate=1000\n\nmeter=2 kbps burst stats bands=\ntype=drop rate=2000 burst_size=2000\n"
-      },
-      {
-        "dev": "ovs1",
-        "cmd": "ovs-ofctl -O OpenFlow13 meter-stats main-net",
-        "rc": 0,
-        "out": "OFPST_METER reply (OF1.3) (xid=0x2):\nmeter:1 flow_count:3 packet_in_count:2017 byte_in_count:1977107 duration:17.289s bands:\n0: packet_count:176 byte_count:360656\n\nmeter:2 flow_count:1 packet_in_count:493 byte_in_count:1704871 duration:17.241s bands:\n0: packet_count:71 byte_count:464454\n"
-      },
-      {
-        "dev": "ovs1",
-        "cmd": "ovs-ofctl -O OpenFlow13 mod-meter main-net \\\n  meter=2,kbps,burst,stats,band=type=drop,rate=8000,burst_size=4000",
-        "rc": 0,
-        "out": ""
-      },
-      {
-        "dev": "pc1",
-        "cmd": "iperf3 -c 10.0.0.31 -p 5201 -t 3 -b 12M",
-        "rc": 0,
-        "out": "Connecting to host 10.0.0.31, port 5201\n[  5] local 10.0.0.11 port 60794 connected to 10.0.0.31 port 5201\n[ ID] Interval           Transfer     Bitrate         Retr  Cwnd\n[  5]   0.00-1.00   sec  1.50 MBytes  12.6 Mbits/sec   59   4.24 KBytes       \n[  5]   1.00-2.00   sec  1.12 MBytes  9.44 Mbits/sec  297   4.24 KBytes       \n[  5]   2.00-3.00   sec   896 KBytes  7.34 Mbits/sec  172   4.24 KBytes       \n- - - - - - - - - - - - - - - - - - - - - - - - -\n[ ID] Interval           Transfer     Bitrate         Retr\n[  5]   0.00-3.00   sec  3.50 MBytes  9.78 Mbits/sec  528            sender\n[  5]   0.00-3.00   sec  3.12 MBytes  8.73 Mbits/sec                  receiver\n\niperf Done.\n"
-      }
-    ],
-    "Scenarij 3 \u2013 RSTP u trouglu i select grupa": [
-      {
-        "dev": "ovs1",
-        "cmd": "ovs-appctl rstp/show main-net",
-        "rc": 0,
-        "out": "---- main-net ----\nRoot ID:\n  stp-priority    4096\n  stp-system-id   a2:a8:9e:c4:df:4d\n  stp-hello-time  2s\n  stp-max-age     20s\n  stp-fwd-delay   15s\n  This bridge is the root\n\nBridge ID:\n  stp-priority    4096\n  stp-system-id   a2:a8:9e:c4:df:4d\n  stp-hello-time  2s\n  stp-max-age     20s\n  stp-fwd-delay   15s\n\n  Interface  Role       State      Cost     Pri.Nbr \n  ---------- ---------- ---------- -------- -------\n  eth3       Designated Forwarding 2000     128.4\n  eth0       Designated Forwarding 2000     128.1\n  eth4       Designated Forwarding 2000     128.5\n  eth1       Designated Forwarding 2000     128.2\n  eth2       Designated Forwarding 2000     128.3\n\n"
-      },
-      {
-        "dev": "ovs3",
-        "cmd": "ovs-appctl rstp/show main-net",
-        "rc": 0,
-        "out": "---- main-net ----\nRoot ID:\n  stp-priority    4096\n  stp-system-id   a2:a8:9e:c4:df:4d\n  stp-hello-time  2s\n  stp-max-age     20s\n  stp-fwd-delay   15s\n  root-port       eth1\n  root-path-cost  2000\n\nBridge ID:\n  stp-priority    12288\n  stp-system-id   8a:d9:14:bd:68:46\n  stp-hello-time  2s\n  stp-max-age     20s\n  stp-fwd-delay   15s\n\n  Interface  Role       State      Cost     Pri.Nbr \n  ---------- ---------- ---------- -------- -------\n  eth0       Designated Forwarding 2000     128.1\n  eth1       Root       Forwarding 2000     128.2\n  eth2       Alternate  Discarding 2000     128.3\n\n"
-      },
-      {
-        "dev": "ovs1",
-        "cmd": "ovs-vsctl set bridge main-net rstp_enable=false",
-        "rc": 0,
-        "out": ""
-      },
-      {
-        "dev": "ovs2",
-        "cmd": "ovs-vsctl set bridge main-net rstp_enable=false",
-        "rc": 0,
-        "out": ""
-      },
-      {
-        "dev": "ovs3",
-        "cmd": "ovs-vsctl set bridge main-net rstp_enable=false",
-        "rc": 0,
-        "out": ""
-      },
-      {
-        "dev": "ovs1",
-        "cmd": "ovs-vsctl set bridge main-net protocols=OpenFlow13",
-        "rc": 0,
-        "out": ""
-      },
-      {
-        "dev": "ovs2",
-        "cmd": "ovs-vsctl set bridge main-net protocols=OpenFlow13",
-        "rc": 0,
-        "out": ""
-      },
-      {
-        "dev": "ovs3",
-        "cmd": "ovs-vsctl set bridge main-net protocols=OpenFlow13",
-        "rc": 0,
-        "out": ""
-      },
-      {
-        "dev": "ovs1",
-        "cmd": "ovs-ofctl -O OpenFlow13 del-flows main-net",
-        "rc": 0,
-        "out": ""
-      },
-      {
-        "dev": "ovs2",
-        "cmd": "ovs-ofctl -O OpenFlow13 del-flows main-net",
-        "rc": 0,
-        "out": ""
-      },
-      {
-        "dev": "ovs3",
-        "cmd": "ovs-ofctl -O OpenFlow13 del-flows main-net",
-        "rc": 0,
-        "out": ""
-      },
-      {
-        "dev": "ovs1",
-        "cmd": "ovs-ofctl -O OpenFlow13 del-groups main-net",
-        "rc": 0,
-        "out": ""
-      },
-      {
-        "dev": "ovs2",
-        "cmd": "ovs-ofctl -O OpenFlow13 del-groups main-net",
-        "rc": 0,
-        "out": ""
-      },
-      {
-        "dev": "ovs3",
-        "cmd": "ovs-ofctl -O OpenFlow13 del-groups main-net",
-        "rc": 0,
-        "out": ""
-      },
-      {
-        "dev": "ovs1",
-        "cmd": "ovs-ofctl -O OpenFlow13 del-meters main-net",
-        "rc": 0,
-        "out": ""
-      },
-      {
-        "dev": "ovs2",
-        "cmd": "ovs-ofctl -O OpenFlow13 del-meters main-net",
-        "rc": 0,
-        "out": ""
-      },
-      {
-        "dev": "ovs3",
-        "cmd": "ovs-ofctl -O OpenFlow13 del-meters main-net",
-        "rc": 0,
-        "out": ""
-      },
-      {
-        "dev": "ovs1",
-        "cmd": "ovs-ofctl -O OpenFlow13 add-flow main-net priority=0,actions=drop",
-        "rc": 0,
-        "out": ""
-      },
-      {
-        "dev": "ovs2",
-        "cmd": "ovs-ofctl -O OpenFlow13 add-flow main-net priority=0,actions=drop",
-        "rc": 0,
-        "out": ""
-      },
-      {
-        "dev": "ovs3",
-        "cmd": "ovs-ofctl -O OpenFlow13 add-flow main-net priority=0,actions=drop",
-        "rc": 0,
-        "out": ""
-      },
-      {
-        "dev": "ovs2",
-        "cmd": "ovs-ofctl -O OpenFlow13 add-flow main-net \\\n  \"priority=40000,arp,in_port=eth1,actions=output:eth2\"",
-        "rc": 0,
-        "out": ""
-      },
-      {
-        "dev": "ovs2",
-        "cmd": "ovs-ofctl -O OpenFlow13 add-flow main-net \\\n  \"priority=40000,arp,in_port=eth2,actions=output:eth1\"",
-        "rc": 0,
-        "out": ""
-      },
-      {
-        "dev": "ovs2",
-        "cmd": "ovs-ofctl -O OpenFlow13 add-flow main-net \\\n  \"priority=20000,ip,nw_dst=10.0.0.31,actions=output:eth2\"",
-        "rc": 0,
-        "out": ""
-      },
-      {
-        "dev": "ovs2",
-        "cmd": "ovs-ofctl -O OpenFlow13 add-flow main-net \\\n  \"priority=20000,ip,nw_dst=10.0.0.11,actions=output:eth1\"",
-        "rc": 0,
-        "out": ""
-      },
-      {
-        "dev": "ovs3",
-        "cmd": "ovs-ofctl -O OpenFlow13 add-flow main-net \\\n  \"priority=40000,arp,in_port=eth1,actions=output:eth0\"",
-        "rc": 0,
-        "out": ""
-      },
-      {
-        "dev": "ovs3",
-        "cmd": "ovs-ofctl -O OpenFlow13 add-flow main-net \\\n  \"priority=40000,arp,in_port=eth2,actions=output:eth0\"",
-        "rc": 0,
-        "out": ""
-      },
-      {
-        "dev": "ovs3",
-        "cmd": "ovs-ofctl -O OpenFlow13 add-flow main-net \\\n  \"priority=40000,arp,in_port=eth0,actions=output:eth1,output:eth2\"",
-        "rc": 0,
-        "out": ""
-      },
-      {
-        "dev": "ovs3",
-        "cmd": "ovs-ofctl -O OpenFlow13 add-flow main-net \\\n  \"priority=20000,ip,nw_dst=10.0.0.31,actions=output:eth0\"",
-        "rc": 0,
-        "out": ""
-      },
-      {
-        "dev": "ovs3",
-        "cmd": "ovs-ofctl -O OpenFlow13 add-flow main-net \\\n  \"priority=20000,ip,nw_dst=10.0.0.11,actions=output:eth1\"",
-        "rc": 0,
-        "out": ""
-      },
-      {
-        "dev": "ovs1",
-        "cmd": "ovs-ofctl -O OpenFlow13 add-group main-net \\\n  \"group_id=1,type=select,selection_method=hash,\\\nfields(ip_src,ip_dst,tcp_src,tcp_dst),\\\nbucket=weight:2,actions=output:eth3,\\\nbucket=weight:1,actions=output:eth2\"",
-        "rc": 0,
-        "out": ""
-      },
-      {
-        "dev": "ovs1",
-        "cmd": "ovs-ofctl -O OpenFlow13 add-flow main-net \\\n  \"priority=40000,arp,in_port=eth0,actions=output:eth3,output:eth2\"",
-        "rc": 0,
-        "out": ""
-      },
-      {
-        "dev": "ovs1",
-        "cmd": "ovs-ofctl -O OpenFlow13 add-flow main-net \\\n  \"priority=40000,arp,in_port=eth3,actions=output:eth0\"",
-        "rc": 0,
-        "out": ""
-      },
-      {
-        "dev": "ovs1",
-        "cmd": "ovs-ofctl -O OpenFlow13 add-flow main-net \\\n  \"priority=40000,arp,in_port=eth2,actions=output:eth0\"",
-        "rc": 0,
-        "out": ""
-      },
-      {
-        "dev": "ovs1",
-        "cmd": "ovs-ofctl -O OpenFlow13 add-flow main-net \\\n  \"priority=20000,ip,in_port=eth0,nw_dst=10.0.0.31,actions=group:1\"",
-        "rc": 0,
-        "out": ""
-      },
-      {
-        "dev": "ovs1",
-        "cmd": "ovs-ofctl -O OpenFlow13 add-flow main-net \\\n  \"priority=20000,ip,nw_dst=10.0.0.11,actions=output:eth0\"",
-        "rc": 0,
-        "out": ""
-      },
-      {
-        "dev": "pc1",
-        "cmd": "ping -c 4 -W 2 10.0.0.31",
-        "rc": 0,
-        "out": "PING 10.0.0.31 (10.0.0.31): 56 data bytes\n64 bytes from 10.0.0.31: seq=0 ttl=64 time=0.811 ms\n64 bytes from 10.0.0.31: seq=1 ttl=64 time=0.142 ms\n64 bytes from 10.0.0.31: seq=2 ttl=64 time=0.145 ms\n64 bytes from 10.0.0.31: seq=3 ttl=64 time=0.140 ms\n\n--- 10.0.0.31 ping statistics ---\n4 packets transmitted, 4 packets received, 0% packet loss\nround-trip min/avg/max = 0.140/0.309/0.811 ms\n"
-      },
-      {
-        "dev": "pc1",
-        "cmd": "for i in $(seq 12); do echo s$i | nc -w 1 10.0.0.31 5432; done",
-        "rc": 0,
-        "out": ""
-      },
-      {
-        "dev": "ovs1",
-        "cmd": "ovs-ofctl -O OpenFlow13 dump-groups main-net",
-        "rc": 0,
-        "out": "OFPST_GROUP_DESC reply (OF1.3) (xid=0x2):\n group_id=1,type=select,bucket=weight:2,actions=output:4,bucket=actions=output:3\n"
-      },
-      {
-        "dev": "ovs1",
-        "cmd": "ovs-ofctl -O OpenFlow13 dump-group-stats main-net",
-        "rc": 0,
-        "out": "OFPST_GROUP reply (OF1.3) (xid=0x6):\n group_id=1,duration=15.616s,ref_count=1,packet_count=54,byte_count=3821,bucket0:packet_count=52,byte_count=3673,bucket1:packet_count=2,byte_count=148\n"
-      }
-    ],
-    "Scenarij 3 \u2013 fast-failover": [
-      {
-        "dev": "ovs1",
-        "cmd": "ovs-ofctl -O OpenFlow13 del-groups main-net",
-        "rc": 0,
-        "out": ""
-      },
-      {
-        "dev": "ovs1",
-        "cmd": "ovs-ofctl -O OpenFlow13 add-group main-net \\\n  \"group_id=2,type=ff,bucket=watch_port:eth3,actions=output:eth3,\\\nbucket=watch_port:eth2,actions=output:eth2\"",
-        "rc": 0,
-        "out": ""
-      },
-      {
-        "dev": "ovs1",
-        "cmd": "ovs-ofctl -O OpenFlow13 add-flow main-net \\\n  \"priority=20000,ip,in_port=eth0,nw_dst=10.0.0.31,actions=group:2\"",
-        "rc": 0,
-        "out": ""
-      },
-      {
-        "dev": "ovs3",
-        "cmd": "ovs-ofctl -O OpenFlow13 add-group main-net \\\n  \"group_id=2,type=ff,bucket=watch_port:eth1,actions=output:eth1,\\\nbucket=watch_port:eth2,actions=output:eth2\"",
-        "rc": 0,
-        "out": ""
-      },
-      {
-        "dev": "ovs3",
-        "cmd": "ovs-ofctl -O OpenFlow13 add-flow main-net \\\n  \"priority=20000,ip,nw_dst=10.0.0.11,actions=group:2\"",
-        "rc": 0,
-        "out": ""
-      },
-      {
-        "dev": "ovs1",
-        "cmd": "ovs-ofctl -O OpenFlow13 dump-group-stats main-net",
-        "rc": 0,
-        "out": "OFPST_GROUP reply (OF1.3) (xid=0x6):\n group_id=2,duration=0.332s,ref_count=1,packet_count=0,byte_count=0,bucket0:packet_count=0,byte_count=0,bucket1:packet_count=0,byte_count=0\n"
-      },
-      {
-        "dev": "pc1",
-        "cmd": "ping -c 3 -W 2 10.0.0.31",
-        "rc": 0,
-        "out": "PING 10.0.0.31 (10.0.0.31): 56 data bytes\n64 bytes from 10.0.0.31: seq=0 ttl=64 time=0.093 ms\n64 bytes from 10.0.0.31: seq=1 ttl=64 time=0.137 ms\n64 bytes from 10.0.0.31: seq=2 ttl=64 time=0.145 ms\n\n--- 10.0.0.31 ping statistics ---\n3 packets transmitted, 3 packets received, 0% packet loss\nround-trip min/avg/max = 0.093/0.125/0.145 ms\n"
-      },
-      {
-        "dev": "pc1",
-        "cmd": "nohup ping -c 12 -i 0.5 -W 1 10.0.0.31 > /tmp/ping-ff.txt 2>&1 &",
-        "rc": 0,
-        "out": ""
-      },
-      {
-        "dev": "ovs3",
-        "cmd": "sleep 1",
-        "rc": 0,
-        "out": ""
-      },
-      {
-        "dev": "ovs3",
-        "cmd": "ip link set eth1 down",
-        "rc": 0,
-        "out": ""
-      },
-      {
-        "dev": "ovs1",
-        "cmd": "ip link set eth3 down",
-        "rc": 0,
-        "out": ""
-      },
-      {
-        "dev": "ovs3",
-        "cmd": "sleep 1",
-        "rc": 0,
-        "out": ""
-      },
-      {
-        "dev": "ovs3",
-        "cmd": "ip link set eth1 up",
-        "rc": 0,
-        "out": ""
-      },
-      {
-        "dev": "ovs1",
-        "cmd": "ip link set eth3 up",
-        "rc": 0,
-        "out": ""
-      },
-      {
-        "dev": "ovs1",
-        "cmd": "sleep 5",
-        "rc": 0,
-        "out": ""
-      },
-      {
-        "dev": "ovs1",
-        "cmd": "ovs-ofctl -O OpenFlow13 dump-group-stats main-net",
-        "rc": 0,
-        "out": "OFPST_GROUP reply (OF1.3) (xid=0x6):\n group_id=2,duration=9.851s,ref_count=1,packet_count=15,byte_count=1470,bucket0:packet_count=12,byte_count=1176,bucket1:packet_count=3,byte_count=294\n"
-      },
-      {
-        "dev": "pc1",
-        "cmd": "cat /tmp/ping-ff.txt",
-        "rc": 0,
-        "out": "PING 10.0.0.31 (10.0.0.31): 56 data bytes\n64 bytes from 10.0.0.31: seq=0 ttl=64 time=0.101 ms\n64 bytes from 10.0.0.31: seq=1 ttl=64 time=0.100 ms\n64 bytes from 10.0.0.31: seq=2 ttl=64 time=0.146 ms\n64 bytes from 10.0.0.31: seq=5 ttl=64 time=0.105 ms\n64 bytes from 10.0.0.31: seq=6 ttl=64 time=0.090 ms\n64 bytes from 10.0.0.31: seq=7 ttl=64 time=0.101 ms\n64 bytes from 10.0.0.31: seq=8 ttl=64 time=0.111 ms\n64 bytes from 10.0.0.31: seq=9 ttl=64 time=0.102 ms\n64 bytes from 10.0.0.31: seq=10 ttl=64 time=0.183 ms\n64 bytes from 10.0.0.31: seq=11 ttl=64 time=0.134 ms\n\n--- 10.0.0.31 ping statistics ---\n12 packets transmitted, 10 packets received, 16% packet loss\nround-trip min/avg/max = 0.090/0.117/0.183 ms\n"
-      }
-    ]
+  "out": {
+    "ping0": "PC1:/# for h in 12 21 31 2; do echo 10.0.0.$h; ping -c 2 -W 2 10.0.0.$h | grep loss; done\n10.0.0.12\n2 packets transmitted, 2 packets received, 0% packet loss\n10.0.0.21\n2 packets transmitted, 2 packets received, 0% packet loss\n10.0.0.31\n2 packets transmitted, 2 packets received, 0% packet loss\n10.0.0.2\n2 packets transmitted, 2 packets received, 0% packet loss",
+    "scan": "10.0.0.251main-net\nOVSDB OK\nOpenFlow OK\nappctl OK\nAlready added\n10.0.0.252main-net\nOVSDB OK\nOpenFlow OK\nappctl OK\nAdded\n10.0.0.253main-net\nOVSDB OK\nOpenFlow OK\nappctl OK\nAlready added",
+    "ping-tour": "PC1:/# for h in 12 21 31 2; do echo 10.0.0.$h; ping -c 2 -W 2 10.0.0.$h | grep loss; done\n10.0.0.12\n2 packets transmitted, 2 packets received, 0% packet loss\n10.0.0.21\n2 packets transmitted, 2 packets received, 0% packet loss\n10.0.0.31\n2 packets transmitted, 2 packets received, 0% packet loss\n10.0.0.2\n2 packets transmitted, 2 packets received, 0% packet loss",
+    "web-tour": "PC2:/# curl -s -m 5 http://10.0.0.21/ || echo \"BLOKIRAN (curl izlaz $?)\"\nweb-ok",
+    "roles-ovs3": "Bridge\nRSTP\nFail mode\nstandalone\nOpenFlow protocols\nOF10\nOF11\nOF12\nOF13\nOF14\nOF15\n\nPort roles\n\neth2 Alternate/Discarding\neth0 Designated/Forwarding\neth1 Root/Forwarding",
+    "ports-ovs1": "Name\tOfport\tState\tAdmin\tRSTP\tTag\tTrunks\tRX packets\tTX packets\tRX bytes\tTX bytes\neth0\t1\tup\t\nUp\nDown\n\tDesignated/Forwarding\t—\t—\t37\t1,301\t2,838 B\t59,956 B\neth1\t2\tup\t\nUp\nDown\n\tDesignated/Forwarding\t—\t—\t26\t1,291\t1,905 B\t59,206 B\neth2\t3\tup\t\nUp\nDown\n\tDesignated/Forwarding\t—\t—\t10,343\t4,394\t14,903,188 B\t277,430 B\neth3\t4\tup\t\nUp\nDown\n\tDesignated/Forwarding\t—\t—\t9,800\t4,465\t13,954,876 B\t298,846 B\neth4\t5\tup\t\nUp\nDown\n\tDesignated/Forwarding\t—\t—\t11,107\t31,694\t760,924 B\t45,375,508 B",
+    "hosts": "Toggle Sidebar\nFlowdeck/Hosts\nINVENTORY\nHosts\n\nComputers and devices connected to your switches.\n\nRefresh (scan & learn)\nName\tIP\tMAC\tSwitch / port\tVendor\tLast seen\t\nhost-10-0-0-11\t10.0.0.11\t02:42:cc:ec:75:00\tOVS1 / eth0\tvirtual\tjust now\t\n\nhost-10-0-0-12\t10.0.0.12\t02:42:28:ab:7b:00\tOVS1 / eth1\tvirtual\tjust now\t\n\nhost-10-0-0-21\t10.0.0.21\t02:42:17:b6:b8:00\tOVS1 / eth2\tvirtual\tjust now\t\n\nhost-10-0-0-251\t10.0.0.251\tea:22:45:f2:9a:46\t10.0.0.252 (main-net) / eth1\t—\tjust now\t\n\nhost-10-0-0-252\t10.0.0.252\t0e:c8:b3:71:30:4e\tOVS1 / eth2\t—\tjust now\t\n\nhost-10-0-0-253\t10.0.0.253\t0a:21:4c:61:c2:44\tOVS1 / eth3\t—\tjust now\t\n\nhost-10-0-0-31\t10.0.0.31\t02:42:2c:38:8c:00\tOVS1 / eth3\tvirtual\tjust now\t\n\nunknown-0a0001unknown\t—\t02:42:da:0a:00:01\tOVS1 / eth2\tvirtual\tjust now\t\n\nunknown-5c0002unknown\t—\t02:42:cd:5c:00:02\t10.0.0.252 (main-net) / eth1\tvirtual\tjust now\t\n\nunknown-5c0003unknown\t—\t02:42:cd:5c:00:03\tOVS3 / eth1\tvirtual\tjust now\t\n\nunknown-755701unknown\t—\t02:42:da:75:57:01\tOVS1 / eth3\tvirtual\tjust now\t\n\nunknown-755702unknown\t—\t02:42:da:75:57:02\tOVS1 / eth2\tvirtual\tjust now\t\n\nunknown-ab0d00unknown\t—\t02:42:bc:ab:0d:00\tOVS1 / eth4\tvirtual\tjust now\t",
+    "topology": "[[\"host\",\"host-10-0-0-12\",\"eth0\",\"switch\",\"e320bff2-3c36-4dcd-a34d-bc7fcee717d8\",\"eth1\"],[\"host\",\"unknown-5c0003\",\"eth0\",\"switch\",\"7e30691d-800a-454f-8b75-0fb0088f2496\",\"eth1\"],[\"host\",\"unknown-5c0002\",\"eth0\",\"switch\",\"4d759934-7a03-458b-a39c-5e938732ce41\",\"eth1\"],[\"host\",\"unknown-755701\",\"eth0\",\"switch\",\"e320bff2-3c36-4dcd-a34d-bc7fcee717d8\",\"eth3\"],[\"host\",\"unknown-0a0001\",\"eth0\",\"switch\",\"e320bff2-3c36-4dcd-a34d-bc7fcee717d8\",\"eth2\"],[\"host\",\"host-10-0-0-11\",\"eth0\",\"switch\",\"e320bff2-3c36-4dcd-a34d-bc7fcee717d8\",\"eth0\"],[\"host\",\"unknown-ab0d00\",\"eth0\",\"switch\",\"e320bff2-3c36-4dcd-a34d-bc7fcee717d8\",\"eth4\"],[\"switch\",\"4d759934-7a03-458b-a39c-5e938732ce41\",\"eth2\",\"switch\",\"7e30691d-800a-454f-8b75-0fb0088f2496\",\"eth2\"]]",
+    "web-before": "PC2:/# curl -s -m 5 http://10.0.0.21/ || echo \"BLOKIRAN (curl izlaz $?)\"\nweb-ok",
+    "web-pc2-blocked": "PC2:/# curl -s -m 5 http://10.0.0.21/ || echo \"BLOKIRAN (curl izlaz $?)\"\nBLOKIRAN (curl izlaz 28)",
+    "ping-pc2-web": "PC2:/# ping -c 2 -W 2 10.0.0.21 | grep loss\n2 packets transmitted, 2 packets received, 0% packet loss",
+    "web-pc1-ok": "PC1:/# curl -s -m 5 http://10.0.0.21/ || echo \"BLOKIRAN (curl izlaz $?)\"\nweb-ok",
+    "trace-drop": "Trace result\ndrop\n1\nTable 0\nMatched flow: tcp,nw_src=10.0.0.12,nw_dst=10.0.0.21,tp_dst=80, priority 100\nActions: drop\nShow raw trace",
+    "trace-pass": "Trace result\nother\n1\nTable 0\nMatched flow: priority 0\nActions: NORMAL, -> no learned MAC for destination, flooding\nShow raw trace",
+    "sync-before": "PC2:/# ping -c 2 -W 2 10.0.0.31 | grep loss\n2 packets transmitted, 2 packets received, 0% packet loss",
+    "sync-countdown": "Sync results\n\nResults for each change sent to the switch.\n\nverified\nAuto-rollback in 29s\nConfirm to keep the new flows, or roll back to the snapshot taken before this sync. A controller restart cancels the timer and leaves the new config in place.\nConfirm\nRoll back now\nprotocols OpenFlow13\nflow 317850fbf9c67622\nflow 4121e907a51820b6\nflow aac93dd2ada0866a\nClose\nClose",
+    "sync-applied": "PC2:/# ping -c 2 -W 2 10.0.0.31 | grep loss\n2 packets transmitted, 0 packets received, 100% packet loss",
+    "sync-rolledback": "PC2:/# ping -c 2 -W 2 10.0.0.31 | grep loss\n2 packets transmitted, 2 packets received, 0% packet loss",
+    "sync-confirm-toast": "Sync confirmed",
+    "sync-confirmed": "PC2:/# ping -c 2 -W 2 10.0.0.31 | grep loss\n2 packets transmitted, 0 packets received, 100% packet loss",
+    "sync-warning": "Sync to switch?\n\nThese desired-state changes will be pushed to the switch.\n\nSafety warnings\nDesired state has no priority-0 table-miss with NORMAL (or any NORMAL/CONTROLLER rule that keeps the controller path alive). Sync can lock you out of the switch.\nflow 4121e907a51820b6: remove\nAuto-rollback unless confirmed\nRollback seconds\nI understand this may lock out the controller\nCancel\nSync anyway\nClose",
+    "sync-removed": "PC2:/# ping -c 2 -W 2 10.0.0.31 | grep loss\n2 packets transmitted, 2 packets received, 0% packet loss",
+    "db-before": "PC1:/# nc -z -w 3 10.0.0.31 5432 && echo OTVOREN || echo BLOKIRAN\nOTVOREN",
+    "import-toast": "Imported 2 flows (2 added)",
+    "db-pc1-blocked": "PC1:/# nc -z -w 3 10.0.0.31 5432 && echo OTVOREN || echo BLOKIRAN\nBLOKIRAN",
+    "db-web-blocked": "WEB:/# nc -z -w 3 10.0.0.31 5432 && echo OTVOREN || echo BLOKIRAN\nBLOKIRAN",
+    "db-web-ok": "WEB:/# nc -z -w 3 10.0.0.31 5432 && echo OTVOREN || echo BLOKIRAN\nOTVOREN",
+    "db-pc1-still": "PC1:/# nc -z -w 3 10.0.0.31 5432 && echo OTVOREN || echo BLOKIRAN\nBLOKIRAN",
+    "db-pc1-ping": "PC1:/# ping -c 2 -W 2 10.0.0.31 | grep loss\n2 packets transmitted, 2 packets received, 0% packet loss",
+    "export-name": "OVS3-openflow.json",
+    "export-json": "{\n  \"format\": \"flowdeck/v1\",\n  \"groups\": [],\n  \"meters\": [],\n  \"flows\": [\n    {\n      \"table\": 0,\n      \"priority\": 200,\n      \"match\": {\n        \"dl_type\": \"0x0800\",\n        \"nw_dst\": \"10.0.0.31\",\n        \"nw_proto\": \"6\",\n        \"nw_src\": \"10.0.0.21\",\n        \"tp_dst\": \"5432\"\n      },\n      \"actions\": [\n        {\n          \"type\": \"normal\"\n        }\n      ]\n    },\n    {\n      \"table\": 0,\n      \"priority\": 190,\n      \"match\": {\n        \"dl_type\": \"0x0800\",\n        \"nw_dst\": \"10.0.0.31\",\n        \"nw_proto\": \"6\",\n        \"tp_dst\": \"5432\"\n      },\n      \"actions\": [\n        {\n          \"type\": \"drop\"\n        }\n      ]\n    },\n    {\n      \"table\": 0,\n      \"priority\": 0,\n      \"match\": {},\n      \"actions\": [\n        {\n          \"type\": \"normal\"\n        }\n      ]\n    }\n  ]\n}",
+    "db-web-resenje": "WEB:/# nc -z -w 3 10.0.0.31 5432 && echo OTVOREN || echo BLOKIRAN\nOTVOREN",
+    "db-pc1-resenje": "PC1:/# nc -z -w 3 10.0.0.31 5432 && echo OTVOREN || echo BLOKIRAN\nBLOKIRAN",
+    "iperf-before": "PC1:/# iperf3 -c 10.0.0.31 -t 5 -f m | tail -4\n[  5]   0.00-5.00   sec   327 MBytes   549 Mbits/sec  396             sender\n[  5]   0.00-5.00   sec   326 MBytes   547 Mbits/sec                  receiver\n\niperf Done.",
+    "iperf-after": "PC1:/# iperf3 -c 10.0.0.31 -t 5 -f m | tail -4\n[  5]   0.00-5.00   sec  1.62 MBytes  2.73 Mbits/sec  286             sender\n[  5]   0.00-5.00   sec  1.12 MBytes  1.89 Mbits/sec                  receiver\n\niperf Done.",
+    "meter-ping": "PC1:/# ping -c 2 -W 2 10.0.0.31 | grep loss\n2 packets transmitted, 2 packets received, 0% packet loss",
+    "meter-drift": "{\"missing\":0,\"extra\":0,\"differing\":0}",
+    "trace-group-up": "Trace result\noutput output:4\n1\nTable 0\nMatched flow: ip,nw_src=10.0.0.11,nw_dst=10.0.0.31, priority 100\nActions: meter:1, group:1, -> using bucket 0, bucket 0, output:4\nShow raw trace",
+    "group-ping": "PC1:/# ping -c 2 -W 2 10.0.0.31 | grep loss\n2 packets transmitted, 2 packets received, 0% packet loss",
+    "trace-group-down": "Trace result\noutput output:3\n1\nTable 0\nMatched flow: ip,nw_src=10.0.0.11,nw_dst=10.0.0.31, priority 100\nActions: meter:1, group:1, -> bucket 0: not live due to port 4, -> using bucket 1, bucket 1, output:3\nShow raw trace",
+    "roles-ovs3-down": "Bridge\nRSTP\nFail mode\nstandalone\nOpenFlow protocols\nOF10\nOF11\nOF12\nOF13\nOF14\nOF15\n\nPort roles\n\neth2 Root/Forwarding\neth1 Designated/Forwarding\neth0 Designated/Forwarding",
+    "failover-ping": "PC1:/# ping 10.0.0.31\n...\n--- 10.0.0.31 ping statistics ---\n64 packets transmitted, 60 packets received, 6% packet loss",
+    "failover-gaps": "{\"gaps\":[[10,15,4]],\"replies\":60,\"last\":63,\"seconds\":58}",
+    "group-drift": "{\"missing\":0,\"extra\":0,\"differing\":0}",
+    "export-ovs1": "{\n  \"format\": \"flowdeck/v1\",\n  \"groups\": [\n    {\n      \"group_id\": 1,\n      \"type\": \"ff\",\n      \"buckets\": [\n        {\n          \"watch_port\": \"eth3\",\n          \"actions\": [\n            {\n              \"type\": \"output\",\n              \"value\": \"eth3\"\n            }\n          ]\n        },\n        {\n          \"watch_port\": \"eth2\",\n          \"actions\": [\n            {\n              \"type\": \"output\",\n              \"value\": \"eth2\"\n            }\n          ]\n        }\n      ]\n    }\n  ],\n  \"meters\": [\n    {\n      \"meter_id\": 1,\n      \"flags\": [\n        \"kbps\",\n        \"burst\",\n        \"stats\"\n      ],\n      \"bands\": [\n        {\n          \"type\": \"drop\",\n          \"rate\": 2000,\n          \"burst_size\": 1000\n        }\n      ]\n    }\n  ],\n  \"flows\": [\n    {\n      \"table\": 0,\n      \"priority\": 100,\n      \"match\": {\n        \"dl_type\": \"0x0800\",\n        \"nw_dst\": \"10.0.0.21\",\n        \"nw_proto\": \"6\",\n        \"nw_src\": \"10.0.0.12\",\n        \"tp_dst\": \"80\"\n      },\n      \"actions\": [\n        {\n          \"type\": \"drop\"\n        }\n      ]\n    },\n    {\n      \"table\": 0,\n      \"priority\": 100,\n      \"match\": {\n        \"dl_type\": \"0x0800\",\n        \"nw_dst\": \"10.0.0.31\",\n        \"nw_src\": \"10.0.0.11\"\n      },\n      \"actions\": [\n        {\n          \"type\": \"meter\",\n          \"value\": \"1\"\n        },\n        {\n          \"type\": \"group\",\n          \"value\": \"1\"\n        }\n      ]\n    },\n    {\n      \"table\": 0,\n      \"priority\": 0,\n      \"match\": {},\n      \"actions\": [\n        {\n          \"type\": \"normal\"\n        }\n      ]\n    }\n  ]\n}"
+  },
+  "checks": {
+    "setup: 8 nodes started": true,
+    "setup: OVS2-OVS3 cable is blocked after import": true,
+    "setup: loop cable unblocked": true,
+    "setup: PC1 reaches PC2, WEB, DB, FLOWDECK": true,
+    "setup: auto scan off, no switches yet": true,
+    "add: two switches added by IP": true,
+    "scan: adds only OVS2, the other two already added": true,
+    "connect: all three connected": true,
+    "tour: OVS3 eth2 is Alternate/Discarding": true,
+    "tour: Flowdeck learned the four hosts": true,
+    "flow: desired empty, live NORMAL is extra": true,
+    "flow: drift clean after adding table-miss": true,
+    "flow: PC2 opens WEB before the block": true,
+    "flow: PC2 HTTP blocked": true,
+    "flow: PC2 still pings WEB": true,
+    "flow: PC1 HTTP still works": true,
+    "flow: drop counter grows": true,
+    "flow: drift still clean": true,
+    "trace: PC2 packet is dropped by priority 100": true,
+    "trace: PC1 packet is not dropped": true,
+    "sync: desired-only rule does not affect the switch": true,
+    "sync: drift shows 1 missing": true,
+    "sync: rule active during countdown": true,
+    "sync: rolled back after 30 s": true,
+    "sync: rule is missing again after rollback": true,
+    "sync: confirmed rule stays": true,
+    "sync: deleting removes only the desired flow (live one is extra)": true,
+    "sync: missing table-miss warning": true,
+    "sync: clean again": true,
+    "sync: PC2 reaches DB after delete + sync": true,
+    "json: broken file is refused with a path": true,
+    "json: port open before import": true,
+    "json: PC1 blocked": true,
+    "json: WEB blocked too": true,
+    "json: WEB allowed": true,
+    "json: PC1 still blocked": true,
+    "json: ping to DB untouched": true,
+    "json: export holds the three flows": true,
+    "json: OVS3 drift clean": true,
+    "json: solution file allows WEB": true,
+    "json: solution file blocks PC1": true,
+    "meter: baseline above 10 Mbit/s": true,
+    "meter: limited to about 2 Mbit/s": true,
+    "meter: drift clean": true,
+    "group: trace uses eth3 (ofport 4) while it is up": true,
+    "group: trace uses eth2 (ofport 3) after Down": true,
+    "group: ping survives Down and Up (gaps of at most 15 packets)": true,
+    "group: back on eth3": true,
+    "group: drift clean": true
   }
 }

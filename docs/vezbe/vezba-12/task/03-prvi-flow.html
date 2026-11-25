@@ -1,0 +1,32 @@
+<h2>Zadatak 3 – prvi flow: blokiranje jednog servisa</h2>
+<p>Tab <span class="ui">Flows</span> prikazuje <em>desired state</em>: ono što controller želi da bude na switch-u. Tab <span class="ui">Drift</span> poredi desired state sa onim što je stvarno na switch-u (<em>live</em>).</p>
+<ol>
+<li><code>OVS1</code> → <span class="ui">Flows</span> (lista je prazna), zatim <span class="ui">Drift</span>. Pročitajte brojače Missing, Extra i Differing.</li>
+<li>Upišite table-miss flow u desired state: <span class="ui">Flows → Add flow</span>; <span class="ui">Priority</span> <code>0</code>; Match prazan; <span class="ui">Add action</span> → u listi izaberite <code>normal</code>; <span class="ui">Apply to switch now</span> ostaje uključeno; <span class="ui">Save flow</span>. Ponovo otvorite <span class="ui">Drift</span>.</li>
+<li>Cilj: PC2 ne sme da otvori web stranicu na WEB-u; ping i dalje radi, a PC1 otvara stranicu. Stanje pre:
+<pre data-cmd="PC2"><code>curl -s -m 5 http://10.0.0.21/ || echo "BLOKIRAN (curl izlaz $?)"</code></pre></li>
+<li><code>OVS1</code> → <span class="ui">Add flow</span>: Priority <code>100</code>. Za svako polje iz tabele kliknite <span class="ui">Add match</span>, u listi u novom redu izaberite polje i upišite vrednost. Ako posle izbora ostane i prazan red (npr. <code>in_port</code>), obrišite ga sa <span class="ui">✕</span>. Dodajte akciju <code>drop</code> i sačuvajte.
+<table><tr><th>dl_type</th><th>nw_src</th><th>nw_dst</th><th>nw_proto</th><th>tp_dst</th><th>akcija</th></tr>
+<tr><td><code>0x0800</code></td><td><code>10.0.0.12</code></td><td><code>10.0.0.21</code></td><td><code>6</code></td><td><code>80</code></td><td><code>drop</code></td></tr></table></li>
+<li>Provere:
+<pre data-cmd="PC2"><code>curl -s -m 5 http://10.0.0.21/ || echo "BLOKIRAN (curl izlaz $?)"
+ping -c 2 -W 2 10.0.0.21 | grep loss</code></pre>
+<pre data-cmd="PC1"><code>curl -s -m 5 http://10.0.0.21/ || echo "BLOKIRAN (curl izlaz $?)"</code></pre></li>
+<li>U tabu <span class="ui">Flows</span> pogledajte kolone <span class="ui">Packets</span> i <span class="ui">Bytes</span> za oba flow-a.</li>
+</ol>
+<div class="q"><strong>Pitanje.</strong> Šta bi se desilo da flow za blokiranje ima priority 0, kao table-miss, i zašto mora imati veći?</div>
+<!--resenje-->
+<img src="img/drift-extra.png" alt="Drift: one extra flow" data-scale="0.5"/>
+<p class="caption">Slika. Pre prvog flow-a: desired state je prazan, a na switch-u postoji NORMAL flow iz bloka — Extra 1.</p>
+<img src="img/flow-normal.png" alt="Add table-miss flow" data-scale="0.5"/>
+<p class="caption">Slika. Table-miss flow: priority 0, bez match polja, akcija normal. Posle toga Drift pokazuje 0 / 0 / 0.</p>
+<img src="img/match-leftover.png" alt="Leftover match row" data-scale="0.5"/>
+<p class="caption">Slika. Posle izbora polja može ostati prazan red in_port: obrišite ga sa ✕.</p>
+<img src="img/flow-block.png" alt="Blocking flow in the editor" data-scale="0.5"/>
+<p class="caption">Slika. Popunjen flow koji blokira HTTP sa PC2 ka WEB-u. Dole se vidi isti flow kao jedan red teksta.</p>
+<!--out:web-pc2-blocked-->
+<!--out:ping-pc2-web-->
+<!--out:web-pc1-ok-->
+<img src="img/flows-block.png" alt="Flows with counters" data-scale="0.54"/>
+<p class="caption">Slika. Brojači: paketi PC2 ka portu 80 pogađaju flow priority 100.</p>
+<p><strong>Odgovor.</strong> U jednoj table-i paket hvata samo odgovarajući flow sa najvećim priority-jem. Table-miss odgovara svakom paketu, pa pravilo mora biti iznad njega; sa istim priority-jem ishod nije određen. Brojač table-miss flow-a brzo raste jer kroz njega ide i upravljački saobraćaj Flowdeck-a.</p>

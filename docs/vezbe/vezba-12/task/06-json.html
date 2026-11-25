@@ -1,0 +1,33 @@
+<h2>Zadatak 6 – JSON import i export, zaštita baze</h2>
+<p>Flow-ovi, meter-i i group-ovi jednog switch-a mogu se sačuvati u JSON datoteku (<em>bundle</em>) i ponovo uvesti. Politika: tcp/5432 na DB-u sme da otvori samo WEB. Pravilo se postavlja na OVS3, na koji je DB priključen. Datoteke su u paketu <code>vezba-12-zadatak.zip</code>.</p>
+<ol>
+<li><code>OVS3</code> → <span class="ui">Flows → Import / Export → Import JSON</span>. U <span class="ui">JSON file</span> izaberite <code>db-zastita-greska.json</code>. Pročitajte poruku o grešci i kliknite <span class="ui">Cancel</span>.</li>
+<li>Stanje pre uvoza:
+<pre data-cmd="PC1"><code>nc -z -w 3 10.0.0.31 5432 &amp;&amp; echo OTVOREN || echo BLOKIRAN</code></pre></li>
+<li>Ponovo <span class="ui">Import JSON</span>: datoteka <code>db-zastita.json</code>, Mode <span class="ui">Replace</span>, uključite <span class="ui">Apply to switch immediately</span>, kliknite <span class="ui">Import</span>.</li>
+<li>Pokrenite istu <code>nc</code> proveru na PC1 i na WEB-u.
+<pre data-cmd="WEB"><code>nc -z -w 3 10.0.0.31 5432 &amp;&amp; echo OTVOREN || echo BLOKIRAN</code></pre></li>
+<li>Samostalno: dodajte flow (Add flow) koji dozvoljava <em>samo</em> WEB-u (10.0.0.21) tcp/5432 ka DB-u. Proverite sa WEB-a i PC1, a sa PC1 i da ping ka DB-u radi:
+<pre data-cmd="PC1"><code>ping -c 2 -W 2 10.0.0.31 | grep loss</code></pre></li>
+<li><span class="ui">Import / Export → Export JSON</span>. Preuzeta datoteka <code>OVS3-openflow.json</code> je vaš rezultat.</li>
+</ol>
+<div class="q"><strong>Pitanje.</strong> Po čemu se razlikuju Merge i Replace?</div>
+<!--resenje-->
+<img src="img/import-error.png" alt="Import error" data-scale="0.5"/>
+<p class="caption">Slika. Neispravna datoteka: poruka navodi tačno mesto greške (drugi flow, priority), a Import je onemogućen.</p>
+<p>Datoteka <code>db-zastita.json</code>:</p>
+<!--file:za-studente/vezba-12/zadatak/db-zastita.json-->
+<img src="img/import.png" alt="Import dialog" data-scale="0.5"/>
+<p class="caption">Slika. Uvoz u režimu Replace sa primenom na switch.</p>
+<!--out:db-pc1-blocked-->
+<!--out:db-web-blocked-->
+<p>Flow koji dozvoljava WEB mora imati veći priority od drop flow-a (190):</p>
+<img src="img/flow-allow.png" alt="Allow flow for WEB" data-scale="0.47"/>
+<p class="caption">Slika. Priority 200: dl_type 0x0800, nw_src 10.0.0.21, nw_dst 10.0.0.31, nw_proto 6, tp_dst 5432, akcija normal.</p>
+<!--out:db-web-ok-->
+<!--out:db-pc1-still-->
+<!--out:db-pc1-ping-->
+<img src="img/flows-ovs3.png" alt="Flows of OVS3" data-scale="0.54"/>
+<p class="caption">Slika. Flow-ovi na OVS3: allow (200), drop (190), table-miss (0).</p>
+<p>Isti rezultat se dobija i uvozom datoteke <code>db-zastita-resenje.json</code> (Replace, Apply).</p>
+<p><strong>Odgovor.</strong> <em>Merge</em> dodaje stavke iz datoteke i menja one koje već postoje (flow se prepoznaje po table-i, priority-ju i match poljima), a ostalo zadržava. <em>Replace</em> prvo briše ceo desired state switch-a, pa upisuje samo sadržaj datoteke. Povratni paketi DB → WEB ne odgovaraju drop flow-u (on gleda odredište DB, port 5432), pa ih propušta table-miss.</p>

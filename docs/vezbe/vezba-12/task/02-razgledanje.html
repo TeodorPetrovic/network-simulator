@@ -1,0 +1,21 @@
+<h2>Zadatak 2 – upoznavanje interfejsa: switch, port, host, topology</h2>
+<ol>
+<li>Napravite saobraćaj da bi switch-evi naučili MAC adrese:
+<pre data-cmd="PC1"><code>for h in 12 21 31 2; do echo 10.0.0.$h; ping -c 2 -W 2 10.0.0.$h | grep loss; done</code></pre></li>
+<li><span class="ui">Switches</span> → klik na <code>OVS3</code> → tab <span class="ui">Overview</span> → kartica <span class="ui">Bridge</span>: pročitajte RSTP, Fail mode, OpenFlow protocols i <span class="ui">Port roles</span>. Zapišite koji port je <code>Alternate/Discarding</code>. Prekidač RSTP ne dirajte: bez RSTP-a trougao pravi petlju.</li>
+<li><code>OVS1</code> → tab <span class="ui">Ports</span>: dugmad <span class="ui">Up / Down</span>, kolona <span class="ui">Ofport</span> (broj porta u OpenFlow-u), RSTP uloga i brojači. Zapišite ofport brojeve za eth2 i eth3.</li>
+<li>Levi meni <span class="ui">Hosts</span> → <span class="ui">Refresh (scan &amp; learn)</span>. Pronađite PC1, PC2, WEB i DB.</li>
+<li>Levi meni <span class="ui">Topology</span> → izaberite <span class="ui">Switches</span>, zatim <span class="ui">Re-layout</span> i <span class="ui">Fit</span>.</li>
+</ol>
+<div class="q"><strong>Pitanje.</strong> Zašto je za WEB u listi Hosts upisan port na OVS1 (eth2), a ne port na OVS2 na koji je WEB priključen?</div>
+<!--resenje-->
+<img src="img/bridge-ovs3.png" alt="Bridge card of OVS3" data-scale="0.52"/>
+<p class="caption">Slika. Kartica Bridge za OVS3: eth2 (ka OVS2) je Alternate/Discarding, eth1 je Root port.</p>
+<p>OVS1 ima najmanji RSTP prioritet pa je root bridge. RSTP zato isključuje jednu vezu trougla: port eth2 na OVS3. Ako veza OVS1–OVS3 padne, taj port preuzima saobraćaj. <em>Fail mode standalone</em> znači da switch radi kao običan L2 switch i kada controller nije na vezi.</p>
+<img src="img/ports-ovs1.png" alt="Ports of OVS1" data-scale="0.56"/>
+<p class="caption">Slika. Ports na OVS1: ofport eth2 je 3, a eth3 je 4.</p>
+<img src="img/hosts.png" alt="Hosts page" data-scale="0.54"/>
+<p class="caption">Slika. Hosts: adrese koje su switch-evi videli u svojim MAC tabelama.</p>
+<img src="img/topology.png" alt="Topology page" data-scale="0.5"/>
+<p class="caption">Slika. Topology (Switches). Flowdeck 0.2.0 veze zaključuje iz naučenih MAC adresa i ne mora da nacrta sve; stvarno kabliranje je na GNS3 mapi.</p>
+<p><strong>Odgovor.</strong> Hosts nije spisak kablova nego ono što je neki switch naučio: MAC adresa WEB-a se na OVS1 vidi na portu preko kog stiže (eth2, ka OVS2). Zato su na listi i adrese samih switch-eva i poneki <code>unknown</code> MAC (portovi susednih switch-eva).</p>

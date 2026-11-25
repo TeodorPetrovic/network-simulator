@@ -1,0 +1,20 @@
+<h2>Zadatak 7 – prvi meter: ograničenje brzine</h2>
+<p><em>Meter</em> meri saobraćaj flow-ova koji ga koriste i odbacuje višak preko zadate brzine. Cilj: saobraćaj PC1 → DB ograničiti na 2000 kbit/s.</p>
+<ol>
+<li>Brzina pre ograničenja:
+<pre data-cmd="PC1"><code>iperf3 -c 10.0.0.31 -t 5 -f m | tail -4</code></pre></li>
+<li><code>OVS1</code> → tab <span class="ui">Meters → Add meter</span>: <span class="ui">Meter id</span> <code>1</code>; Flags <code>kbps</code>, <code>burst</code>, <code>stats</code>; u redu Bands: <code>drop</code>, Rate (drugo polje) <code>2000</code>, Burst size (treće polje) <code>1000</code>; <span class="ui">Save meter</span>.</li>
+<li><span class="ui">Flows → Add flow</span>: priority <code>100</code>, dl_type <code>0x0800</code>, nw_src <code>10.0.0.11</code>, nw_dst <code>10.0.0.31</code>. Akcije redom: <span class="ui">Add action</span> → <code>meter</code>, vrednost <code>1</code>; <span class="ui">Add action</span> → <code>normal</code>. Sačuvajte.</li>
+<li>Ponovite <code>iperf3</code> i ping ka DB-u:
+<pre data-cmd="PC1"><code>iperf3 -c 10.0.0.31 -t 5 -f m | tail -4
+ping -c 2 -W 2 10.0.0.31 | grep loss</code></pre></li>
+</ol>
+<div class="q"><strong>Pitanje.</strong> Zašto ping i dalje radi bez gubitaka, a iperf3 je mnogo sporiji?</div>
+<!--resenje-->
+<!--out:iperf-before-->
+<img src="img/meter.png" alt="Add meter" data-scale="0.52"/>
+<p class="caption">Slika. Meter 1: drop band 2000 kbit/s, burst 1000.</p>
+<img src="img/flow-meter.png" alt="Flow with meter" data-scale="0.47"/>
+<p class="caption">Slika. Flow sa akcijama meter 1, zatim normal. Meter mora da postoji pre flow-a.</p>
+<!--out:iperf-after-->
+<p><strong>Odgovor.</strong> Meter odbacuje samo ono što prelazi 2000 kbit/s (uz kratkotrajni burst). Ping šalje nekoliko malih paketa u sekundi i nikad ne dođe do limita; iperf3 pokušava da popuni vezu, pa mu se višak odbacuje i TCP usporava. Izmerena brzina (receiver) je oko 2 Mbit/s i od merenja do merenja malo varira.</p>

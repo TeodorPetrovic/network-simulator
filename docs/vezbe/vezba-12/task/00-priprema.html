@@ -1,0 +1,59 @@
+<p>Mreža ima tri Open vSwitch switch-a u trouglu (OVS1, OVS2, OVS3), hostove PC1, PC2, WEB i DB i čvor FLOWDECK — OpenFlow controller sa web interfejsom. Skoro sve se radi klikom u Flowdeck-u. U konzolama se samo lepe gotovi blokovi i kratke provere (copy-paste).</p>
+
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 400" width="920" height="400" style="max-width:100%;height:auto" font-family="DejaVu Sans, sans-serif" font-size="13">
+  <g fill="#dce6f1" stroke="#555"><rect x="40" y="30" width="130" height="54" rx="4"/><rect x="40" y="160" width="130" height="54" rx="4"/><rect x="40" y="290" width="130" height="54" rx="4"/></g>
+  <g fill="#fff3cd" stroke="#555"><rect x="250" y="140" width="160" height="80" rx="6"/><rect x="500" y="30" width="160" height="80" rx="6"/><rect x="500" y="250" width="160" height="80" rx="6"/></g>
+  <g fill="#d9ead3" stroke="#555"><rect x="740" y="40" width="140" height="54" rx="4"/><rect x="740" y="260" width="140" height="54" rx="4"/></g>
+  <g fill="none" stroke="#555" stroke-width="2">
+    <line x1="170" y1="57" x2="250" y2="165"/><line x1="170" y1="187" x2="250" y2="187"/><line x1="170" y1="317" x2="250" y2="205"/>
+    <line x1="410" y1="160" x2="500" y2="80"/><line x1="410" y1="210" x2="500" y2="290"/>
+    <line x1="660" y1="70" x2="740" y2="67"/><line x1="660" y1="290" x2="740" y2="287"/>
+  </g>
+  <line x1="580" y1="110" x2="580" y2="250" stroke="#aa0000" stroke-width="2" stroke-dasharray="7 5"/>
+  <g text-anchor="middle" font-weight="bold">
+    <text x="105" y="52">PC1</text><text x="105" y="182">PC2</text><text x="105" y="312">FLOWDECK</text>
+    <text x="330" y="176">OVS1</text><text x="580" y="66">OVS2</text><text x="580" y="286">OVS3</text>
+    <text x="810" y="62">WEB</text><text x="810" y="282">DB</text>
+  </g>
+  <g text-anchor="middle" font-size="11">
+    <text x="105" y="70">10.0.0.11</text><text x="105" y="200">10.0.0.12</text><text x="105" y="330">10.0.0.2</text>
+    <text x="330" y="196">10.0.0.251</text><text x="580" y="86">10.0.0.252</text><text x="580" y="306">10.0.0.253</text>
+    <text x="810" y="80">10.0.0.21 :80</text><text x="810" y="300">10.0.0.31</text><text x="810" y="332">:5432, :5201</text>
+  </g>
+  <g font-size="11" fill="#aa0000">
+    <text x="180" y="100">eth0</text><text x="196" y="180">eth1</text><text x="180" y="276">eth4</text>
+    <text x="418" y="112">eth2</text><text x="478" y="88">eth1</text><text x="418" y="272">eth3</text><text x="470" y="318">eth1</text>
+    <text x="586" y="130">eth2</text><text x="586" y="240">eth2</text><text x="670" y="60">eth0</text><text x="670" y="306">eth0</text>
+  </g>
+</svg>
+<p class="caption">Slika. Crvene oznake su portovi switch-eva. Isprekidani kabl OVS2–OVS3 je na početku blokiran.</p>
+
+<table>
+<tr><th>Switch</th><th>eth0</th><th>eth1</th><th>eth2</th><th>eth3</th><th>eth4</th></tr>
+<tr><td>OVS1 (10.0.0.251)</td><td>PC1</td><td>PC2</td><td>OVS2</td><td>OVS3</td><td>FLOWDECK</td></tr>
+<tr><td>OVS2 (10.0.0.252)</td><td>WEB</td><td>OVS1</td><td>OVS3</td><td></td><td></td></tr>
+<tr><td>OVS3 (10.0.0.253)</td><td>DB</td><td>OVS1</td><td>OVS2</td><td></td><td></td></tr>
+</table>
+<p>Hostovi (PC1, PC2, WEB, DB) posle starta već imaju adrese i servise: WEB sluša HTTP na tcp/80, DB sluša tcp/5432 i iperf3 na 5201.</p>
+
+<h2>Priprema – GNS3 projekat i switch-evi</h2>
+<ol>
+<li>U GNS3: <span class="ui">File → Import portable project</span> → <code>Vezba-12.gns3project</code>. Potrebne Docker slike (<code>masofino/flowdeck:0.2.0</code>, <code>masofino/lab-host:1.0</code>, <code>gns3/openvswitch</code>) preuzimaju se same ako ih nema.</li>
+<li>Kabl OVS2–OVS3 je u projektu blokiran packet filterom (na kablu stoji oznaka filtera). Ako ga vaš projekat nema blokiranog, desni klik na kabl → <span class="ui">Suspend</span>. Dok switch-evi nisu podešeni, trougao bez blokade pravi broadcast storm.</li>
+<li>Kliknite <span class="ui">Start all</span>.</li>
+<li>Dvoklik na čvor FLOWDECK otvara web interfejs (HTTP konzola). U levom meniju <span class="ui">Settings</span> isključite prekidač <span class="ui">Scan the network automatically</span> — switch-eve ćete dodati sami.</li>
+<li>Otvorite konzole OVS1, OVS2 i OVS3. U svaku nalepite <em>ceo sadržaj</em> datoteke sa imenom tog switch-a iz foldera <code>komande</code> (iz paketa <code>vezba-12-zadatak.zip</code>; kopirajte iz datoteke, ne iz PDF-a). Blok pravi bridge <code>main-net</code>, premešta portove, uključuje RSTP, daje adresu i otvara listener-e na koje se Flowdeck javlja.</li>
+</ol>
+<!--blok:OVS1-->
+<!--blok:OVS2-->
+<!--blok:OVS3-->
+<ol start="6">
+<li>Tek sada odblokirajte kabl: desni klik na kabl OVS2–OVS3 → <span class="ui">Reset all filters</span> (ako ste koristili Suspend: <span class="ui">Resume</span>). Sačekajte oko 30 sekundi da RSTP izračuna putanje.</li>
+<li>Provera iz konzole PC1 (svaka adresa treba da ima <code>0% packet loss</code>):</li>
+</ol>
+<pre data-cmd="PC1"><code>for h in 12 21 31 2; do echo 10.0.0.$h; ping -c 2 -W 2 10.0.0.$h | grep loss; done</code></pre>
+<p>Restartovan switch gubi adresu i listener-e: nalepite njegov blok ponovo.</p>
+<!--resenje-->
+<!--out:ping0-->
+<img src="img/autoscan-off.png" alt="Settings, automatic scan off" data-scale="0.52"/>
+<p class="caption">Slika. Settings: automatski scan isključen.</p>

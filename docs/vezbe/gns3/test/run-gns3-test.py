@@ -172,9 +172,9 @@ def run(spec):
             out = cons[sw].run((ROOT / "komande" / spec["dir"] / f"{sw}.sh").read_text())
             check(f"{sw}: block pastes cleanly twice", not re.search(r"ovs-vsctl: |ovs-ofctl: |syntax error|not found|File exists", out), out)
         for link in gns3("GET", f"/projects/{pid}/links"):
-            if link.get("suspend"):
-                gns3("PUT", f"/projects/{pid}/links/{link['link_id']}", {"suspend": False})
-                print("  (resumed the suspended loop link)")
+            if link.get("suspend") or link.get("filters"):
+                gns3("PUT", f"/projects/{pid}/links/{link['link_id']}", {"suspend": False, "filters": {}})
+                print("  (unblocked the loop link)")
         time.sleep(15)
         # Flowdeck through the GNS3 HTTP console, like the browser.
         fd = f"http://127.0.0.1:{nodes['FLOWDECK']['console']}/api/v1"

@@ -1,0 +1,30 @@
+{
+  "format": "flowdeck/v1",
+  "flows": [
+    {
+      "table": 0,
+      "priority": 0,
+      "match": {},
+      "actions": [
+        {
+          "type": "normal"
+        }
+      ]
+    },
+    {
+      "table": 0,
+      "priority": 190,
+      "match": {
+        "dl_type": "0x0800",
+        "nw_dst": "10.0.0.31",
+        "nw_proto": "6",
+        "tp_dst": "5432"
+      },
+      "actions": [
+        {
+          "type": "drop"
+        }
+      ]
+    }
+  ]
+}

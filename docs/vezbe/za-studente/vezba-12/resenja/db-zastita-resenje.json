@@ -1,0 +1,48 @@
+{
+  "format": "flowdeck/v1",
+  "groups": [],
+  "meters": [],
+  "flows": [
+    {
+      "table": 0,
+      "priority": 200,
+      "match": {
+        "dl_type": "0x0800",
+        "nw_dst": "10.0.0.31",
+        "nw_proto": "6",
+        "nw_src": "10.0.0.21",
+        "tp_dst": "5432"
+      },
+      "actions": [
+        {
+          "type": "normal"
+        }
+      ]
+    },
+    {
+      "table": 0,
+      "priority": 190,
+      "match": {
+        "dl_type": "0x0800",
+        "nw_dst": "10.0.0.31",
+        "nw_proto": "6",
+        "tp_dst": "5432"
+      },
+      "actions": [
+        {
+          "type": "drop"
+        }
+      ]
+    },
+    {
+      "table": 0,
+      "priority": 0,
+      "match": {},
+      "actions": [
+        {
+          "type": "normal"
+        }
+      ]
+    }
+  ]
+}

@@ -1,127 +1,66 @@
-<h3>OpenFlow i controller</h3>
-<p>Običan Ethernet switch sam uči MAC adrese i šalje okvir na port na kome je odredište viđeno. <em>OpenFlow</em> to pretvara u programabilnu tabelu: za svaki okvir switch traži <em>flow</em> (tok) koji se poklapa sa zaglavljem, pa izvrši njegove akcije (prosledi, drop, izmeni polje, predaj drugoj tabeli…). Ko piše te tokove? <em>Controller</em> — program koji vidi switch-eve, drži željenu politiku i šalje je prekidačima OpenFlow-om i OVSDB-om. Switch ostaje brzi datapath; politika živi u controlleru.</p>
-<p>Open vSwitch govori OpenFlow 1.3 (grupe, metri, više table-a). U ovoj vežbi controller je Flowdeck. Switch i dalje može da radi kao običan L2 uređaj (akcija <code>NORMAL</code>), a OpenFlow dodaje politiku iznad toga.</p>
-
-<h3>Šta je Flowdeck</h3>
-<p>Flowdeck je controller sa web UI (HTTP konzola čvora FLOWDECK, port 3095). Ne drži politiku samo u memoriji switch-a, nego kao <em>želeno stanje</em> (desired state) u svojoj bazi: tokovi, grupe i metri koje operator hoće. Switch u svakom trenutku ima <em>živo</em> stanje (live) — ono što <code>dump-flows</code> stvarno pokazuje. Između ta dva sveta stoje nekoliko alata:</p>
-<ul>
-<li><strong>Sync</strong> gura željeno stanje na switch. Tokove šalje naredbom <code>replace-flows</code>: cela flow tabela se zameni željenom. Zato željeno stanje mora da sadrži i table-miss <code>priority=0 actions=NORMAL</code> (inače Sync obriše i taj tok).</li>
-<li><strong>Drift</strong> poredi željeno i živo stanje: šta fali na switchu, šta je višak, šta se razlikuje. Nula razlika znači da je switch usklađen sa bazom.</li>
-<li><strong>Trace</strong> simulira jedan paket kroz tabele (<code>ofproto/trace</code>) i pokazuje koji tok ga hvata i da li je presuda output ili drop, bez slanja stvarnog saobraćaja.</li>
-<li><strong>Hosts</strong> uči stanice iz MAC tabele switch-a (<code>fdb/show</code>): MAC, port, po mogućnosti IP. To nije inventar koji kucate rukom, nego ono što je switch već video.</li>
-<li><strong>Topology</strong> crta switch-eve, naučene hostove i veze među njima.</li>
-</ul>
-<p>JSON bundle je isti zapis željenog stanja u datoteci: možete ga uvesti, izvesti, podeliti i vratiti u lab. Editor u UI i <code>ovs-ofctl</code> na konzoli switch-a rade nad istim datapath-om; razlika je samo ko piše pravila.</p>
-
-<h3>Pipeline: table, flow, group, meter</h3>
-<p><strong>Table.</strong> OpenFlow datapath je niz tabela (ovde 0, 1, …). Paket uđe u table 0. Unutar jedne tabele važi samo tok sa najvećim <code>priority</code> koji se poklopi. Akcija <code>goto_table:N</code> prekida tu tabelu i nastavlja u tabeli N sa istim paketom. Tako table 0 može samo da klasifikuje (ARP ovde, novi IPv4 tamo), a table 1 da odlučuje o dozvoli.</p>
-<p><strong>Flow.</strong> Jedan tok je: uslov (match) + akcije. Uslov bira okvire poljima kao <code>in_port</code>, <code>dl_type</code>, <code>nw_src</code>, <code>tp_dst</code>. Akcije kažu šta da se uradi: <code>NORMAL</code> (običan L2 switch), <code>output:eth2</code> (pošalji na imenovani port), <code>drop</code> (baci), <code>group:1</code>, <code>meter:1</code>, <code>goto_table:1</code>. U ovoj vežbi uvek pišete <em>imena</em> portova (<code>eth0</code>), nikad ofport brojeve; ispis na switchu ponekad ipak pokaže broj.</p>
-<p><strong>Group.</strong> Grupa je skup <em>bucket</em>-a. Tok kaže „idi u grupu 1“, a switch bira bucket. Tip <code>select</code> deli tokove po hešu i težini; tip <code>ff</code> (fast-failover) uzima prvi bucket čiji je <code>watch_port</code> UP. Grupa mora da postoji pre toka koji je zove.</p>
-<p><strong>Meter.</strong> Metar meri saobraćaj koji kroz njega prođe i, kad pređe limit, primenjuje <em>band</em> (ovde: drop viška). Flag <code>kbps</code> meri kilobite u sekundi, <code>pktps</code> pakete. Tok ga zove akcijom <code>meter:N</code> pre ostalih akcija. I metar mora da postoji pre toka.</p>
-
-<h3>Dva načina da se switch poveže sa Flowdeckom</h3>
-<p>Flowdeck switchu <em>uvek zove napolje</em> (dials out). Nije trajni OpenFlow server koji sluša 6653 i čeka da mu se switch javi. Zato na switchu <code>ovs-vsctl set-controller tcp:&lt;flowdeck&gt;:6653</code> (switch dials in) <strong>nije podržano</strong>: Flowdeck tu vezu ne prihvata. Switch mora da <em>sluša</em>, a Flowdeck da se javi na te portove kada ima posla (OVSDB, <code>ovs-ofctl</code>, Connect, Sync).</p>
-<p>Na svakom Open vSwitch-u zato stoji isti minimum, bez obzira na način otkrivanja:</p>
-<ul>
-<li><code>ovs-vsctl set-manager ptcp:6640</code> — switch sluša OVSDB na TCP 6640. Flowdeck preko toga čita i menja bridge i portove (<code>ovs-vsctl --db=tcp:IP:6640</code>).</li>
-<li><code>ovs-vsctl set-controller main-net ptcp:6653</code> — switch sluša OpenFlow na TCP 6653. Flowdeck šalje tokove, grupe i metre sa <code>ovs-ofctl … tcp:IP:6653</code>. Prefiks <code>ptcp:</code> znači passive TCP: <em>switch sluša</em>.</li>
-<li>Adresa na bridge-u (ovde 10.0.0.251/252/253) — da Flowdeck ima kome da se javi.</li>
-<li><code>set-fail-mode main-net standalone</code> — objašnjeno ispod.</li>
-</ul>
-<p>Slika 1 pokazuje tu usmerenost: switch sluša, Flowdeck otvara TCP ka njemu.</p>
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 168" width="720" height="168" font-family="DejaVu Sans, sans-serif" font-size="13">
-  <rect x="20" y="36" width="240" height="96" rx="8" fill="#fff3cd" stroke="#555"/>
-  <rect x="460" y="36" width="240" height="96" rx="8" fill="#dce6f1" stroke="#555"/>
-  <text x="140" y="64" text-anchor="middle" font-weight="bold">Switch (OVS)</text>
-  <text x="140" y="86" text-anchor="middle" font-size="12">sluša ptcp:6640 OVSDB</text>
-  <text x="140" y="106" text-anchor="middle" font-size="12">sluša ptcp:6653 OpenFlow</text>
-  <text x="580" y="64" text-anchor="middle" font-weight="bold">Flowdeck</text>
-  <text x="580" y="86" text-anchor="middle" font-size="12">dials OUT tcp:IP:6640</text>
-  <text x="580" y="106" text-anchor="middle" font-size="12">dials OUT tcp:IP:6653</text>
-  <defs><marker id="arr" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#1f4e79"/></marker></defs>
-  <line x1="448" y1="84" x2="272" y2="84" stroke="#1f4e79" stroke-width="2.4" marker-end="url(#arr)"/>
-  <text x="360" y="28" text-anchor="middle" font-size="12" fill="#1f4e79">TCP ka switchu (nikad obrnuto)</text>
-</svg>
-<p class="caption">Slika 1. Flowdeck uvek otvara vezu ka switchu. Switch samo sluša.</p>
-
-<h4>1. Pasivni switch: ništa unapred u Flowdecku</h4>
-<p>Na switchu uključite slušaoce i adresu. U Flowdecku o tom uređaju nema reda. Zatim: <strong>Settings → Automatic discovery → Scan network now</strong>. Flowdeck uradi TCP sken laboratorijske podmreže (CIDR, npr. 10.0.0.0/24) na portovima OVSDB 6640 i OpenFlow 6653. Ko odgovori na OVSDB probe (JSON-RPC <code>list_dbs</code> i baza <code>Open_vSwitch</code>), to je switch. Ako bridge ima bar jedan spoljni port, sken ga doda u inventar (<code>auto_add</code>). Ni ime ni IP niste kucali u Flowdecku — sken ih nađe. UI šalje <code>POST /api/v1/discovery/network-scan</code> sa <code>cidrs</code> i <code>auto_add: true</code>.</p>
-<p>To je način za laboratoriju sa više istih switch-eva: uključite slušaoce, skenirajte jednom. Posle skena status je još <code>unknown</code>; <strong>Connect</strong> (meni akcije na listi, ili <code>POST /api/v1/switches/{id}/connect</code>) proveri da bridge postoji i postavi OpenFlow 1.3, pa označi switch kao connected.</p>
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 150" width="720" height="150" font-family="DejaVu Sans, sans-serif" font-size="12">
-  <rect x="16" y="40" width="130" height="70" rx="6" fill="#fff3cd" stroke="#555"/>
-  <rect x="166" y="40" width="130" height="70" rx="6" fill="#fff3cd" stroke="#555"/>
-  <rect x="316" y="40" width="130" height="70" rx="6" fill="#fff3cd" stroke="#555"/>
-  <rect x="516" y="40" width="180" height="70" rx="6" fill="#dce6f1" stroke="#555"/>
-  <text x="81" y="72" text-anchor="middle" font-weight="bold">OVS1</text>
-  <text x="81" y="92" text-anchor="middle">:6640 :6653</text>
-  <text x="231" y="72" text-anchor="middle" font-weight="bold">OVS2</text>
-  <text x="231" y="92" text-anchor="middle">:6640 :6653</text>
-  <text x="381" y="72" text-anchor="middle" font-weight="bold">OVS3</text>
-  <text x="381" y="92" text-anchor="middle">:6640 :6653</text>
-  <text x="606" y="68" text-anchor="middle" font-weight="bold">Flowdeck</text>
-  <text x="606" y="88" text-anchor="middle">Scan network now</text>
-  <text x="606" y="22" text-anchor="middle" fill="#1f4e79">TCP sken CIDR-a</text>
-  <line x1="516" y1="70" x2="446" y2="70" stroke="#1f4e79" stroke-width="1.8"/>
-  <line x1="516" y1="78" x2="296" y2="78" stroke="#1f4e79" stroke-width="1.8"/>
-  <line x1="516" y1="86" x2="146" y2="86" stroke="#1f4e79" stroke-width="1.8"/>
-</svg>
-<p class="caption">Slika 2. Pasivno otkrivanje: sken podmreže, switch-evi samo slušaju.</p>
-
-<h4>2. Eksplicitna veza: Add switch</h4>
-<p>Operator sam unese switch: <strong>Switches → Add switch</strong>. Polje <em>Connection</em> ima dve vrednosti:</p>
-<ul>
-<li><strong>Over the network (IP address)</strong> — IP switch-a (10.0.0.252) i ime bridge-a (<code>main-net</code>). Flowdeck u bazu upisuje cilj <code>tcp:10.0.0.252</code> i dalje radi isto kao posle skena: OVSDB 6640, OpenFlow 6653. Ovo je način kada Flowdeck radi <em>unutar laba</em> (čvor FLOWDECK), jer taj kontejner nema <code>docker.sock</code>.</li>
-<li><strong>Docker container on this host</strong> — ime Docker kontejnera na istoj mašini. Flowdeck tada radi <code>docker exec</code>. Radi samo kada Flowdeck sam radi na hostu sa Docker priključkom, ne unutar laboratorijskog čvora.</li>
-</ul>
-<p>API za mrežni unos je <code>POST /api/v1/switches</code> sa poljima <code>name</code>, <code>address</code> (IP ili ime hosta) i <code>bridge</code>. Polje <code>container</code> je za Docker način. Zatim Connect, kao i posle skena.</p>
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 140" width="720" height="140" font-family="DejaVu Sans, sans-serif" font-size="12">
-  <rect x="40" y="28" width="280" height="84" rx="6" fill="#dce6f1" stroke="#555"/>
-  <rect x="400" y="28" width="280" height="84" rx="6" fill="#fff3cd" stroke="#555"/>
-  <text x="180" y="52" text-anchor="middle" font-weight="bold">Add switch</text>
-  <text x="180" y="72" text-anchor="middle">Connection: Over the network</text>
-  <text x="180" y="92" text-anchor="middle">IP 10.0.0.252  bridge main-net</text>
-  <text x="540" y="52" text-anchor="middle" font-weight="bold">OVS2</text>
-  <text x="540" y="72" text-anchor="middle">već sluša 6640 / 6653</text>
-  <text x="540" y="92" text-anchor="middle">Flowdeck se javlja na IP</text>
-  <line x1="320" y1="70" x2="400" y2="70" stroke="#1f4e79" stroke-width="2.2" marker-end="url(#arr)"/>
-</svg>
-<p class="caption">Slika 3. Eksplicitno: operator kuca IP, Flowdeck i dalje dial-uje ka switchu.</p>
-
+<h2>Uvod</h2>
+<h3>Controller, switch i OpenFlow</h3>
+<p>Običan Ethernet switch sam odlučuje gde ide okvir: uči MAC adrese i prosleđuje po njima. Kod <em>software-defined networking</em> (SDN) pristupa pravila zadaje poseban program, <em>controller</em>, koji vidi sve switch-eve i šalje im šta da rade. <em>OpenFlow</em> je protokol kojim controller upisuje pravila u switch. Switch u ovoj vežbi je Open vSwitch (OVS), a controller je <em>Flowdeck</em> sa web interfejsom.</p>
+<h3>Flow table</h3>
+<p>Switch ima jednu ili više <em>flow table</em>-a. Red u table-i je <em>flow</em> i ima tri dela:</p>
 <table>
-<caption style="caption-side:top;text-align:left;font-weight:bold;padding:2px 0 4px">Tabela. Kada koji način</caption>
-<tr><th></th><th>Pasivni sken</th><th>Add switch, Over the network</th><th>Add switch, Docker container</th></tr>
-<tr><td>Šta stoji na switchu</td><td>ptcp:6640, ptcp:6653, IP bridge-a</td><td>isto</td><td>nije potrebno slušanje; Flowdeck radi exec</td></tr>
-<tr><td>Šta stoji u Flowdecku unapred</td><td>ništa o tom switchu</td><td>ime, IP, bridge</td><td>ime kontejnera, bridge</td></tr>
-<tr><td>Ko zove koga</td><td>Flowdeck → switch</td><td>Flowdeck → switch</td><td>Flowdeck → docker exec</td></tr>
-<tr><td>Portovi</td><td>6640 OVSDB, 6653 OpenFlow (opciono 6641 appctl)</td><td>isto</td><td>nema TCP ka switchu</td></tr>
-<tr><td>Kada</td><td>više switch-eva, ista podmreža, „plug and play“</td><td>znate IP; Flowdeck je čvor u labu</td><td>samo Flowdeck na hostu sa docker.sock</td></tr>
+<tr><th>Deo</th><th>Značenje</th><th>Primer</th></tr>
+<tr><td>priority</td><td>ako se paket uklapa u više flow-ova, važi onaj sa najvećim priority-jem</td><td><code>100</code></td></tr>
+<tr><td>match</td><td>uslov po poljima zaglavlja; prazan match odgovara svakom paketu</td><td><code>nw_src=10.0.0.12</code></td></tr>
+<tr><td>actions</td><td>šta se radi sa paketom</td><td><code>drop</code>, <code>normal</code>, <code>output:eth2</code></td></tr>
 </table>
-<p>U ovoj vežbi FLOWDECK je čvor u labu (10.0.0.2), pa Docker način otpada. OVS1 povežite skenom, OVS2 ručnim Add switch (IP), OVS3 bilo kojim od ta dva. Ako prvo ručno dodate OVS2 pa skenirate, sken OVS2 označi kao već dodat, a OVS1 i OVS3 doda sam.</p>
-
-<h3>Zašto <code>fail-mode standalone</code> i <code>priority=0 actions=NORMAL</code></h3>
-<p>Klasični controller drži trajnu OpenFlow sesiju. Flowdeck to ne radi: javlja se po potrebi, pa switch većinu vremena <em>nema</em> spojenog kontrolera. <code>fail-mode=secure</code> u tom stanju baca sav saobraćaj. <code>standalone</code> ostavlja switch da se ponaša kao običan L2 uređaj dok nema kontrolera, pa ARP i ping rade čim bridge postoji.</p>
-<p>Drugi deo je in-band upravljanje: TCP veze Flowdecka ka 10.0.0.251:6640 i :6653 prolaze <em>kroz isti datapath</em> koji Sync prepisuje. Sync radi <code>replace-flows</code> — cela tabela se menja željenim stanjem. Ako u željenom stanju nema table-miss toka <code>priority=0,actions=NORMAL</code>, posle Sync-a nestane i putanja kojom je Flowdeck stigao do switch-a, i controller sam sebe odseče. Zato taj tok ostaje uvek, i u bundle-u koji uvozite.</p>
-
-<h3>JSON bundle (<code>flowdeck/v1</code>)</h3>
-<p>Jedan JSON dokument drži grupe, metre i tokove jednog switch-a. Format je <code>"format": "flowdeck/v1"</code>. Uvoz: <code>POST /api/v1/switches/{id}/import</code> sa telom <code>bundle</code>, <code>mode</code> i <code>apply</code>. Izvoz: <code>GET /api/v1/switches/{id}/export</code> (želeno stanje) ili <code>?source=live</code> (ono što switch stvarno ima).</p>
+<p>Uz svaki flow switch broji pakete i bajtove. <em>Table-miss</em> flow ima priority 0 i prazan match: hvata sve što nijedan drugi flow ne hvata. Ovde je njegova akcija <code>normal</code>, to jest „radi kao običan switch“. Najčešća match polja:</p>
+<table>
+<tr><th>Polje</th><th>Znači</th></tr>
+<tr><td><code>in_port</code></td><td>ulazni port</td></tr>
+<tr><td><code>dl_type</code></td><td>tip Ethernet okvira: <code>0x0800</code> IPv4, <code>0x0806</code> ARP</td></tr>
+<tr><td><code>nw_src</code>, <code>nw_dst</code></td><td>izvorna i odredišna IP adresa (traže dl_type 0x0800)</td></tr>
+<tr><td><code>nw_proto</code></td><td>IP protokol: 1 ICMP, 6 TCP, 17 UDP</td></tr>
+<tr><td><code>tp_src</code>, <code>tp_dst</code></td><td>TCP ili UDP port (traže nw_proto)</td></tr>
+</table>
+<p>Dva dodatna objekta koriste se iz akcija: <em>meter</em> ograničava brzinu (višak odbacuje), a <em>group</em> sadrži više <em>bucket</em>-a od kojih switch bira jedan ili više. Meter i group moraju da postoje pre flow-a koji ih koristi.</p>
+<h3>Kako se Flowdeck povezuje sa switch-evima</h3>
+<p>Switch samo sluša, a Flowdeck otvara vezu ka njemu. Gotov blok koji lepite u konzolu na svakom switch-u uključuje:</p>
+<table>
+<tr><th>Na switch-u</th><th>Čemu služi</th></tr>
+<tr><td>adresa na bridge-u <code>main-net</code></td><td>Flowdeck ima kome da se javi</td></tr>
+<tr><td><code>ptcp:6640</code> (OVSDB)</td><td>čitanje i podešavanje bridge-a i portova</td></tr>
+<tr><td><code>ptcp:6653</code> (OpenFlow)</td><td>flow-ovi, meter-i, group-ovi</td></tr>
+<tr><td>appctl listener, tcp/6641</td><td>Trace i učenje hostova</td></tr>
+<tr><td><code>fail_mode=standalone</code></td><td>bez controller-a switch radi kao običan L2 switch</td></tr>
+<tr><td>RSTP</td><td>u trouglu isključuje jednu vezu da ne bi nastala petlja</td></tr>
+</table>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 150" width="720" height="150" style="max-width:100%;height:auto" font-family="DejaVu Sans, sans-serif" font-size="13">
+  <rect x="20" y="30" width="230" height="96" rx="8" fill="#dce6f1" stroke="#555"/>
+  <rect x="470" y="30" width="230" height="96" rx="8" fill="#fff3cd" stroke="#555"/>
+  <text x="135" y="62" text-anchor="middle" font-weight="bold">Flowdeck (controller)</text>
+  <text x="135" y="86" text-anchor="middle" font-size="12">web UI u browser-u</text>
+  <text x="135" y="106" text-anchor="middle" font-size="12">desired state u bazi</text>
+  <text x="585" y="62" text-anchor="middle" font-weight="bold">Switch (OVS)</text>
+  <text x="585" y="86" text-anchor="middle" font-size="12">flow table = live stanje</text>
+  <text x="585" y="106" text-anchor="middle" font-size="12">sluša 6640, 6653, 6641</text>
+  <defs><marker id="a12" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#1f4e79"/></marker></defs>
+  <line x1="256" y1="78" x2="460" y2="78" stroke="#1f4e79" stroke-width="2.4" marker-end="url(#a12)"/>
+  <text x="360" y="68" text-anchor="middle" font-size="12" fill="#1f4e79">TCP veze ka switch-u</text>
+  <text x="360" y="100" text-anchor="middle" font-size="12" fill="#1f4e79">Sync, Connect, Trace</text>
+</svg>
+<p class="caption">Slika. Controller otvara vezu ka switch-u; upravljački saobraćaj ide istom mrežom kao i saobraćaj hostova.</p>
+<h3>Dva načina da Flowdeck sazna za switch</h3>
 <ul>
-<li><strong>merge</strong> (podrazumevano) — upsert: grupa/metar po ID, tok po stabilnom ključu table+priority+match. Ostalo željeno stanje ostaje.</li>
-<li><strong>replace</strong> — obriše željene grupe, metre i tokove tog switch-a, pa upiše bundle.</li>
-<li><strong>apply to switch immediately</strong> (<code>apply: true</code>) — posle upisa u bazu pokrene Sync. Greška Sync-a se vrati u odgovoru; željeno stanje u bazi ostaje.</li>
-<li>Validacija je pre bilo kakvog upisa, u jednoj transakciji. Pogrešan <code>format</code>, prazne akcije ili prioritet van 0..65535 daju HTTP 400. Poruka nosi <em>putanju</em> u dokumentu, npr. <code>flows[2].priority: must be 0..65535</code>.</li>
+<li><strong>Passive (scan)</strong>: <em>Settings → Scan network now</em>. Flowdeck proba sve adrese zadate mreže i sam doda svaki switch koji odgovori na OVSDB portu. Ime je adresa i bridge. Postoji i automatski scan (na 60 s, uključen po instalaciji).</li>
+<li><strong>Explicit (Add switch)</strong>: <em>Switches → Add switch → Over the network</em>; operator upisuje ime, IP adresu (ili više adresa odjednom) i bridge. Opcija <em>Docker container on this host</em> ne radi iz GNS3 čvora i ne koristi se.</li>
 </ul>
-<p>Minimalan primer (jedan tok koji radi kao običan switch). Komentari nisu deo formata; nepoznati ključevi na vrhu se ignorišu i navedu u <code>warnings</code>.</p>
-<pre><code>{
-  "format": "flowdeck/v1",
-  "groups": [],
-  "meters": [],
-  "flows": [
-    {
-      "table": 0,
-      "priority": 0,
-      "match": {},
-      "actions": [{ "type": "normal" }]
-    }
-  ]
-}</code></pre>
-<p><code>match: {}</code> hvata sve. <code>type: "normal"</code> je akcija NORMAL. Pravi bundle iz vežbe dodaje još tokove, metre i grupe u iste tri liste.</p>
+<h3>Delovi interfejsa</h3>
+<table>
+<tr><th>Gde</th><th>Šta se vidi</th></tr>
+<tr><td>Switches</td><td>spisak switch-eva i status veze</td></tr>
+<tr><td>switch → Overview</td><td>kartica Bridge: RSTP, fail mode, OpenFlow verzije, RSTP uloge portova</td></tr>
+<tr><td>switch → Ports</td><td>portovi, brojači, Up / Down</td></tr>
+<tr><td>switch → Flows, Groups, Meters</td><td>desired state; dodavanje, izmena, JSON import i export</td></tr>
+<tr><td>switch → Drift</td><td>razlika desired i live stanja; Sync</td></tr>
+<tr><td>switch → Trace</td><td>simulacija jednog paketa</td></tr>
+<tr><td>Hosts, Topology</td><td>šta su switch-evi naučili o hostovima i vezama</td></tr>
+<tr><td>Slices</td><td>pravila po klasama korisnika (Vežba 14)</td></tr>
+</table>
+<h3>Desired state, live stanje i Sync</h3>
+<p>Flowdeck pamti šta <em>treba</em> da bude na switch-u (desired state). Switch ima ono što <em>stvarno</em> izvršava (live). Dok se dodaje flow sa uključenim <em>Apply to switch now</em>, oba se menjaju. Ako se menja samo desired state (isključen Apply, JSON import bez primene, Delete flow-a), nastaje razlika (<em>drift</em>). <em>Sync</em> tada zamenjuje flow table-u switch-a desired state-om. Pre toga prikazuje upozorenja (na primer ako nema table-miss flow-a) i može da koristi <em>auto-rollback</em>: bez potvrde u zadatom roku vraća staro stanje.</p>

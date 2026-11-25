@@ -1,0 +1,12 @@
+<!--resenje-->
+<h2>Dodatak (nije obavezan) – isti flow-ovi komandom ovs-ofctl</h2>
+<p>Flowdeck na kraju switch-u šalje iste OpenFlow poruke koje se mogu zadati i u konzoli switch-a. Ovo je samo za poređenje.</p>
+<table>
+<tr><th>U Flowdeck-u</th><th>Odgovara komandi</th></tr>
+<tr><td>Zadatak 3, drop</td><td><code>priority=100,tcp,nw_src=10.0.0.12,nw_dst=10.0.0.21,tp_dst=80,actions=drop</code></td></tr>
+<tr><td>Zadatak 6, allow</td><td><code>priority=200,tcp,nw_src=10.0.0.21,nw_dst=10.0.0.31,tp_dst=5432,actions=NORMAL</code></td></tr>
+<tr><td>Zadatak 7, meter</td><td><code>meter=1,kbps,burst,stats,bands=type=drop,rate=2000,burst_size=1000</code></td></tr>
+<tr><td>Zadatak 8, group</td><td><code>group_id=1,type=ff,bucket=watch_port:eth3,output:eth3,bucket=watch_port:eth2,output:eth2</code></td></tr>
+</table>
+<p>Na primer, prikaz svih flow-ova na switch-u:</p>
+<pre><code>ovs-ofctl -O OpenFlow13 dump-flows main-net</code></pre>

@@ -1,0 +1,26 @@
+<h2>Zadatak 5 – Drift i Safe Sync</h2>
+<p><span class="ui">Sync</span> prepisuje celu flow table-u switch-a desired state-om. Zato Flowdeck pre Sync-a upozorava na opasne promene i nudi <em>auto-rollback</em>: ako promenu ne potvrdite u roku, vraća staro stanje.</p>
+<ol>
+<li><code>OVS1</code> → <span class="ui">Add flow</span>: priority <code>100</code>, dl_type <code>0x0800</code>, nw_src <code>10.0.0.12</code>, nw_dst <code>10.0.0.31</code>, akcija <code>drop</code>. <strong>Isključite</strong> <span class="ui">Apply to switch now</span> i sačuvajte. Provera (još ništa ne bi trebalo da se promeni):
+<pre data-cmd="PC2"><code>ping -c 2 -W 2 10.0.0.31 | grep loss</code></pre></li>
+<li>Tab <span class="ui">Drift</span>: pročitajte Missing. Kliknite <span class="ui">Sync now</span>. U prozoru ostavite uključeno <span class="ui">Auto-rollback unless confirmed</span>, <span class="ui">Rollback seconds</span> postavite na <code>30</code> i kliknite <span class="ui">Sync now</span>. Odmah ponovite ping. <strong>Ne</strong> klikajte Confirm.</li>
+<li>Posle 30 sekundi ponovite ping, pa ponovo pogledajte <span class="ui">Drift</span>.</li>
+<li>Ponovite Sync sa rollback-om od 30 s, ali ovog puta kliknite <span class="ui">Confirm</span>. Posle 30 s proverite ping.</li>
+<li>Namerna greška: <span class="ui">Flows</span> → kod flow-a priority <code>0</code> meni <span class="ui">⋯ → Delete → Delete</span>. Pogledajte <span class="ui">Drift</span> (Delete menja samo desired state), pa <span class="ui">Sync now</span> → <span class="ui">Sync now</span>. Pročitajte upozorenje i kliknite <span class="ui">Cancel</span>.</li>
+<li>Vratite table-miss flow (kao u zadatku 3: priority 0, akcija normal, Apply uključen). Zatim obrišite flow priority 100 čiji je nw_dst <code>10.0.0.31</code> i primenite: Drift → Sync now → <span class="ui">Sync now</span> → <span class="ui">Confirm</span>. Provera: PC2 ponovo pinguje DB.</li>
+</ol>
+<div class="q"><strong>Pitanje.</strong> Zašto je upozorenje za table-miss važno i za sam controller, a ne samo za hostove?</div>
+<!--resenje-->
+<img src="img/drift-missing.png" alt="Drift: one missing flow" data-scale="0.47"/>
+<p class="caption">Slika. Flow postoji samo u desired state-u: Missing 1. (U 0.2.0 kolona Desired / live ostaje „none“; stavka se prepoznaje po id-u.)</p>
+<img src="img/sync-dialog.png" alt="Sync dialog" data-scale="0.52"/>
+<p class="caption">Slika. Sync sa auto-rollback-om od 30 s. U ovoj verziji uz svaku stavku piše „remove“, i za flow koji se zapravo dodaje.</p>
+<img src="img/sync-countdown.png" alt="Rollback countdown" data-scale="0.52"/>
+<p class="caption">Slika. Odbrojavanje: Confirm zadržava promenu, Roll back now je odmah vraća.</p>
+<!--out:sync-applied-->
+<!--out:sync-rolledback-->
+<!--out:sync-confirmed-->
+<img src="img/sync-warning.png" alt="Safety warning" data-scale="0.52"/>
+<p class="caption">Slika. Safety warning: bez table-miss flow-a Sync traži izričitu potvrdu.</p>
+<p>U toku odbrojavanja ping gubi sve pakete; posle 30 s rollback vraća staru table-u, ping radi, a Drift opet pokazuje Missing 1, jer je flow ostao u desired state-u. Posle Confirm pravilo ostaje.</p>
+<p><strong>Odgovor.</strong> Veza Flowdeck → switch prolazi kroz istu flow table-u. Bez table-miss flow-a switch odbacuje sve što nijedan flow ne hvata, pa i upravljački saobraćaj: controller bi sam sebi presekao vezu i ne bi mogao ni da vrati staro stanje.</p>

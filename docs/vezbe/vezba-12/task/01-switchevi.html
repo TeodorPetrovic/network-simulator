@@ -1,0 +1,21 @@
+<h2>Zadatak 1 – dodavanje switch-eva: Add switch i Scan</h2>
+<p>Flowdeck uvek sam otvara vezu ka switch-u (OVSDB tcp/6640, OpenFlow tcp/6653). Da bi znao za switch, treba mu njegova IP adresa. Do nje dolazi na dva načina: operator je upiše (<em>explicit</em>) ili je Flowdeck pronađe skeniranjem mreže (<em>passive</em> switch samo sluša).</p>
+<ol>
+<li><span class="ui">Switches → Add switch</span>. Polje <span class="ui">Connection</span> postavite na <span class="ui">Over the network (IP address)</span>. U <span class="ui">Name</span> upišite <code>OVS1</code>, u <span class="ui">IP addresses</span> <code>10.0.0.251</code>, <span class="ui">Bridge</span> ostaje <code>main-net</code>. Kliknite <span class="ui">Add switch</span>.</li>
+<li>Na isti način dodajte <code>OVS3</code> sa adresom <code>10.0.0.253</code>.</li>
+<li><span class="ui">Settings</span> → polje <span class="ui">Network ranges</span>: upišite <code>10.0.0.0/24</code> i pritisnite Enter. Kliknite <span class="ui">Scan network now</span>. Za svaki pronađeni switch pročitajte oznake (OVSDB, OpenFlow, appctl, Added / Already added).</li>
+<li>Ponovo otvorite <span class="ui">Add switch</span>, izaberite Over the network i u polje IP addresses upišite sve tri adrese, svaku u novi red. Primetite šta se menja u prozoru, pa kliknite <span class="ui">Cancel</span>.</li>
+<li><span class="ui">Switches</span>: za svaki od tri switch-a otvorite meni <span class="ui">⋯</span> → <span class="ui">Connect</span>. Status mora biti <code>connected</code>. Switch koji je našao scan zove se <code>10.0.0.252 (main-net)</code> — to je OVS2.</li>
+</ol>
+<div class="q"><strong>Pitanje.</strong> Šta je već moralo da radi na switch-u da bi ga scan pronašao, a šta kod Add switch unosi operator?</div>
+<!--resenje-->
+<img src="img/add-switch.png" alt="Add switch dialog" data-scale="0.52"/>
+<p class="caption">Slika. Add switch preko mreže: jedna adresa, ime po izboru.</p>
+<img src="img/scan.png" alt="Scan result" data-scale="0.56"/>
+<p class="caption">Slika. Scan network now: OVS1 i OVS3 su već dodati, a 10.0.0.252 scan dodaje sam (Added).</p>
+<img src="img/add-multi.png" alt="Add several switches" data-scale="0.52"/>
+<p class="caption">Slika. Više adresa odjednom: polje Name nestaje, svaki switch dobija ime po adresi.</p>
+<img src="img/switches.png" alt="Switches list" data-scale="0.5"/>
+<p class="caption">Slika. Tri switch-a u stanju connected.</p>
+<p><strong>Odgovor.</strong> Da bi scan uspeo, switch mora da ima adresu na bridge-u i listener-e <code>ptcp:6640</code> (OVSDB) i <code>ptcp:6653</code> (OpenFlow); to radi nalepljeni blok. Appctl listener na 6641 treba za Trace i Hosts. Kod Add switch operator unosi ime, adresu i ime bridge-a. U oba slučaja vezu otvara Flowdeck ka switch-u.</p>
+<p>U ovoj verziji Flowdeck-a stavka <span class="ui">⋯ → Edit</span> ne može da sačuva izmenu (ime se zadaje pri dodavanju). Dugme <span class="ui">Discover devices</span> ovde se ne koristi.</p>
