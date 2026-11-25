@@ -13,7 +13,7 @@ remote=db:Open_vSwitch,Open_vSwitch,manager_options
 ovs-appctl -t ovsdb-server ovsdb-server/add-remote $remote
 ovs-vsctl set-manager ptcp:6640 -- set-controller main-net ptcp:6653
 ovs-ofctl -O OpenFlow13 add-flow main-net priority=0,actions=NORMAL
-netstat -ltn | grep -q ':6641 ' || nc -lk -p 6641 -e sh -c '
+nc -lk -p 6641 -e sh -c '
   read -r c a; set -f
   case "$c" in
     ofproto/trace|fdb/show)
