@@ -24,5 +24,5 @@
 <p>eth3 ugašen: bucket 0 nije aktivan, koristi se bucket 1, output 3 (eth2).</p>
 <!--out:trace-group-down-->
 <!--out:failover-ping-->
-<p><strong>Odgovor.</strong> Group na OVS1 prelazi na eth2 odmah. Ceo put preko OVS2 proradi tek kada RSTP na OVS3 otvori rezervni port eth2 (postaje Root/Forwarding), a to traje nekoliko sekundi jer OVS3 čeka da prestanu RSTP poruke na ugašenoj vezi. U probnom izvođenju izgubljena su 4 paketa pri gašenju, a pri vraćanju porta nijedan.</p>
+<p><strong>Odgovor.</strong> Group na OVS1 prelazi na eth2 odmah. Ceo put preko OVS2 proradi tek kada RSTP na OVS3 otvori rezervni port eth2 (postaje Root/Forwarding), a to traje nekoliko sekundi jer OVS3 čeka da prestanu RSTP poruke na ugašenoj vezi. U probnom izvođenju izgubljena su 3 paketa pri gašenju, a pri vraćanju porta nijedan.</p>
 <p>Krajnje stanje OVS1 postoji kao datoteka <code>ovs1-krajnje-stanje.json</code> u <code>vezba-12-resenja.zip</code> (Replace, Apply), za slučaj da neki korak treba preskočiti.</p>

@@ -3,7 +3,7 @@
 <ol>
 <li>Brzina pre ograničenja:
 <pre data-cmd="PC1"><code>iperf3 -c 10.0.0.31 -t 5 -f m | tail -4</code></pre></li>
-<li><code>OVS1</code> → tab <span class="ui">Meters → Add meter</span>: <span class="ui">Meter id</span> <code>1</code>; Flags <code>kbps</code>, <code>burst</code>, <code>stats</code>; u redu Bands: <code>drop</code>, Rate (drugo polje) <code>2000</code>, Burst size (treće polje) <code>1000</code>; <span class="ui">Save meter</span>.</li>
+<li><code>OVS1</code> → tab <span class="ui">Meters → Add meter</span>: <span class="ui">Meter id</span> <code>1</code> (već upisan); <span class="ui">Rate unit</span> ostaje <span class="ui">Kilobits per second</span>; uključite <span class="ui">Use burst size</span> i <span class="ui">Collect statistics</span>; u delu <span class="ui">Bands</span>: <span class="ui">Action</span> <code>Drop</code>, <span class="ui">Rate</span> <code>2000</code>, <span class="ui">Burst size</span> <code>1000</code>; <span class="ui">Save meter</span>.</li>
 <li><span class="ui">Flows → Add flow</span>: priority <code>100</code>, dl_type <code>0x0800</code>, nw_src <code>10.0.0.11</code>, nw_dst <code>10.0.0.31</code>. Akcije redom: <span class="ui">Add action</span> → <code>meter</code>, vrednost <code>1</code>; <span class="ui">Add action</span> → <code>normal</code>. Sačuvajte.</li>
 <li>Ponovite <code>iperf3</code> i ping ka DB-u:
 <pre data-cmd="PC1"><code>iperf3 -c 10.0.0.31 -t 5 -f m | tail -4

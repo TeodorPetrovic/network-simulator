@@ -60,6 +60,8 @@
 <tr><td>switch → Drift</td><td>razlika desired i live stanja; Sync</td></tr>
 <tr><td>konzola switch-a</td><td><code>ofproto/trace</code> (simulacija paketa) i <code>fdb/show</code> (MAC tabela)</td></tr>
 <tr><td>Slices</td><td>pravila po klasama korisnika (Vežba 14)</td></tr>
+<tr><td>Apps</td><td>gotove funkcije: firewall, putanje između hostova, port mirroring (ne koristi se u ovoj vežbi)</td></tr>
+<tr><td>Events</td><td>dnevnik događaja: switch i port up / down, Sync, rollback</td></tr>
 </table>
 <h3>Desired state, live stanje i Sync</h3>
 <p>Flowdeck pamti šta <em>treba</em> da bude na switch-u (desired state). Switch ima ono što <em>stvarno</em> izvršava (live). Dok se dodaje flow sa uključenim <em>Apply to switch now</em>, oba se menjaju. Ako se menja samo desired state (isključen Apply, JSON import bez primene, Delete flow-a), nastaje razlika (<em>drift</em>). <em>Sync</em> tada zamenjuje flow table-u switch-a desired state-om. Pre toga prikazuje upozorenja (na primer ako nema table-miss flow-a) i može da koristi <em>auto-rollback</em>: bez potvrde u zadatom roku vraća staro stanje.</p>

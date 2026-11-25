@@ -11,7 +11,7 @@ export const builds = [{ tag: HOST_IMAGE, context: "labs/docker/lab-host" }];
 export const readme = `Početni projekat Vežbe 12, ista kablovska šema kao Flowdeck demo (10.0.0.0/24).
 
 Šta je već urađeno
-- OVS1 (6 adaptera), OVS2 i OVS3 (po 3) iz appliance Open vSwitch (gns3/openvswitch), FLOWDECK (masofino/flowdeck:0.2.1, 1 adapter, HTTP konzola :3095, trajni volumen /data) sa adresom 10.0.0.2/24.
+- OVS1 (6 adaptera), OVS2 i OVS3 (po 3) iz appliance Open vSwitch (gns3/openvswitch), FLOWDECK (masofino/flowdeck:0.3.0, 1 adapter, HTTP konzola :3095, trajni volumen /data) sa adresom 10.0.0.2/24.
 - Hostovi masofino/lab-host:1.0: PC1 10.0.0.11, PC2 10.0.0.12, WEB 10.0.0.21 (HTTP :80, /big.bin), DB 10.0.0.31 (TCP :5432 i iperf3 :5201). Konzola je shell.
 - WEBTERM (gns3/webterm, VNC konzola, 10.0.0.5/24) otvara Flowdeck u svom browser-u.
 - Osam kablova: PC1–OVS1 eth0, PC2–OVS1 eth1, OVS1 eth2–OVS2 eth1, OVS1 eth3–OVS3 eth1, FLOWDECK–OVS1 eth4, WEBTERM–OVS1 eth5, WEB–OVS2 eth0, DB–OVS3 eth0.

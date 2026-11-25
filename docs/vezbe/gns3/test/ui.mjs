@@ -133,21 +133,15 @@ export class Ui {
 
   // ---------- flows ----------
   /** match: [[field, value]]; actions: [[type, value?]] — exactly what a student fills in. */
-  async fillFlow(d, { priority, match = [], actions = [] }, { leftoverShot } = {}) {
+  async fillFlow(d, { priority, match = [], actions = [] }) {
     const fields = ['in_port', 'dl_src', 'dl_dst', 'dl_type', 'dl_vlan', 'nw_src', 'nw_dst', 'nw_proto', 'tp_src', 'tp_dst'];
     if (priority !== undefined) await d.getByLabel('Priority').fill(String(priority));
     const used = new Set();
     for (const [field, value] of match) {
       const added = fields.find((f) => !used.has(f));
       await d.getByRole('button', { name: 'Add match' }).click();
-      if (added !== field) {
-        // The new match row is the last select (matches are filled before actions).
-        await this.choose(d.getByRole('combobox').last(), field);
-        if (leftoverShot && !used.size) await this.shotEl(leftoverShot, d.getByRole('button', { name: 'Add match' }).locator('xpath=..'));
-        // Flowdeck 0.2.0 keeps the row it was changed from; the student removes it with the X.
-        const leftover = d.getByRole('button', { name: `Remove ${added}`, exact: true });
-        if (await leftover.count()) await leftover.click();
-      }
+      // The new match row is the last select (matches are filled before actions).
+      if (added !== field) await this.choose(d.getByRole('combobox').last(), field);
       await d.getByLabel(`${field} value`, { exact: true }).fill(value);
       used.add(field);
     }
@@ -157,11 +151,11 @@ export class Ui {
       if (value !== undefined) await d.getByLabel(`${type} value`, { exact: true }).last().fill(value);
     }
   }
-  async addFlow(sw, flow, { apply = true, shot, leftoverShot } = {}) {
+  async addFlow(sw, flow, { apply = true, shot } = {}) {
     await this.tab(sw, 'Flows');
     await this.button('Add flow').click();
     const d = this.dialog();
-    await this.fillFlow(d, flow, { leftoverShot });
+    await this.fillFlow(d, flow);
     const box = d.getByRole('checkbox', { name: 'Apply to switch now' });
     if ((await box.isChecked()) !== apply) await box.click();
     if (shot) await this.shotTall(shot, d);
@@ -187,11 +181,18 @@ export class Ui {
     if (item) await this.page.getByRole('menuitem', { name: item, exact: true }).click();
     await sleep(400);
   }
-  async deleteFlow(sw, priority, text) {
+  /** The table-miss dialog starts with Apply off; every other flow with it on. */
+  async deleteFlow(sw, priority, text, { apply, shot } = {}) {
     await this.tab(sw, 'Flows');
     await this.flowMenu(this.flowRow(priority, text), 'Delete');
-    await this.button('Delete', this.dialog()).click();
+    const d = this.dialog();
+    const box = d.getByRole('checkbox', { name: 'Apply to switch now' });
+    const checked = (await box.getAttribute('aria-checked')) === 'true';
+    if (apply !== undefined && checked !== apply) await box.click();
+    if (shot) await this.shotEl(shot, d);
+    await this.button('Delete', d).click();
     await this.closed();
+    return checked;
   }
   async flowsShot(sw, name) {
     await this.tab(sw, 'Flows');
@@ -224,6 +225,8 @@ export class Ui {
     const box = d.getByRole('checkbox', { name: 'Auto-rollback unless confirmed' });
     if (!(await box.isChecked())) await box.click();
     await d.getByLabel('Rollback seconds').fill(String(seconds));
+    // A long list of changes scrolls; show its end, where the rollback choice is.
+    await d.locator('.overflow-y-auto').evaluate((el) => { el.scrollTop = el.scrollHeight; }).catch(() => {});
   }
 
   // ---------- JSON ----------
@@ -234,11 +237,13 @@ export class Ui {
     await this.dialog().getByText('Load an OpenFlow bundle').waitFor();
     return this.dialog();
   }
-  async importJson(sw, file, { replace = false, apply = false, shot, shotMode } = {}) {
+  /** `file` is picked on the computer; `text` is pasted into the Bundle box (WEBTERM). */
+  async importJson(sw, { file, text }, { replace = false, apply = false, shot, shotMode } = {}) {
     const d = await this.openImport(sw);
-    await d.getByLabel('JSON file').setInputFiles(file);
+    if (file) await d.getByLabel('JSON file').setInputFiles(file);
+    else await d.getByLabel('Bundle', { exact: true }).fill(text);
     await sleep(400);
-    if (replace) await d.getByRole('radio', { name: /Replace/ }).check();
+    if (replace) await d.getByRole('radio', { name: /Replace/ }).click();
     if (apply) await d.getByRole('checkbox', { name: 'Apply to switch immediately' }).click();
     if (shot) await this.shotTall(shot, d, 1100);
     // Only the choices below a long bundle.

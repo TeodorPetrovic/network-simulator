@@ -125,17 +125,13 @@ export class Lab {
   async sh(name, cmd, timeout) { return (await this.con(name)).run(cmd, timeout); }
   async pasteBlock(exercise, node) {
     const block = fs.readFileSync(path.join(GNS3_DIR, 'komande', exercise, `${node}.sh`), 'utf8');
-    return (await this.con(node)).paste(block);
+    // WEB-json.sh is a second block for the WEB console.
+    return (await this.con(node.replace(/-json$/, ''))).paste(block);
   }
-  /** Unblock the cable the project ships blocked ("right click > Reset all filters"). */
-  async resetFilters() {
-    let n = 0;
-    for (const link of await gns3('GET', `/projects/${this.id}/links`)) {
-      if (!link.suspend && !Object.keys(link.filters || {}).length) continue;
-      await gns3('PUT', `/projects/${this.id}/links/${link.link_id}`, { suspend: false, filters: {} });
-      n++;
-    }
-    return n;
+  /** Add a cable between two Ethernet adapters, e.g. link(['OVS2', 2], ['OVS3', 2]). */
+  async link(...ends) {
+    const nodes = ends.map(([name, adapter]) => ({ node_id: this.nodes[name].node_id, adapter_number: adapter, port_number: 0 }));
+    return gns3('POST', `/projects/${this.id}/links`, { nodes });
   }
   get flowdeckUrl() { return `http://127.0.0.1:${this.nodes.FLOWDECK.console}`; }
   async api(method, p, body) { return http(method, `${this.flowdeckUrl}/api/v1${p}`, body); }

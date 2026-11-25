@@ -1,11 +1,11 @@
 <h2>Zadatak 5 – vlasništvo flow-ova i hitno ručno pravilo</h2>
 <ol>
 <li><code>OVS-ACC1</code> → <span class="ui">Flows</span> → filter <span class="ui">slice:guest</span>. Kod prvog flow-a otvorite meni <span class="ui">⋯</span> i zapišite koje stavke nisu dostupne. Zatvorite meni.</li>
-<li>Hitna mera: STAFF1 mora odmah da se izoluje. <span class="ui">Add flow</span>: priority <code>500</code>, dl_type <code>0x0800</code>, nw_src <code>10.10.10.11</code>, akcija <code>drop</code> (<span class="ui">Add match</span> → izaberite polje; prazan red <code>in_port</code> obrišite sa <span class="ui">✕</span>). Proverite:
+<li>Hitna mera: STAFF1 mora odmah da se izoluje. <span class="ui">Add flow</span>: priority <code>500</code>, dl_type <code>0x0800</code>, nw_src <code>10.10.10.11</code>, akcija <code>drop</code> (<span class="ui">Add match</span> → izaberite polje). Proverite:
 <pre data-cmd="STAFF1"><code>for t in 10.10.50.21:80 10.10.50.31:5432 203.0.113.10:80 10.10.50.21:22 10.10.50.41:80; do
   nc -z -w 2 ${t%:*} ${t#*:} &amp;&amp; echo "$t OTVOREN" || echo "$t BLOKIRAN"; done</code></pre></li>
 <li><span class="ui">Slices</span> (OVS-ACC1) → <span class="ui">Save</span>. Zatim <span class="ui">Flows</span> → filter <span class="ui">manual</span>: da li je pravilo ostalo?</li>
-<li>Ukinite meru: kod flow-a priority 500 <span class="ui">⋯ → Delete</span>, zatim <span class="ui">Drift → Sync now</span> (rollback 60) → <span class="ui">Confirm</span>. Ponovite proveru sa STAFF1.</li>
+<li>Ukinite meru: kod flow-a priority 500 <span class="ui">⋯ → Delete</span>, ostavite <span class="ui">Apply to switch now</span> uključeno → <span class="ui">Delete</span>. Pravilo nestaje i iz desired state-a i sa switch-a, pa Sync nije potreban. Ponovite proveru sa STAFF1.</li>
 </ol>
 <div class="q"><strong>Pitanje.</strong> Zašto su flow-ovi slice-a zaključani, a ručni flow priority 500 pobeđuje slice staff?</div>
 <!--resenje-->

@@ -7,9 +7,11 @@
 //   GNS3=... node walkthrough.mjs voice rollback            # some steps on the kept project
 //   GNS3=... node walkthrough.mjs destroy                   # remove the project
 import fs from 'fs';
+import { execFileSync } from 'child_process';
 import os from 'os';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { isDeepStrictEqual } from 'util';
 import { Lab, Report, sleep, GNS3_DIR } from '../../gns3/test/lab.mjs';
 import { Ui } from '../../gns3/test/ui.mjs';
 
@@ -21,6 +23,46 @@ const R = new Report(path.join(here, 'outputs.json'));
 const SWITCHES = [['OVS-ACC1', '10.10.99.251'], ['OVS-ACC2', '10.10.99.252'], ['OVS-CORE', '10.10.99.253']];
 const lab = new Lab(STATE);
 let ui;
+const HOSTS = ['ADMIN', 'STAFF1', 'GUEST1', 'STAFF2', 'IOT-CAM1', 'PHONE1', 'WEB', 'DB', 'NVR', 'PBX', 'EXT'];
+const WEB_JSON = path.join(GNS3_DIR, 'komande', 'vezba-14', 'WEB-json.sh');
+/** What the browser on WEBTERM downloads from `url`. */
+const browse = (url) => execFileSync('docker', ['exec', lab.nodes.WEBTERM.properties.container_id, 'curl', '-sf', '-m', '20', '--retry', '5', '--retry-connrefused', url], { encoding: 'utf8' });
+/** A student file as WEB serves it to WEBTERM. */
+const served = (name) => browse(`http://10.10.50.21/${name}.txt`);
+
+// The paste block holds one good bundle in short lines (it has to fit a PDF page); the two bad
+// files are the same bundle with one service line removed on WEB.
+const BAD = {
+  'bad-staff-no-web': '"name":"web","ip_dst":"10.10.50.21"',
+  'bad-mgmt-no-switches': '"name":"switches"',
+};
+function shortLines(bundle) {
+  const j = JSON.stringify;
+  const slices = bundle.slices.map(({ services, ...head }) => {
+    const keys = [];
+    for (const [k, v] of Object.entries(head)) {
+      const part = `${j(k)}:${j(v)},`;
+      if (keys.length && keys.at(-1).length + part.length <= 88) keys[keys.length - 1] += part;
+      else keys.push(part);
+    }
+    const rows = services.map((s) => {
+      const one = `  ${j(s)}`;
+      return one.length <= 90 ? one : one.replace(',"proto"', ',\n   "proto"');
+    });
+    return `{${keys.join('\n ')}\n "services":[\n${rows.join(',\n')}]}`;
+  });
+  return `{"format":${j(bundle.format)},\n"flows":${j(bundle.flows)},\n"slices":[\n${slices.join(',\n')}]}`;
+}
+function writeWebJson() {
+  const good = readJson(path.join(FILES, 'zadatak', 'slices-za-acc2.json'));
+  const lines = ['# Vezba 14 - JSON files for WEBTERM: paste into the WEB console. Safe to paste again.',
+    'mkdir -p /www; cd /www', "cat > slices-za-acc2.txt <<'EOF'", shortLines(good), 'EOF'];
+  for (const [name, line] of Object.entries(BAD)) {
+    lines.push(`sed '/${line}/d' slices-za-acc2.txt > ${name}.txt`);
+  }
+  lines.push('cd /');
+  fs.writeFileSync(WEB_JSON, lines.join('\n') + '\n');
+}
 
 const loop = (targets) => `for t in ${targets.join(' ')}; do\n  nc -z -w 2 \${t%:*} \${t#*:} && echo "$t OTVOREN" || echo "$t BLOKIRAN"; done`;
 const T = {
@@ -86,11 +128,15 @@ const STEPS = {
     R.data = { out: {}, checks: {} };
     await lab.create(path.join(GNS3_DIR, 'Vezba-14.gns3project'));
     const nodes = Object.values(lab.nodes);
-    R.check('setup: 15 nodes started', nodes.length === 15 && nodes.every((n) => n.status === 'started'), nodes.map((n) => n.name + ' ' + n.status));
+    R.check('setup: 16 nodes started', nodes.length === 16 && nodes.every((n) => n.status === 'started'), nodes.map((n) => n.name + ' ' + n.status));
+    R.check('setup: WEBTERM reaches Flowdeck', /ok|status/i.test(browse('http://10.10.99.2:3095/api/v1/health')));
     ui = await Ui.open(lab, IMG, { width: 1160, height: 900 });
     await ui.autoScanOff();
     for (const [s] of SWITCHES) await lab.pasteBlock('vezba-14', s);
+    for (const h of HOSTS) await lab.pasteBlock('vezba-14', h);
     await sleep(5000);
+    const out = await host('ping0', 'ADMIN', 'for h in 99.2 99.251 99.253 10.11 20.11 50.21; do\n  echo 10.10.$h; ping -c 2 -W 2 10.10.$h | grep loss; done');
+    R.check('setup: ADMIN reaches Flowdeck, the switches and the hosts', !/ [1-9]\d*% packet loss/.test(out), out);
   },
 
   async switches() {
@@ -208,8 +254,8 @@ const STEPS = {
     await ui.shot('flows-manual', { until: ui.page.locator('table').first() });
     const flows = await lab.api('GET', `/switches/${await lab.switchId('OVS-ACC1')}/flows`);
     R.check('owner: saving slices keeps the manual flow', flows.some((f) => f.priority === 500 && !f.owner?.startsWith('slice:')), flows.map((f) => [f.priority, f.owner]));
-    await ui.deleteFlow('OVS-ACC1', 500);
-    R.check('owner: removed with Safe Sync', await safeSync('OVS-ACC1'));
+    const applied = await ui.deleteFlow('OVS-ACC1', 500);
+    R.check('owner: delete applies to the switch by default', applied === true);
     await clean('OVS-ACC1', 'owner: drift clean');
     await reach('manual-staff1-after', 'STAFF1', T.staff, ['10.10.50.21:80', '10.10.50.31:5432', '203.0.113.10:80'], 'owner: staff restored');
   },
@@ -241,7 +287,7 @@ const STEPS = {
     R.out('export-counts', `slices: ${bundle.slices.map((s) => s.name).join(', ')}\nflows: ${bundle.flows.length}\nmeters: ${bundle.meters.length}`);
     R.check('voice: export holds five slices', bundle.slices.length === 5, bundle.slices);
     // Student and solution files hold only the table-miss flow and the slices (Flowdeck expands them
-    // on import). The full export cannot be imported by 0.2.0 when a slice marks DSCP.
+    // on import), so they stay short enough to read.
     const miss = { table: 0, priority: 0, match: {}, actions: [{ type: 'normal' }] };
     const small = (...names) => ({ format: 'flowdeck/v1', flows: [miss], slices: names.length ? bundle.slices.filter((s) => names.includes(s.name)) : bundle.slices });
     writeJson(path.join(FILES, 'resenja', 'slices-mgmt.json'), small('mgmt'));
@@ -256,16 +302,20 @@ const STEPS = {
     const mgmt = noSwitches.slices.find((s) => s.name === 'mgmt');
     mgmt.services = mgmt.services.filter((s) => s.name !== 'switches');
     writeJson(path.join(FILES, 'zadatak', 'bad-mgmt-no-switches.json'), noSwitches);
-    const again = await lab.api('POST', `/switches/${await lab.switchId('OVS-CORE')}/import`, { bundle, mode: 'replace', apply: false }).then(() => 'imported', (e) => e.message);
-    R.out('export-reimport', again.replace(/^.*?(\{"error".*)$/s, '$1'));
-    if (again === 'imported') throw new Error('the full export imports now: simplify the exercise text');
+    writeWebJson();
+    await lab.pasteBlock('vezba-14', 'WEB-json');
+    for (const name of ['slices-za-acc2', ...Object.keys(BAD)]) {
+      const text = served(name);
+      const same = isDeepStrictEqual(JSON.parse(text), readJson(path.join(FILES, 'zadatak', `${name}.json`)));
+      R.check(`voice: WEB serves ${name} like the file in the zip`, same, text);
+    }
 
     // Second access switch: before, then import the exported file.
     let out = await capture('dscp-before');
     R.check('voice: before the slice the phone packets are tos 0x0', /^tos 0x0$/m.test(out) && !/0xb8/.test(out), out);
     out = await host('iperf-iot-before', 'IOT-CAM1', iperf('10.10.50.41', 554));
     R.check('voice: camera unlimited before', mbit(out) > 10, out);
-    R.out('import-acc2', await ui.importJson('OVS-ACC2', path.join(FILES, 'zadatak', 'slices-za-acc2.json'), { replace: true, shotMode: 'import-acc2' }));
+    R.out('import-acc2', await ui.importJson('OVS-ACC2', { text: served('slices-za-acc2') }, { replace: true, shot: 'import-acc2' }));
     await ui.drift('OVS-ACC2', {});
     await ui.shot('drift-acc2', { until: ui.page.locator('h3', { hasText: 'Missing on switch' }) });
     R.check('voice: ACC2 synced and verified', await safeSync('OVS-ACC2'));
@@ -285,19 +335,10 @@ const STEPS = {
     R.check('voice: iot drops counted on ACC2', status.find((s) => s.name === 'iot').drops > 0, status);
   },
 
-  async trace() {
-    const cam = await ui.trace('OVS-ACC2', { inPort: 'eth2', preset: 'HTTP :80', fields: { nw_src: '10.10.30.11', nw_dst: '10.10.50.41', tp_dst: '554' } }, { shot: 'trace-iot' });
-    R.out('trace-iot', cam);
-    R.check('trace: camera to NVR goes through the meter', /meter:\d/.test(cam) && !/\bdrop\b/.test(cam.split('\n')[1] ?? ''), cam);
-    const phone = await ui.trace('OVS-ACC2', { inPort: 'eth3', preset: 'HTTP :80', fields: { nw_src: '10.10.40.11', nw_dst: '10.10.50.21' } }, { shot: 'trace-phone' });
-    R.out('trace-phone', phone);
-    R.check('trace: phone to WEB is dropped', /drop/i.test(phone) && /priority 399/.test(phone), phone);
-  },
-
   async rollback() {
-    const good = path.join(FILES, 'zadatak', 'slices-za-acc2.json');
+    const good = () => ({ text: served('slices-za-acc2') });
     const WEB = ['10.10.50.21:80', '10.10.50.31:5432', '203.0.113.10:80'];
-    await ui.importJson('OVS-ACC2', path.join(FILES, 'zadatak', 'bad-staff-no-web.json'), { replace: true });
+    await ui.importJson('OVS-ACC2', { text: served('bad-staff-no-web') }, { replace: true });
     let d = await ui.openSync('OVS-ACC2');
     await ui.setRollback(d, 45);
     await ui.button('Sync now', d).click();
@@ -310,10 +351,10 @@ const STEPS = {
     const drift = await ui.drift('OVS-ACC2', { shot: 'bad-staff-drift' });
     R.out('bad-staff-drift', `Missing ${drift.missing}, Extra ${drift.extra}, Differing ${drift.differing}`);
     R.check('rollback: desired state is still the bad one', drift.missing + drift.extra + drift.differing > 0, drift);
-    R.out('restore-toast', await ui.importJson('OVS-ACC2', good, { replace: true }));
+    R.out('restore-toast', await ui.importJson('OVS-ACC2', good(), { replace: true }));
     await clean('OVS-ACC2', 'rollback: good file makes drift clean again');
 
-    await ui.importJson('OVS-ACC2', path.join(FILES, 'zadatak', 'bad-mgmt-no-switches.json'), { replace: true });
+    await ui.importJson('OVS-ACC2', { text: served('bad-mgmt-no-switches') }, { replace: true });
     d = await ui.openSync('OVS-ACC2');
     await ui.button('Sync now', d).click();
     await d.getByText('Safety warnings').waitFor();
@@ -322,11 +363,11 @@ const STEPS = {
     R.out('bad-mgmt-warning', warning.join('\n'));
     R.check('rollback: bad mgmt file is blocked by the warning', warning.some((w) => /Flowdeck/.test(w)) && (await ui.button('Sync anyway', d).isDisabled()), warning);
     await ui.button('Cancel', d).click();
-    await ui.importJson('OVS-ACC2', good, { replace: true });
+    await ui.importJson('OVS-ACC2', good(), { replace: true });
     await clean('OVS-ACC2', 'rollback: ACC2 clean at the end');
     await reach('final-staff2', 'STAFF2', T.staff, WEB, 'rollback: staff2 still correct');
     // The solution file alone describes what ACC1 runs.
-    await ui.importJson('OVS-ACC1', path.join(FILES, 'resenja', 'slices-sve.json'), { replace: true });
+    await ui.importJson('OVS-ACC1', { file: path.join(FILES, 'resenja', 'slices-sve.json') }, { replace: true });
     await clean('OVS-ACC1', 'rollback: solution file equals the running ACC1');
   },
 };

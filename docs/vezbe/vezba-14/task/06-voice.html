@@ -7,7 +7,9 @@
 <pre data-cmd="PBX"><code>timeout 20 tcpdump -lni eth0 -v -c 3 udp port 5060 2&gt;/dev/null | grep -o 'tos 0x[0-9a-f]*'</code></pre>
 <pre data-cmd="PHONE1"><code>for i in 1 2 3; do echo INVITE | nc -u -w 1 10.10.50.51 5060; sleep 1; done</code></pre>
 <pre data-cmd="IOT-CAM1"><code>iperf3 -c 10.10.50.41 -p 554 -t 5 -f m | tail -4</code></pre></li>
-<li><code>OVS-ACC2</code> → <span class="ui">Flows → Import / Export → Import JSON</span>: datoteka <code>slices-za-acc2.json</code> (svih pet slice-ova), Mode <span class="ui">Replace</span>, <span class="ui">Apply to switch immediately</span> ostaje <strong>isključeno</strong> → <span class="ui">Import</span> (po potrebi pomerite sadržaj prozora naniže).</li>
+<li>Browser radi unutar WEBTERM-a, pa JSON datoteke objavljuje WEB server. U konzolu WEB nalepite blok koji pravi tri datoteke (potrebne su i u zadatku 7):
+<!--blok:WEB-json--></li>
+<li><code>OVS-ACC2</code> → <span class="ui">Flows → Import / Export → Import JSON</span>. U Firefox-u otvorite u novom tabu <code>http://10.10.50.21/slices-za-acc2.txt</code> (svih pet slice-ova), označite sve (Ctrl+A), kopirajte (Ctrl+C) i nalepite u polje <span class="ui">Bundle</span>. Mode <span class="ui">Replace</span>, <span class="ui">Apply to switch immediately</span> ostaje <strong>isključeno</strong> → <span class="ui">Import</span> (po potrebi pomerite sadržaj prozora naniže).</li>
 <li><code>OVS-ACC2</code> → <span class="ui">Drift</span> → <span class="ui">Sync now</span> (rollback 60) → <span class="ui">Confirm</span>.</li>
 <li>Provere <em>posle</em>: ponovite tcpdump i „pozive“, <code>iperf3</code> sa kamere, pa:
 <pre data-cmd="IOT-CAM1"><code>for t in 10.10.50.41:554 10.10.50.41:80 10.10.50.21:80 203.0.113.10:80 10.10.99.253:6653; do

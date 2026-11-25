@@ -118,7 +118,8 @@ class Console:
 
 V12 = dict(
     file="Vezba-12", dir="vezba-12", mgmt={"OVS1": "10.0.0.251", "OVS2": "10.0.0.252", "OVS3": "10.0.0.253"},
-    cidr="10.0.0.0/24", nodes=8, links=8, hosts=["PC1", "PC2", "WEB", "DB"],
+    cidr="10.0.0.0/24", nodes=9, links=8, hosts=["PC1", "PC2", "WEB", "DB"],
+    ring=[("OVS2", 2), ("OVS3", 2)], relays=["10.0.0.251"],
     checks=[
         ("RSTP blocks one port of the triangle", "OVS3", "ovs-appctl rstp/show main-net", r"Alternate|Discarding"),
         ("PC1 pings PC2, WEB, DB, FLOWDECK", "PC1", "for h in 12 21 31 2; do ping -c 2 -W 2 10.0.0.$h >/dev/null || echo BAD$h; done; echo END", r"(?m)^END"),
@@ -130,7 +131,7 @@ V12 = dict(
 V14 = dict(
     file="Vezba-14", dir="vezba-14",
     mgmt={"OVS-ACC1": "10.10.99.251", "OVS-ACC2": "10.10.99.252", "OVS-CORE": "10.10.99.253"},
-    cidr="10.10.99.0/24", nodes=15, links=14,
+    cidr="10.10.99.0/24", nodes=16, links=15,
     hosts=["ADMIN", "STAFF1", "GUEST1", "STAFF2", "IOT-CAM1", "PHONE1", "WEB", "DB", "NVR", "PBX", "EXT"],
     checks=[
         ("ADMIN pings every host and FLOWDECK", "ADMIN", "for h in 10.10.10.11 10.10.20.11 10.10.10.12 10.10.30.11 10.10.40.11 10.10.50.21 10.10.50.31 10.10.50.41 10.10.50.51 203.0.113.10 10.10.99.2; do ping -c 2 -W 2 $h >/dev/null || echo BAD$h; done; echo END", r"(?m)^END"),
@@ -159,7 +160,7 @@ def run(spec):
         nodes = {n["name"]: n for n in gns3("GET", f"/projects/{pid}/nodes")}
         bad = [n["name"] for n in nodes.values() if n["status"] != "started"]
         check("every node started", not bad, bad)
-        cons = {name: Console(n) for name, n in nodes.items() if name != "FLOWDECK"}
+        cons = {name: Console(n) for name, n in nodes.items() if name not in ("FLOWDECK", "WEBTERM")}
         for c in cons.values():
             c.run("true")
         # The unconfigured start state: no main-net on the switches.
@@ -171,10 +172,9 @@ def run(spec):
         for sw in spec["mgmt"]:  # a second paste is harmless
             out = cons[sw].run((ROOT / "komande" / spec["dir"] / f"{sw}.sh").read_text())
             check(f"{sw}: block pastes cleanly twice", not re.search(r"ovs-vsctl: |ovs-ofctl: |syntax error|not found|File exists", out), out)
-        for link in gns3("GET", f"/projects/{pid}/links"):
-            if link.get("suspend") or link.get("filters"):
-                gns3("PUT", f"/projects/{pid}/links/{link['link_id']}", {"suspend": False, "filters": {}})
-                print("  (unblocked the loop link)")
+        if spec.get("ring"):  # the ninth cable, added once every switch runs RSTP
+            ends = [{"node_id": nodes[sw]["node_id"], "adapter_number": port, "port_number": 0} for sw, port in spec["ring"]]
+            gns3("POST", f"/projects/{pid}/links", {"nodes": ends})
         time.sleep(15)
         # Flowdeck through the GNS3 HTTP console, like the browser.
         fd = f"http://127.0.0.1:{nodes['FLOWDECK']['console']}/api/v1"
@@ -193,8 +193,9 @@ def run(spec):
             check(f"Flowdeck connects to {s['address']}", state.get("status") == "connected", state)
             flows = call("GET", f"{fd}/switches/{s['id']}/flows?source=live")
             check(f"live flows from {s['address']}", '"type": "normal"' in json.dumps(flows), flows)
-            trace = call("POST", f"{fd}/switches/{s['id']}/trace", {"in_port": "eth0"})
-            check(f"trace on {s['address']} (relay 6641)", bool(trace.get("raw")), trace)
+            if s["address"] in spec.get("relays", []):
+                trace = call("POST", f"{fd}/switches/{s['id']}/trace", {"in_port": "eth0"})
+                check(f"trace on {s['address']} (relay 6641)", bool(trace.get("raw")), trace)
         for label, node, command, regex in spec["checks"]:
             cons[node].expect(label, command, regex)
         # Host blocks re-pasted over the running services must leave them working.

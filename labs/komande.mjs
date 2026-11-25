@@ -7,7 +7,7 @@ import { interfaces, startScript, sleep } from "./lib.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 export const HOST_IMAGE = "masofino/lab-host:1.0";
-export const FLOWDECK_IMAGE = "masofino/flowdeck:0.2.1";
+export const FLOWDECK_IMAGE = "masofino/flowdeck:0.3.0";
 // GNS3's uBridge can create node NICs with MTU 65521; frames that large do not fit its UDP
 // links and TCP stalls, so every lab interface is set back to the Ethernet default.
 const MTU = "ip link set dev eth0 mtu 1500";

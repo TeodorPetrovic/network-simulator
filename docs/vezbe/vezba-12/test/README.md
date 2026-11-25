@@ -1,7 +1,7 @@
 # Vežba 12 – provera
 
 `walkthrough.mjs` izvodi celu vežbu u pravom GNS3 projektu (import `../../gns3/Vezba-12.gns3project`,
-lepljenje blokova iz `../../gns3/komande/vezba-12/` u telnet konzole, klikovi kroz Flowdeck UI preko
+dodavanje devetog kabla, lepljenje blokova iz `../../gns3/komande/vezba-12/` u telnet konzole, klikovi kroz Flowdeck UI preko
 playwright-a, pravi paketi sa hostova). Snima `../img/*.png` i `outputs.json`, koje koristi PDF.
 
 ```

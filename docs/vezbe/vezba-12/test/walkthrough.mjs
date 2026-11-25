@@ -6,6 +6,7 @@
 //   GNS3=... node walkthrough.mjs meter group               # some steps on the kept project
 //   GNS3=... node walkthrough.mjs destroy                   # remove the project
 import fs from 'fs';
+import { execFileSync } from 'child_process';
 import os from 'os';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -18,6 +19,7 @@ const FILES = path.join(here, '..', '..', 'za-studente', 'vezba-12');
 const STATE = path.join(os.tmpdir(), 'vezba12-lab.json');
 const R = new Report(path.join(here, 'outputs.json'));
 const SWITCHES = ['OVS1', 'OVS2', 'OVS3'];
+const FLOWDECK = 'http://10.0.0.2:3095';
 // Flowdeck names a scanned switch by address and bridge.
 const OVS2 = '10.0.0.252 (main-net)';
 const lab = new Lab(STATE);
@@ -29,6 +31,7 @@ const PINGWEB = 'ping -c 2 -W 2 10.0.0.21 | grep loss';
 const PINGDB = 'ping -c 2 -W 2 10.0.0.31 | grep loss';
 const DB5432 = 'nc -z -w 3 10.0.0.31 5432 && echo OTVOREN || echo BLOKIRAN';
 const IPERF = 'iperf3 -c 10.0.0.31 -t 5 -f m | tail -4';
+const traceCmd = (inPort, packet) => `ovs-appctl ofproto/trace main-net in_port=${inPort},${packet}`;
 const loss = (t) => Number(/(\d+)% packet loss/.exec(t)?.[1] ?? -1);
 
 async function host(key, node, cmd) {
@@ -38,6 +41,13 @@ async function host(key, node, cmd) {
 }
 // Flowdeck exports one long line; keep the solution files readable.
 const pretty = (f) => fs.writeFileSync(f, JSON.stringify(JSON.parse(fs.readFileSync(f, 'utf8')), null, 2) + '\n');
+// The PDF shows a trace without the long Flow / Megaflow lines.
+async function ofproto(key, inPort, packet) {
+  const cmd = traceCmd(inPort, packet);
+  const out = (await lab.sh('OVS1', cmd)).split('\n').filter((l) => !/^(Flow|Megaflow):/.test(l)).join('\n');
+  R.out(key, `OVS1:/# ${cmd}\n${out}`);
+  return out;
+}
 const mbit = (t) => Number(/([\d.]+) Mbits\/sec\s+(?:\d+\s+)?receiver/.exec(t)?.[1] ?? /([\d.]+) Mbits\/sec.*receiver/.exec(t)?.[1] ?? -1);
 
 const STEPS = {
@@ -46,13 +56,15 @@ const STEPS = {
     R.data = { out: {}, checks: {} };
     await lab.create(path.join(GNS3_DIR, 'Vezba-12.gns3project'));
     const nodes = Object.values(lab.nodes);
-    R.check('setup: 8 nodes started', nodes.length === 8 && nodes.every((n) => n.status === 'started'), nodes.map((n) => n.name + ' ' + n.status));
-    const blocked = (await gns3('GET', `/projects/${lab.id}/links`)).filter((l) => l.filters?.frequency_drop);
-    R.check('setup: OVS2-OVS3 cable is blocked after import', blocked.length === 1, blocked);
+    R.check('setup: 9 nodes started', nodes.length === 9 && nodes.every((n) => n.status === 'started'), nodes.map((n) => n.name + ' ' + n.status));
+    R.check('setup: eight cables, the loop is not closed yet', (await gns3('GET', `/projects/${lab.id}/links`)).length === 8);
+    const web = execFileSync('docker', ['exec', lab.nodes.WEBTERM.properties.container_id, 'curl', '-s', '-m', '20', '--retry', '5', '--retry-connrefused', `${FLOWDECK}/api/v1/health`], { encoding: 'utf8' });
+    R.check('setup: WEBTERM reaches Flowdeck', /ok|status/i.test(web), web);
     ui = await Ui.open(lab, IMG, { width: 1060, height: 800 });
     await ui.autoScanOff({ shot: 'autoscan-off' });
     for (const s of SWITCHES) await lab.pasteBlock('vezba-12', s);
-    R.check('setup: loop cable unblocked', (await lab.resetFilters()) === 1);
+    for (const h of ['PC1', 'PC2', 'WEB', 'DB']) await lab.pasteBlock('vezba-12', h);
+    await lab.link(['OVS2', 2], ['OVS3', 2]);
     await sleep(30000);
     await host('ping0', 'PC1', PING4);
     R.check('setup: PC1 reaches PC2, WEB, DB, FLOWDECK', !R.data.out.ping0.match(/ [1-9]\d*% packet loss/));
@@ -76,7 +88,6 @@ const STEPS = {
 
   async tour() {
     await host('ping-tour', 'PC1', PING4);
-    await host('web-tour', 'PC2', WEB);
     await ui.tab('OVS3', 'Overview');
     const card = ui.page.getByText('Port roles').locator('xpath=ancestor::*[@data-slot="card"][1]');
     await ui.shotEl('bridge-ovs3', card);
@@ -85,27 +96,12 @@ const STEPS = {
     R.check('tour: OVS3 eth2 is Alternate/Discarding', /eth2 Alternate\/Discarding/.test(roles), roles);
     await ui.tab('OVS1', 'Ports');
     await ui.shot('ports-ovs1', { until: ui.page.locator('table').first(), right: ui.page.locator('th', { hasText: /^RSTP$/ }) });
-    R.out('ports-ovs1', await ui.page.locator('table').first().innerText());
-    await ui.page.setViewportSize({ width: 1240, height: 800 });
-    await ui.goto('/hosts');
-    await ui.button('Refresh (scan & learn)').click();
-    await sleep(6000);
-    await ui.page.reload({ waitUntil: 'networkidle' });
-    await sleep(1500);
-    await ui.shot('hosts', { until: ui.page.locator('tbody tr').nth(6) });
-    R.out('hosts', await ui.page.locator('main').first().innerText());
-    await ui.goto('/topology');
-    await sleep(1500);
-    await ui.page.getByRole('group', { name: 'Topology device view' }).getByRole('button', { name: 'Switches', exact: true }).click();
-    await sleep(800);
-    await ui.button('Re-layout').click();
-    await ui.button('Fit').click();
-    await sleep(1500);
-    await ui.shot('topology', { until: ui.page.locator('.react-flow') });
-    await ui.page.setViewportSize({ width: 1060, height: 800 });
-    R.check('tour: Flowdeck learned the four hosts', (await lab.api('GET', '/hosts')).filter((h) => /^10\.0\.0\.(11|12|21|31)$/.test(h.ip ?? '')).length === 4);
-    const topo = await lab.api('GET', '/topology');
-    R.out('topology', JSON.stringify(topo.links.map((l) => [l.a_kind, l.a_name ?? l.a_switch?.slice(0, 4), l.a_port, l.b_kind, l.b_name ?? l.b_switch?.slice(0, 4), l.b_port])));
+    const ports = await ui.page.locator('table').first().innerText();
+    R.out('ports-ovs1', ports);
+    const mac = await host('web-mac', 'WEB', 'ip link show eth0');
+    const fdb = await host('fdb', 'OVS1', 'ovs-appctl fdb/show main-net');
+    const address = /link\/ether ([0-9a-f:]{17})/.exec(mac)?.[1];
+    R.check('tour: OVS1 sees the MAC of WEB on ofport 3', new RegExp(`^\\s*3\\s+\\d+\\s+${address}`, 'm').test(fdb), { address, fdb });
   },
 
   async flow() {
@@ -122,7 +118,7 @@ const STEPS = {
       priority: 100,
       match: [['dl_type', '0x0800'], ['nw_src', '10.0.0.12'], ['nw_dst', '10.0.0.21'], ['nw_proto', '6'], ['tp_dst', '80']],
       actions: [['drop']],
-    }, { shot: 'flow-block', leftoverShot: 'match-leftover' });
+    }, { shot: 'flow-block' });
     out = await host('web-pc2-blocked', 'PC2', WEB);
     R.check('flow: PC2 HTTP blocked', /BLOKIRAN/.test(out));
     out = await host('ping-pc2-web', 'PC2', PINGWEB);
@@ -137,13 +133,11 @@ const STEPS = {
   },
 
   async trace() {
-    const pkt = (src) => ({ preset: 'HTTP :80', fields: { nw_src: src, nw_dst: '10.0.0.21' } });
-    const drop = await ui.trace('OVS1', { inPort: 'eth1', ...pkt('10.0.0.12') }, { shot: 'trace-drop' });
-    R.out('trace-drop', drop);
-    R.check('trace: PC2 packet is dropped by priority 100', /drop/i.test(drop) && /priority[= ]100/.test(drop), drop);
-    const pass = await ui.trace('OVS1', { inPort: 'eth0', ...pkt('10.0.0.11') }, { shot: 'trace-pass' });
-    R.out('trace-pass', pass);
-    R.check('trace: PC1 packet is not dropped', !/\bdrop\b/i.test(pass.split('\n').slice(0, 3).join(' ')), pass);
+    const http = (src) => `tcp,nw_src=${src},nw_dst=10.0.0.21,tp_dst=80`;
+    const drop = await ofproto('trace-drop', 'eth1', http('10.0.0.12'));
+    R.check('trace: PC2 packet is dropped by priority 100', /Datapath actions: drop/.test(drop) && /priority[= ]100/.test(drop), drop);
+    const pass = await ofproto('trace-pass', 'eth0', http('10.0.0.11'));
+    R.check('trace: PC1 packet is not dropped', !/Datapath actions: drop/.test(pass) && /flooding/.test(pass), pass);
   },
 
   async sync() {
@@ -180,9 +174,11 @@ const STEPS = {
     R.check('sync: confirmed rule stays', loss(out) === 100, out);
 
     // A dangerous desired state: no table-miss.
-    await ui.deleteFlow('OVS1', 0);
+    const applyDefault = await ui.deleteFlow('OVS1', 0, undefined, { shot: 'delete-miss' });
+    R.check('sync: deleting the table-miss starts with Apply off', applyDefault === false);
+    out = await host('sync-still-connected', 'PC2', 'ping -c 2 -W 2 10.0.0.2 | grep loss');
     d = await ui.drift('OVS1');
-    R.check('sync: deleting removes only the desired flow (live one is extra)', d.extra === 1, d);
+    R.check('sync: only the desired flow is gone (the live one is extra)', d.extra === 1 && loss(out) === 0, d);
     dlg = await ui.openSync('OVS1');
     await ui.button('Sync now', dlg).click();
     await dlg.getByText('Safety warnings').waitFor();
@@ -195,7 +191,7 @@ const STEPS = {
     d = await ui.drift('OVS1');
     R.check('sync: clean again', d.extra + d.missing + d.differing === 0, d);
     // Remove the test rule: delete from desired state, then Sync.
-    await ui.deleteFlow('OVS1', 100, '10.0.0.31');
+    await ui.deleteFlow('OVS1', 100, '10.0.0.31', { apply: false, shot: 'delete-flow' });
     dlg = await ui.openSync('OVS1');
     await ui.setRollback(dlg, 30);
     await ui.button('Sync now', dlg).click();
@@ -207,16 +203,18 @@ const STEPS = {
   },
 
   async json() {
+    await lab.pasteBlock('vezba-12', 'WEB-json');
+    const served = async (name) => lab.sh('PC1', `curl -s -m 5 http://10.0.0.21/${name}.txt`);
     const d = await ui.openImport('OVS3');
-    await d.getByLabel('JSON file').setInputFiles(path.join(FILES, 'zadatak', 'db-zastita-greska.json'));
+    await d.getByLabel('Bundle', { exact: true }).fill(await served('db-zastita-greska'));
     await sleep(500);
     await ui.shotTall('import-error', d, 1100);
     const err = await d.innerText();
-    R.check('json: broken file is refused with a path', /flows\[1\]\.priority: must be 0\.\.65535/.test(err) && (await ui.button('Import', d).isDisabled()), err);
+    R.check('json: broken bundle is refused with a path', /flows\[1\]\.priority: must be 0\.\.65535/.test(err) && (await ui.button('Import', d).isDisabled()), err);
     await ui.button('Cancel', d).click();
     let out = await host('db-before', 'PC1', DB5432);
     R.check('json: port open before import', /OTVOREN/.test(out));
-    R.out('import-toast', await ui.importJson('OVS3', path.join(FILES, 'zadatak', 'db-zastita.json'), { replace: true, apply: true, shot: 'import' }));
+    R.out('import-toast', await ui.importJson('OVS3', { text: await served('db-zastita') }, { replace: true, apply: true, shot: 'import' }));
     out = await host('db-pc1-blocked', 'PC1', DB5432);
     R.check('json: PC1 blocked', /BLOKIRAN/.test(out));
     out = await host('db-web-blocked', 'WEB', DB5432);
@@ -242,7 +240,7 @@ const STEPS = {
     const dr = await ui.drift('OVS3');
     R.check('json: OVS3 drift clean', dr.extra + dr.missing + dr.differing === 0, dr);
     // The shipped solution file gives the same result when imported with Replace + Apply.
-    await ui.importJson('OVS3', dest, { replace: true, apply: true });
+    await ui.importJson('OVS3', { file: dest }, { replace: true, apply: true });
     out = await host('db-web-resenje', 'WEB', DB5432);
     R.check('json: solution file allows WEB', /OTVOREN/.test(out));
     out = await host('db-pc1-resenje', 'PC1', DB5432);
@@ -256,11 +254,11 @@ const STEPS = {
     await ui.tab('OVS1', 'Meters');
     await ui.button('Add meter').click();
     let d = ui.dialog();
-    await d.getByLabel('Meter id').fill('1');
-    await d.getByRole('checkbox', { name: 'burst' }).check();
-    await d.getByRole('checkbox', { name: 'stats' }).check();
-    await d.getByLabel('Rate').fill('2000');
-    await d.getByLabel('Burst size').fill('1000');
+    R.check('meter: id 1 and kilobits are preselected', (await d.getByLabel('Meter id').inputValue()) === '1' && (await d.getByRole('radio', { name: 'Kilobits per second' }).getAttribute('aria-checked')) === 'true');
+    await d.getByRole('checkbox', { name: 'Use burst size' }).click();
+    await d.getByRole('checkbox', { name: 'Collect statistics' }).click();
+    await d.getByLabel('Rate', { exact: true }).fill('2000');
+    await d.getByLabel('Burst size', { exact: true }).fill('1000');
     await ui.shotEl('meter', d);
     await ui.button('Save meter', d).click();
     await ui.closed();
@@ -304,11 +302,10 @@ const STEPS = {
     await ui.shotTall('flow-group', f);
     await ui.button('Save flow', f).click();
     await ui.closed();
-    const pkt = { inPort: 'eth0', preset: 'ICMP', fields: { nw_src: '10.0.0.11', nw_dst: '10.0.0.31' } };
-    let t = await ui.trace('OVS1', pkt, { shot: 'trace-group-up' });
-    R.out('trace-group-up', t);
+    const icmp = 'icmp,nw_src=10.0.0.11,nw_dst=10.0.0.31';
+    let t = await ofproto('trace-group-up', 'eth0', icmp);
     // The trace prints OpenFlow port numbers: 4 = eth3, 3 = eth2 (Ports tab, column Ofport).
-    R.check('group: trace uses eth3 (ofport 4) while it is up', /bucket 0, output:4/.test(t), t);
+    R.check('group: trace uses eth3 (ofport 4) while it is up', /bucket 0/.test(t) && /output:4/.test(t), t);
     await host('group-ping', 'PC1', PINGDB);
 
     const c = await lab.con('PC1');
@@ -317,9 +314,8 @@ const STEPS = {
     const t0 = Date.now();
     await ui.port('OVS1', 'eth3', 'Down', { shot: 'port-down' });
     await sleep(15000);
-    t = await ui.trace('OVS1', pkt, { shot: 'trace-group-down' });
-    R.out('trace-group-down', t);
-    R.check('group: trace uses eth2 (ofport 3) after Down', /bucket 1, output:3/.test(t), t);
+    t = await ofproto('trace-group-down', 'eth0', icmp);
+    R.check('group: trace uses eth2 (ofport 3) after Down', /bucket 1/.test(t) && /output:3/.test(t), t);
     await ui.tab('OVS3', 'Overview').catch(() => {});
     await sleep(3000);
     const roles = await ui.page.getByText('Port roles').locator('xpath=ancestor::*[@data-slot="card"][1]').innerText().catch((e) => e.message);
@@ -334,8 +330,8 @@ const STEPS = {
     R.out('failover-ping', `PC1:/# ping 10.0.0.31\n...\n${summary}`);
     R.out('failover-gaps', JSON.stringify({ gaps, replies: seq.length, last: seq.at(-1), seconds: Math.round((Date.now() - t0) / 1000) }));
     R.check('group: ping survives Down and Up (gaps of at most 15 packets)', seq.length > 20 && gaps.every((g) => g[2] <= 15) && !/100% packet loss/.test(summary), { gaps, summary });
-    t = await ui.trace('OVS1', pkt);
-    R.check('group: back on eth3', /bucket 0, output:4/.test(t), t);
+    t = (await lab.sh('OVS1', traceCmd('eth0', icmp)));
+    R.check('group: back on eth3', /bucket 0/.test(t) && /output:4/.test(t), t);
     const dr = await ui.drift('OVS1');
     R.check('group: drift clean', dr.extra + dr.missing + dr.differing === 0, dr);
     R.out('group-drift', JSON.stringify(dr));

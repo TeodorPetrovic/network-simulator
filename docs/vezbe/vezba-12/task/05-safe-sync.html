@@ -6,8 +6,8 @@
 <li>Tab <span class="ui">Drift</span>: pročitajte Missing. Kliknite <span class="ui">Sync now</span>. U prozoru ostavite uključeno <span class="ui">Auto-rollback unless confirmed</span>, <span class="ui">Rollback seconds</span> postavite na <code>30</code> i kliknite <span class="ui">Sync now</span>. Odmah ponovite ping. <strong>Ne</strong> klikajte Confirm.</li>
 <li>Posle 30 sekundi ponovite ping, pa ponovo pogledajte <span class="ui">Drift</span>.</li>
 <li>Ponovite Sync sa rollback-om od 30 s, ali ovog puta kliknite <span class="ui">Confirm</span>. Posle 30 s proverite ping.</li>
-<li>Namerna greška: <span class="ui">Flows</span> → kod flow-a priority <code>0</code> meni <span class="ui">⋯ → Delete → Delete</span>. Pogledajte <span class="ui">Drift</span> (Delete menja samo desired state), pa <span class="ui">Sync now</span> → <span class="ui">Sync now</span>. Pročitajte upozorenje i kliknite <span class="ui">Cancel</span>.</li>
-<li>Vratite table-miss flow (kao u zadatku 3: priority 0, akcija normal, Apply uključen). Zatim obrišite flow priority 100 čiji je nw_dst <code>10.0.0.31</code> i primenite: Drift → Sync now → <span class="ui">Sync now</span> → <span class="ui">Confirm</span>. Provera: PC2 ponovo pinguje DB.</li>
+<li>Namerna greška: <span class="ui">Flows</span> → kod flow-a priority <code>0</code> meni <span class="ui">⋯ → Delete</span>. U prozoru za brisanje table-miss flow-a <span class="ui">Apply to switch now</span> je isključeno: ostavite tako i kliknite <span class="ui">Delete</span>. Pogledajte <span class="ui">Drift</span> (obrisano je samo iz desired state-a), pa <span class="ui">Sync now</span> → <span class="ui">Sync now</span>. Pročitajte upozorenje i kliknite <span class="ui">Cancel</span>.</li>
+<li>Vratite table-miss flow (kao u zadatku 3: priority 0, akcija normal, Apply uključen). Zatim obrišite flow priority 100 čiji je nw_dst <code>10.0.0.31</code>, ali u prozoru za brisanje <strong>isključite</strong> <span class="ui">Apply to switch now</span>, pa primenite: Drift → Sync now → <span class="ui">Sync now</span> → <span class="ui">Confirm</span>. Provera: PC2 ponovo pinguje DB.</li>
 </ol>
 <div class="q"><strong>Pitanje.</strong> Zašto je upozorenje za table-miss važno i za sam controller, a ne samo za hostove?</div>
 <!--resenje-->
@@ -20,7 +20,12 @@
 <!--out:sync-applied-->
 <!--out:sync-rolledback-->
 <!--out:sync-confirmed-->
+<img src="img/delete-miss.png" alt="Delete table-miss flow" data-scale="0.5"/>
+<p class="caption">Slika. Brisanje table-miss flow-a: Apply to switch now je isključeno.</p>
+<img src="img/delete-flow.png" alt="Delete flow from desired state" data-scale="0.5"/>
+<p class="caption">Slika. Brisanje drugog flow-a samo iz desired state-a: Apply se isključuje ručno.</p>
 <img src="img/sync-warning.png" alt="Safety warning" data-scale="0.52"/>
 <p class="caption">Slika. Safety warning: bez table-miss flow-a Sync traži izričitu potvrdu.</p>
 <p>U toku odbrojavanja ping gubi sve pakete; posle 30 s rollback vraća staru table-u, ping radi, a Drift opet pokazuje Missing 1, jer je flow ostao u desired state-u. Posle Confirm pravilo ostaje.</p>
+<p>Kada je <span class="ui">Apply to switch now</span> uključeno, Delete odmah briše flow i sa switch-a. Za table-miss Flowdeck zato to ne predlaže, a ako se ipak uključi, traži izričitu potvrdu da veza ka switch-u može biti izgubljena.</p>
 <p><strong>Odgovor.</strong> Veza Flowdeck → switch prolazi kroz istu flow table-u. Bez table-miss flow-a switch odbacuje sve što nijedan flow ne hvata, pa i upravljački saobraćaj: controller bi sam sebi presekao vezu i ne bi mogao ni da vrati staro stanje.</p>

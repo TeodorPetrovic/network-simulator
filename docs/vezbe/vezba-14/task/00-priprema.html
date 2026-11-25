@@ -1,4 +1,4 @@
-<p>Mreža jedne firme: dva access switch-a (OVS-ACC1, OVS-ACC2) za korisnike, OVS-CORE koji ih spaja sa serverskom zonom (WEB, DB, NVR – snimač kamera, PBX – telefonska centrala), čvor EXT koji glumi internet i čvor FLOWDECK (OpenFlow controller). Na početku svako vidi svakoga. Cilj je da svaka klasa korisnika dobije svoj <em>network slice</em>: ko sme šta, koliko brzo i sa kojom oznakom. Pravila se zadaju u Flowdeck web interfejsu; u konzolama se samo lepe gotovi blokovi i kratke provere (copy-paste).</p>
+<p>Mreža jedne firme: dva access switch-a (OVS-ACC1, OVS-ACC2) za korisnike, OVS-CORE koji ih spaja sa serverskom zonom (WEB, DB, NVR – snimač kamera, PBX – telefonska centrala), čvor EXT koji glumi internet čvor FLOWDECK (OpenFlow controller sa web interfejsom) i čvor WEBTERM, računar sa browser-om iz kog se Flowdeck otvara. Na početku svako vidi svakoga. Cilj je da svaka klasa korisnika dobije svoj <em>network slice</em>: ko sme šta, koliko brzo i sa kojom oznakom. Pravila se zadaju u Flowdeck web interfejsu; u konzolama se samo lepe gotovi blokovi i kratke provere (copy-paste).</p>
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 480" width="1000" height="480" style="max-width:100%;height:auto;max-height:3.4in" font-family="DejaVu Sans, sans-serif" font-size="12">
   <g fill="#dce6f1" stroke="#555">
     <rect x="10" y="20" width="110" height="40" rx="4"/>
@@ -13,6 +13,7 @@
     <rect x="720" y="200" width="110" height="40" rx="4"/>
     <rect x="720" y="330" width="110" height="40" rx="4"/>
     <rect x="450" y="400" width="110" height="44" rx="4"/>
+    <rect x="590" y="400" width="110" height="44" rx="4"/>
   </g>
   <g fill="#fff3cd" stroke="#555">
     <rect x="230" y="60" width="100" height="100" rx="6"/>
@@ -34,20 +35,21 @@
     <line x1="560" y1="270" x2="720" y2="220"/>
     <line x1="560" y1="300" x2="720" y2="350"/>
     <line x1="505" y1="400" x2="505" y2="320"/>
+    <line x1="640" y1="400" x2="545" y2="320"/>
   </g>
   <g text-anchor="middle" font-weight="bold">
     <text x="65" y="45">ADMIN</text><text x="65" y="105">STAFF1</text><text x="65" y="165">GUEST1</text>
     <text x="65" y="325">STAFF2</text><text x="65" y="385">IOT-CAM1</text><text x="65" y="445">PHONE1</text>
     <text x="280" y="105">OVS-ACC1</text><text x="280" y="355">OVS-ACC2</text><text x="505" y="250">OVS-CORE</text>
     <text x="775" y="45">WEB</text><text x="775" y="105">DB</text><text x="775" y="165">NVR</text><text x="775" y="225">PBX</text>
-    <text x="775" y="355">EXT (internet)</text><text x="505" y="426">FLOWDECK</text>
+    <text x="775" y="355">EXT (internet)</text><text x="505" y="426">FLOWDECK</text><text x="645" y="426">WEBTERM</text>
   </g>
   <g text-anchor="middle" font-size="10.5">
     <text x="65" y="57">10.10.99.10</text><text x="65" y="117">10.10.10.11</text><text x="65" y="177">10.10.20.11</text>
     <text x="65" y="337">10.10.10.12</text><text x="65" y="397">10.10.30.11</text><text x="65" y="457">10.10.40.11</text>
     <text x="280" y="125">.251</text><text x="280" y="375">.252</text><text x="505" y="270">.253</text>
     <text x="775" y="57">10.10.50.21</text><text x="775" y="117">10.10.50.31</text><text x="775" y="177">10.10.50.41</text>
-    <text x="775" y="237">10.10.50.51</text><text x="775" y="367">203.0.113.10</text><text x="505" y="440">10.10.99.2</text>
+    <text x="775" y="237">10.10.50.51</text><text x="775" y="367">203.0.113.10</text><text x="505" y="440">10.10.99.2</text><text x="645" y="440">10.10.99.5</text>
   </g>
   <g font-size="10.5" fill="#aa0000">
     <text x="124" y="62">eth1</text><text x="124" y="98">eth2</text><text x="124" y="178">eth3</text>
@@ -55,13 +57,13 @@
     <text x="334" y="106">eth0</text><text x="334" y="356">eth0</text>
     <text x="408" y="200">eth0</text><text x="408" y="294">eth1</text>
     <text x="564" y="184">eth3</text><text x="564" y="212">eth4</text><text x="564" y="244">eth5</text>
-    <text x="564" y="272">eth6</text><text x="564" y="316">eth7</text><text x="512" y="338">eth2</text>
+    <text x="564" y="272">eth6</text><text x="564" y="316">eth7</text><text x="488" y="338">eth2</text><text x="580" y="338">eth8</text>
   </g>
 </svg>
 <p class="caption">Slika. Topologija; crvene oznake su portovi switch-eva.</p>
 <table>
 <tr><th>Klasa</th><th>Mreža</th><th>Čvorovi</th></tr>
-<tr><td>MGMT (upravljanje)</td><td>10.10.99.0/24</td><td>ADMIN .10, FLOWDECK .2, OVS-ACC1 .251, OVS-ACC2 .252, OVS-CORE .253</td></tr>
+<tr><td>MGMT (upravljanje)</td><td>10.10.99.0/24</td><td>ADMIN .10, FLOWDECK .2, WEBTERM .5, OVS-ACC1 .251, OVS-ACC2 .252, OVS-CORE .253</td></tr>
 <tr><td>STAFF (zaposleni)</td><td>10.10.10.0/24</td><td>STAFF1 .11 (ACC1), STAFF2 .12 (ACC2)</td></tr>
 <tr><td>GUEST (gosti)</td><td>10.10.20.0/24</td><td>GUEST1 .11 (ACC1)</td></tr>
 <tr><td>IOT (kamere)</td><td>10.10.30.0/24</td><td>IOT-CAM1 .11 (ACC2)</td></tr>
@@ -82,14 +84,78 @@
 </table>
 <p>Sve što slice ne dozvoljava odbacuje se (<em>default deny</em>). Politika se postavlja na oba access switch-a; OVS-CORE ostaje običan L2 switch.</p>
 
-<h2>Priprema – GNS3 projekat i switch-evi</h2>
+<h2>Priprema – uređaji, kablovi i podešavanje</h2>
+<h3>A. Šabloni uređaja (jednom po računaru)</h3>
+<p style="text-align:left">Šabloni su isti kao u Vežbi 12. <em>Open vSwitch</em> i <em>webterm</em> su ponuđeni GNS3 appliance-i: <span class="ui">File → New template → Install an appliance from the GNS3 server</span>. Za Flowdeck i lab host napravite Docker šablone: <span class="ui">Edit → Preferences → Docker containers → New</span>. Docker slike se preuzimaju sa Docker Hub-a.</p>
+<table>
+<tr><th>Čvorovi</th><th>Šablon / Docker slika</th><th>Adapteri</th><th>Konzola</th></tr>
+<tr><td>OVS-ACC1, OVS-ACC2</td><td>Open vSwitch</td><td>najmanje 4</td><td>telnet</td></tr>
+<tr><td>OVS-CORE</td><td>Open vSwitch</td><td>najmanje 9</td><td>telnet</td></tr>
+<tr><td>FLOWDECK</td><td><code>masofino/flowdeck:0.3.0</code></td><td>1</td><td>http, port 3095; dodatni volumen <code>/data</code></td></tr>
+<tr><td>WEBTERM</td><td>webterm</td><td>1</td><td>vnc</td></tr>
+<tr><td>11 hostova</td><td><code>masofino/lab-host:1.0</code></td><td>1</td><td>telnet</td></tr>
+</table>
+<h3>B. Dodavanje uređaja i kablova</h3>
 <ol>
-<li>U GNS3: <span class="ui">File → Import portable project</span> → <code>Vezba-14.gns3project</code> (slike <code>masofino/flowdeck:0.2.1</code>, <code>masofino/lab-host:1.0</code>, <code>gns3/openvswitch</code> preuzimaju se same). Kliknite <span class="ui">Start all</span>. Mreža je stablo, pa nema petlje.</li>
-<li>Dvoklik na FLOWDECK otvara web interfejs. <span class="ui">Settings</span> → isključite <span class="ui">Scan the network automatically</span>.</li>
-<li>Otvorite konzole OVS-ACC1, OVS-ACC2 i OVS-CORE i u svaku nalepite <em>ceo sadržaj</em> datoteke sa imenom tog switch-a iz foldera <code>komande</code> (paket <code>vezba-14-zadatak.zip</code>; kopirati se može iz PDF-a ili iz datoteke). Restartovan switch traži isti blok ponovo.</li>
+<li>Napravite nov projekat, prevucite šesnaest čvorova na radnu površinu i preimenujte ih kao na slici.</li>
+<li>Povežite petnaest kablova (mreža je stablo, pa nema petlje):
+<table>
+<tr><th>Od</th><th>Do</th><th>Od</th><th>Do</th></tr>
+<tr><td>ADMIN eth0</td><td>OVS-ACC1 eth1</td><td>STAFF1 eth0</td><td>OVS-ACC1 eth2</td></tr>
+<tr><td>GUEST1 eth0</td><td>OVS-ACC1 eth3</td><td>OVS-ACC1 eth0</td><td>OVS-CORE eth0</td></tr>
+<tr><td>STAFF2 eth0</td><td>OVS-ACC2 eth1</td><td>IOT-CAM1 eth0</td><td>OVS-ACC2 eth2</td></tr>
+<tr><td>PHONE1 eth0</td><td>OVS-ACC2 eth3</td><td>OVS-ACC2 eth0</td><td>OVS-CORE eth1</td></tr>
+<tr><td>FLOWDECK eth0</td><td>OVS-CORE eth2</td><td>WEB eth0</td><td>OVS-CORE eth3</td></tr>
+<tr><td>DB eth0</td><td>OVS-CORE eth4</td><td>NVR eth0</td><td>OVS-CORE eth5</td></tr>
+<tr><td>PBX eth0</td><td>OVS-CORE eth6</td><td>EXT eth0</td><td>OVS-CORE eth7</td></tr>
+<tr><td>WEBTERM eth0</td><td>OVS-CORE eth8</td><td></td><td></td></tr>
+</table></li>
+<li>FLOWDECK i WEBTERM: desni klik → <span class="ui">Configure → Edit network configuration</span>, zamenite sadržaj sledećim i sačuvajte:
+<p class="blokname"><strong>FLOWDECK</strong></p>
+<pre data-cmd="FLOWDECK"><code>auto eth0
+iface eth0 inet static
+    address 10.10.99.2
+    netmask 255.255.0.0
+    up ip link set dev eth0 mtu 1500</code></pre>
+<p class="blokname"><strong>WEBTERM</strong></p>
+<pre data-cmd="WEBTERM"><code>auto eth0
+iface eth0 inet static
+    address 10.10.99.5
+    netmask 255.255.0.0
+    up ip link set dev eth0 mtu 1500</code></pre></li>
+<li>Kliknite <span class="ui">Start all</span>.</li>
+</ol>
+<h3>C. Flowdeck iz WEBTERM-a</h3>
+<ol start="5">
+<li>Dvoklik na WEBTERM otvara njegov ekran (VNC) sa Firefox-om. U adresnu liniju upišite <code>http://10.10.99.2:3095</code>.</li>
+<li>U Flowdeck-u, u levom meniju <span class="ui">Settings</span>, isključite prekidač <span class="ui">Scan the network automatically</span>. Sve naredne korake u web interfejsu radite u ovom browser-u.</li>
+</ol>
+<h3>D. Switch-evi i hostovi</h3>
+<ol start="7">
+<li>Otvorite konzole OVS-ACC1, OVS-ACC2 i OVS-CORE i u svaku nalepite <em>ceo</em> blok sa imenom tog switch-a (iz PDF-a ili iz datoteke u folderu <code>komande</code>, paket <code>vezba-14-zadatak.zip</code>). Restartovan switch traži isti blok ponovo.</li>
 </ol>
 <!--blok:OVS-ACC1-->
 <!--blok:OVS-ACC2-->
 <!--blok:OVS-CORE-->
+<ol start="8">
+<li>U konzole svih jedanaest hostova nalepite njihove blokove.</li>
+</ol>
+<!--blok:ADMIN-->
+<!--blok:STAFF1-->
+<!--blok:GUEST1-->
+<!--blok:STAFF2-->
+<!--blok:IOT-CAM1-->
+<!--blok:PHONE1-->
+<!--blok:WEB-->
+<!--blok:DB-->
+<!--blok:NVR-->
+<!--blok:PBX-->
+<!--blok:EXT-->
+<ol start="9">
+<li>Provera iz konzole ADMIN (svaka adresa treba da ima <code>0% packet loss</code>):</li>
+</ol>
+<pre data-cmd="ADMIN"><code>for h in 99.2 99.251 99.253 10.11 20.11 50.21; do
+  echo 10.10.$h; ping -c 2 -W 2 10.10.$h | grep loss; done</code></pre>
 <!--resenje-->
 <p>Posle lepljenja <code>ovs-vsctl show</code> na kraju bloka pokazuje bridge <code>main-net</code>, <code>Manager "ptcp:6640"</code> i <code>Controller "ptcp:6653"</code>.</p>
+<!--out:ping0-->

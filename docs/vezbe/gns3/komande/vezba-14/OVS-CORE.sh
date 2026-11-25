@@ -2,7 +2,7 @@
 # Safe to paste again (do that after the node was restarted).
 ovs-vsctl --may-exist add-br main-net -- set bridge main-net datapath_type=netdev
 ovs-vsctl set bridge main-net protocols=OpenFlow13 fail_mode=standalone
-for p in eth0 eth1 eth2 eth3 eth4 eth5 eth6 eth7; do
+for p in eth0 eth1 eth2 eth3 eth4 eth5 eth6 eth7 eth8; do
   ovs-vsctl --if-exists del-port br0 $p 2>/dev/null
   ovs-vsctl --may-exist add-port main-net $p
   ip link set $p mtu 1500 up
