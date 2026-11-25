@@ -151,7 +151,14 @@ impl UbridgeRuntime {
                 }
             } else if let Some(interface) = ethernet_interface {
                 validate_interface_name(interface)?;
-                self.command(&format!("bridge add_nio_ethernet {bridge} {interface}"))
+                // Docker adapter veths use a raw socket, as GNS3 does: the libpcap NIO
+                // can wedge uBridge when a many-port lab is stopped and started again.
+                let nio = if interface.starts_with("nsd") {
+                    "add_nio_linux_raw"
+                } else {
+                    "add_nio_ethernet"
+                };
+                self.command(&format!("bridge {nio} {bridge} {interface}"))
                     .await?;
             } else if let Some(interface) = tap_interface {
                 validate_interface_name(interface)?;
@@ -368,6 +375,7 @@ impl UbridgeRuntime {
         }
         self.link_bridges.lock().await.remove(endpoint_id);
         self.host_bridge_taps.lock().await.remove(endpoint_id);
+        self.retire_idle_daemon().await;
         Ok(())
     }
 
@@ -377,6 +385,11 @@ impl UbridgeRuntime {
 
     pub async fn delete_veth(&self, host: &str) -> Result<(), RuntimeError> {
         validate_interface_name(host)?;
+        // Asking uBridge to delete a veth that is already gone (the container's namespace took
+        // it along, or this is the peer inside it) can hang the daemon and drop every link.
+        if !host_interface_exists(host) {
+            return Ok(());
+        }
         self.command(&format!("docker delete_veth {host}")).await?;
         Ok(())
     }

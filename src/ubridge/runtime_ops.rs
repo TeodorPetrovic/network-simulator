@@ -46,6 +46,22 @@ impl UbridgeRuntime {
         }
     }
 
+    /// uBridge can deadlock when it builds new relays after having torn earlier ones down.
+    /// Once the last relay is gone nothing depends on the daemon, so drop it and let the next
+    /// command start a fresh one.
+    pub(super) async fn retire_idle_daemon(&self) {
+        let mut daemon = self.daemon.lock().await;
+        if !self.link_bridges.lock().await.is_empty()
+            || !self.host_bridge_taps.lock().await.is_empty()
+        {
+            return;
+        }
+        if let Some(mut child) = daemon.take() {
+            let _ = child.start_kill();
+            let _ = timeout(Duration::from_secs(2), child.wait()).await;
+        }
+    }
+
     pub(super) async fn command(&self, command: &str) -> Result<String, RuntimeError> {
         if command.chars().any(char::is_control) {
             return Err(RuntimeError::Failed(
@@ -114,7 +130,7 @@ impl UbridgeRuntime {
             Err(_) => {
                 // A daemon that stops answering is wedged: drop it so the next command starts a
                 // fresh one instead of every later command timing out too.
-                tracing::warn!("uBridge command timed out; restarting the daemon");
+                tracing::warn!(%command, "uBridge command timed out; restarting the daemon");
                 let mut daemon = self.daemon.lock().await;
                 if let Some(mut child) = daemon.take() {
                     let _ = child.start_kill();
