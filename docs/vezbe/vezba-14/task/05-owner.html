@@ -1,0 +1,20 @@
+<h2>Zadatak 5 – vlasništvo flow-ova i hitno ručno pravilo</h2>
+<ol>
+<li><code>OVS-ACC1</code> → <span class="ui">Flows</span> → filter <span class="ui">slice:guest</span>. Kod prvog flow-a otvorite meni <span class="ui">⋯</span> i zapišite koje stavke nisu dostupne. Zatvorite meni.</li>
+<li>Hitna mera: STAFF1 mora odmah da se izoluje. <span class="ui">Add flow</span>: priority <code>500</code>, dl_type <code>0x0800</code>, nw_src <code>10.10.10.11</code>, akcija <code>drop</code> (<span class="ui">Add match</span> → izaberite polje; prazan red <code>in_port</code> obrišite sa <span class="ui">✕</span>). Proverite:
+<pre data-cmd="STAFF1"><code>for t in 10.10.50.21:80 10.10.50.31:5432 203.0.113.10:80 10.10.50.21:22 10.10.50.41:80; do
+  nc -z -w 2 ${t%:*} ${t#*:} &amp;&amp; echo "$t OTVOREN" || echo "$t BLOKIRAN"; done</code></pre></li>
+<li><span class="ui">Slices</span> (OVS-ACC1) → <span class="ui">Save</span>. Zatim <span class="ui">Flows</span> → filter <span class="ui">manual</span>: da li je pravilo ostalo?</li>
+<li>Ukinite meru: kod flow-a priority 500 <span class="ui">⋯ → Delete</span>, zatim <span class="ui">Drift → Sync now</span> (rollback 60) → <span class="ui">Confirm</span>. Ponovite proveru sa STAFF1.</li>
+</ol>
+<div class="q"><strong>Pitanje.</strong> Zašto su flow-ovi slice-a zaključani, a ručni flow priority 500 pobeđuje slice staff?</div>
+<!--resenje-->
+<img src="img/flows-guest.png" alt="Locked slice flows" data-scale="0.46"/>
+<p class="caption">Slika. Flow-ovi sa vlasnikom slice:guest (katanac): Edit in slice i Delete su onemogućeni.</p>
+<img src="img/manual-flow.png" alt="Manual flow" data-scale="0.42"/>
+<p class="caption">Slika. Ručni flow priority 500.</p>
+<!--out:manual-staff1-->
+<img src="img/flows-manual.png" alt="Manual flows" data-scale="0.46"/>
+<p class="caption">Slika. Posle Save na stranici Slices ručni flow-ovi (owner manual) su i dalje tu.</p>
+<!--out:manual-staff1-after-->
+<p><strong>Odgovor.</strong> Flow-ove slice-a generiše Flowdeck; ručna izmena bi se izgubila pri sledećem Save, pa se menjaju samo kroz slice. Ručni flow-ovi imaju drugog vlasnika i Save slice-ova ih ne dira. Switch gleda samo priority: 500 je iznad staff (200), pa drop pobeđuje bez menjanja slice-a.</p>

@@ -1,0 +1,11 @@
+<!--resenje-->
+<h2>Dodatak (nije obavezan) – kako slice izgleda u OpenFlow-u</h2>
+<p>Svaki slice postaje nekoliko vrsta flow-ova (primeri iz Trace-a i generisane table-e):</p>
+<table>
+<tr><th>Uloga</th><th>Flow</th></tr>
+<tr><td>dozvoljena usluga</td><td><code>priority=150,tcp,nw_src=10.10.30.0/24,nw_dst=10.10.50.41,tp_dst=554 actions=meter:4,NORMAL</code></td></tr>
+<tr><td>povratni smer (reply)</td><td><code>priority=150,tcp,nw_src=10.10.50.41,nw_dst=10.10.30.0/24,tp_src=554 actions=meter:4,NORMAL</code></td></tr>
+<tr><td>ARP izvora slice-a</td><td><code>priority=150,arp,arp_spa=10.10.30.0/24 actions=NORMAL</code></td></tr>
+<tr><td>default deny (P − 1)</td><td><code>priority=399,ip,nw_src=10.10.40.0/24 actions=drop</code></td></tr>
+</table>
+<p>Broj meter-a zavisi od redosleda slice-ova. Isti prikaz na switch-u daje <code>ovs-ofctl -O OpenFlow13 dump-flows main-net</code>.</p>

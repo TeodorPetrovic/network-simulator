@@ -89,7 +89,9 @@ export async function build({ number, title, root }) {
     for (const [, attrs, inner] of body.matchAll(/<pre([^>]*)>([\s\S]*?)<\/pre>/g)) {
       if (attrs.includes('blok')) continue;
       for (const line of unesc(inner.replace(/<[^>]+>/g, '')).split('\n')) {
-        if (line.length > MAX_CHARS && !attrs.includes('wrap') && !attrs.includes('out')) throw new Error(`${file}: line over ${MAX_CHARS} chars: ${line}`);
+        // A check line can sit inside a list, which is narrower than the page.
+        const limit = attrs.includes('data-cmd') ? MAX_CHARS - 8 : MAX_CHARS;
+        if (line.length > limit && !attrs.includes('out')) throw new Error(`${file}: line over ${limit} chars: ${line}`);
       }
     }
     const html = `<!doctype html><html lang="sr"><head><meta charset="utf-8"><title>Vežba ${number}</title><style>${css}</style></head><body>${body}</body></html>`;

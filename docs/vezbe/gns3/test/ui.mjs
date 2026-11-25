@@ -63,6 +63,22 @@ export class Ui {
     await locator.screenshot({ path: path.join(this.img, name + '.png') });
     console.log('shot', name);
   }
+  /** Part of a long dialog, from `top` to `bottom`, with the window grown so nothing scrolls. */
+  async shotRange(name, dialog, top, bottom, height = 2400) {
+    const vp = this.page.viewportSize();
+    await this.page.setViewportSize({ width: vp.width, height });
+    await sleep(500);
+    await bottom.scrollIntoViewIfNeeded();
+    await this.quiet();
+    const d = await dialog.boundingBox();
+    const a = await top.boundingBox();
+    const b = await bottom.boundingBox();
+    const clip = { x: d.x, y: a.y - 10, width: d.width, height: b.y + b.height - a.y + 20 };
+    await this.page.screenshot({ path: path.join(this.img, name + '.png'), clip });
+    console.log('shot', name);
+    await this.page.setViewportSize(vp);
+    await sleep(300);
+  }
   async toast(re) {
     const el = this.page.locator('[data-sonner-toast]').filter({ hasText: re }).first();
     await el.waitFor({ state: 'attached', timeout: 20000 });
@@ -218,13 +234,15 @@ export class Ui {
     await this.dialog().getByText('Load an OpenFlow bundle').waitFor();
     return this.dialog();
   }
-  async importJson(sw, file, { replace = false, apply = false, shot } = {}) {
+  async importJson(sw, file, { replace = false, apply = false, shot, shotMode } = {}) {
     const d = await this.openImport(sw);
     await d.getByLabel('JSON file').setInputFiles(file);
     await sleep(400);
     if (replace) await d.getByRole('radio', { name: /Replace/ }).check();
     if (apply) await d.getByRole('checkbox', { name: 'Apply to switch immediately' }).click();
     if (shot) await this.shotTall(shot, d, 1100);
+    // Only the choices below a long bundle.
+    if (shotMode) await this.shotRange(shotMode, d, d.locator('legend', { hasText: 'Mode' }), this.button('Import', d));
     await this.button('Import', d).click();
     const message = await this.toast(/Imported/);
     await this.closed();
@@ -261,5 +279,34 @@ export class Ui {
     await result.waitFor();
     if (shot) await this.shotEl(shot, result);
     return (await result.innerText()).trim();
+  }
+
+  // ---------- slices ----------
+  async slices(sw) {
+    await this.goto('/slices');
+    const trigger = this.page.locator('#slice-switch');
+    if (!(await trigger.innerText()).trim().startsWith(sw)) await this.choose(trigger, sw);
+    await this.page.getByText('Loading slices').waitFor({ state: 'hidden' });
+    await sleep(1200);
+  }
+  async preset(label) {
+    await this.button('Presets').click();
+    await this.page.getByRole('menuitem', { name: label, exact: true }).click();
+    await sleep(400);
+  }
+  async editSlice(name) {
+    await this.page.getByRole('button', { name: `Actions for ${name}`, exact: true }).click();
+    await this.page.getByRole('menuitem', { name: 'Edit', exact: true }).click();
+    await sleep(500);
+    return this.dialog();
+  }
+  async saveSlices() {
+    const answer = this.page.waitForResponse((r) => r.url().endsWith('/slices') && r.request().method() === 'PUT');
+    await this.button('Save').click();
+    const response = await answer;
+    if (!response.ok()) throw new Error(`Save slices: ${response.status()} ${await response.text()}`);
+    const message = await this.toast(/Imported/);
+    await sleep(2500);
+    return message;
   }
 }

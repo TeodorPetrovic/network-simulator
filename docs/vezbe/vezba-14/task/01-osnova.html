@@ -1,0 +1,17 @@
+<h2>Zadatak 1 – switch-evi i osnovni desired state</h2>
+<ol>
+<li><span class="ui">Switches → Add switch</span>, <span class="ui">Connection</span>: <span class="ui">Over the network (IP address)</span>. Dodajte redom <code>OVS-ACC1</code> (<code>10.10.99.251</code>), <code>OVS-ACC2</code> (<code>10.10.99.252</code>) i <code>OVS-CORE</code> (<code>10.10.99.253</code>), bridge <code>main-net</code>. Ime se zadaje pri dodavanju.</li>
+<li>Za svaki switch: meni <span class="ui">⋯ → Connect</span> (status <code>connected</code>).</li>
+<li>Na OVS-ACC1 i OVS-ACC2: <span class="ui">Flows → Add flow</span>, Priority <code>0</code>, bez match polja, akcija <code>normal</code>, <span class="ui">Apply to switch now</span> uključeno. Slice-ovi ne prave table-miss flow, a <span class="ui">Sync</span> zamenjuje celu flow table-u desired state-om. Drift mora biti 0 / 0 / 0.</li>
+<li>Polazno stanje, pre slice-ova (zapišite šta je sve dostupno):
+<pre data-cmd="GUEST1"><code>for h in 10.10.50.21 10.10.50.31 10.10.10.11 203.0.113.10; do
+  echo $h; ping -c 2 -W 2 $h | grep loss; done</code></pre>
+<pre data-cmd="IOT-CAM1"><code>for t in 10.10.50.41:554 10.10.50.41:80 10.10.50.21:80 203.0.113.10:80 10.10.99.253:6653; do
+  nc -z -w 2 ${t%:*} ${t#*:} &amp;&amp; echo "$t OTVOREN" || echo "$t BLOKIRAN"; done</code></pre></li>
+</ol>
+<!--resenje-->
+<img src="img/switches.png" alt="Switches" data-scale="0.5"/>
+<p class="caption">Slika. Tri switch-a povezana preko mreže.</p>
+<!--out:base-guest-->
+<!--out:base-iot-->
+<p>Gost vidi interne servere i druge korisnike, a kamera pristupa i internetu i upravljačkom portu core switch-a. To je razlog za slice-ove.</p>

@@ -1,0 +1,29 @@
+<h2>Zadatak 2 – slice MGMT i Safe Sync upozorenje</h2>
+<div class="note">Uvek koristite <span class="ui">Save</span>, pa <span class="ui">Drift → Sync now</span>. Dugme <span class="ui">Save &amp; Sync</span> (i JSON import sa <span class="ui">Apply to switch immediately</span>) u verziji 0.2.0 šalje pravila bez upozorenja i bez rollback-a.</div>
+<ol>
+<li>Levi meni <span class="ui">Slices</span> → <span class="ui">Switch</span>: <code>OVS-ACC1</code> → <span class="ui">Presets → MGMT</span> → <span class="ui">Save</span>.</li>
+<li><code>OVS-ACC1</code> → <span class="ui">Drift → Sync now</span> → <span class="ui">Sync now</span>. Pročitajte upozorenje i kliknite <span class="ui">Cancel</span>.</li>
+<li><span class="ui">Slices</span> → kod <code>mgmt</code> meni <span class="ui">⋯ → Edit</span>. Dva puta <span class="ui">Add service</span>:
+<table><tr><th>Name</th><th>Dest CIDR</th><th>Proto</th><th>Ports</th></tr>
+<tr><td><code>switches</code></td><td><code>10.10.99.0/24</code></td><td>TCP</td><td><code>22, 6640, 6641, 6653</code></td></tr>
+<tr><td><code>ping</code></td><td><code>10.10.0.0/16</code></td><td>ICMP</td><td>prazno</td></tr></table>
+Prekidač <span class="ui">Allow ICMP / ND</span> ostavite isključen (u 0.2.0 pravi trajni drift). <span class="ui">Save slice</span>, zatim <span class="ui">Save</span>.</li>
+<li><code>OVS-ACC1</code> → <span class="ui">Drift → Sync now</span>, <span class="ui">Rollback seconds</span> <code>60</code> → <span class="ui">Sync now</span>. Kada se pojavi odbrojavanje i oznaka <code>verified</code>, kliknite <span class="ui">Confirm</span>.</li>
+<li>Provera sa ADMIN-a:
+<pre data-cmd="ADMIN"><code>for t in 10.10.50.21:22 10.10.50.21:443 10.10.50.21:80 10.10.50.31:5432 10.10.99.251:6640; do
+  nc -z -w 2 ${t%:*} ${t#*:} &amp;&amp; echo "$t OTVOREN" || echo "$t BLOKIRAN"; done</code></pre>
+<pre data-cmd="ADMIN"><code>ping -c 2 -W 2 10.10.99.251 | grep loss</code></pre></li>
+</ol>
+<div class="q"><strong>Pitanje.</strong> Zašto bi preset MGMT bez izmene zaključao Flowdeck, i zašto auto-rollback tada ne bi pomogao?</div>
+<!--resenje-->
+<img src="img/slices-empty.png" alt="Slices page" data-scale="0.46"/>
+<p class="caption">Slika. Stranica Slices: izbor switch-a, Presets, Save, Table / Access matrix i Live status.</p>
+<img src="img/mgmt-warning.png" alt="Management path warning" data-scale="0.55"/>
+<p class="caption">Slika. management_path_blocked: Sync bi odsekao tcp/6653 i tcp/6640.</p>
+<img src="img/mgmt-edit.png" alt="Edit mgmt slice" data-scale="0.55"/>
+<p class="caption">Slika. Dodate usluge slice-a mgmt: switches i ping.</p>
+<img src="img/mgmt-sync.png" alt="Sync dialog" data-scale="0.5"/>
+<p class="caption">Slika. Posle izmene Sync nema upozorenja; Rollback 60 s. (U 0.2.0 uz svaku stavku piše „remove“, i kada se flow dodaje.)</p>
+<!--out:mgmt-admin-->
+<!--out:mgmt-admin-ping-->
+<p><strong>Odgovor.</strong> Flowdeck (10.10.99.2) pripada izvoru slice-a mgmt, a do OVS-ACC1 stiže kroz flow table-u tog switch-a. Podrazumevano odbijanje (priority 299) zato odbacuje i OpenFlow (6653) i OVSDB (6640). Rollback bi Flowdeck slao istim, već presečenim putem, pa staro stanje ne bi mogao da vrati. Spas bi bila samo konzola switch-a. Povratni saobraćaj switch → Flowdeck dozvoljen je automatskim <em>reply</em> flow-ovima.</p>

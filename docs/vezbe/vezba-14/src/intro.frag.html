@@ -1,40 +1,39 @@
-<h3>1. Šta je network slice u LAN-u</h3>
-<p>U običnoj firmi svi uređaji dele iste switch-eve, ali ne treba da imaju ista prava. Administrator sme da upravlja serverima i switch-evima, zaposleni koriste web i bazu, gost samo internet, IP kamera samo snimač, a telefon samo centralu, uz prednost za glas. <b>Network slice</b> je jedna takva logička mreža preko zajedničke infrastrukture: opis <em>ko</em> ulazi u nju, <em>šta</em> sme da dohvati, <em>koliko brzo</em> i <em>kako se saobraćaj označava</em>. U ovoj vežbi slice je jedan objekat koji se na switch-evima sprovodi OpenFlow tokovima, umesto da se isto raspoređuje u VLAN-ove, ACL-ove i QoS politike koji se održavaju svaki za sebe.</p>
-
+<h2>Uvod</h2>
+<h3>Network slice u LAN-u</h3>
+<p>U firmi svi uređaji dele iste switch-eve, ali ne treba da imaju ista prava. <em>Network slice</em> je logička mreža preko zajedničke infrastrukture, opisana na jednom mestu: <strong>ko</strong> joj pripada (izvorne adrese ili portovi), <strong>šta sme</strong> da dohvati (usluge: adresa, protokol, port), <strong>koliko brzo</strong> (rate limit) i <strong>kako se saobraćaj označava</strong> (DSCP). Isti cilj se klasično postiže kombinacijom VLAN-ova, ACL-ova i QoS politika, koje se održavaju svaka za sebe.</p>
+<p>Ovde su klase MGMT, STAFF, GUEST, IOT i VOICE, a serveri i internet su odredišta. Isti princip koristi 5G (Vežba 13), gde su klase eMBB, URLLC i mMTC. Mreža u ovoj vežbi je stablo bez rezervnih puteva, pa fast-failover group iz Vežbe 12 ovde nema ulogu.</p>
+<h3>Kako Flowdeck sprovodi slice</h3>
+<p>Switch drži <em>flow table</em>-u: svaki flow ima <em>priority</em>, <em>match</em> i <em>actions</em>, a paket hvata flow sa najvećim priority-jem koji mu odgovara. Iz jednog slice-a priority-ja <em>P</em> Flowdeck pravi:</p>
 <table>
-<tr><th>Alat</th><th>Šta radi</th><th>Gde je ograničenje</th></tr>
-<tr><td>VLAN</td><td>deli jedan switch na više L2 domena; saobraćaj između domena ide kroz router</td><td>ne kaže ko sme šta unutar domena; zahteva router i ACL za međudomensku politiku</td></tr>
-<tr><td>ACL</td><td>propušta ili odbacuje pakete po poljima (IP, port); redosled pravila je bitan</td><td>pravila su razbacana po uređajima, nema veze sa klasom korisnika, nema brzine</td></tr>
-<tr><td>QoS</td><td>ograničava brzinu i označava klase saobraćaja (DSCP, redovi)</td><td>radi nad klasom, ne nad „ko sme šta“</td></tr>
-<tr><td><b>Slice</b></td><td>jedan objekat po klasi: izvor + dozvoljene usluge + brzina + oznaka</td><td>u ovom labu ravna L2 mreža (/16) bez VLAN-ova; politika je u tokovima na pristupnim switch-evima</td></tr>
+<tr><th>Flow-ovi</th><th>Priority</th><th>Akcija</th></tr>
+<tr><td>po jedan za svaku dozvoljenu uslugu i port</td><td>P</td><td>meter (ako ima rate limit), upis DSCP-a (ako je zadat), NORMAL</td></tr>
+<tr><td>reply flow-ovi sa zamenjenim izvorom i odredištem</td><td>P</td><td>isto</td></tr>
+<tr><td>ARP sa izvora slice-a</td><td>P</td><td>NORMAL</td></tr>
+<tr><td>default za sve ostalo sa tih izvora</td><td>P − 1</td><td>drop (ili NORMAL, po izboru)</td></tr>
 </table>
-
-<p>Pet klasa u ovoj vežbi: <b>MGMT</b> (administratori, upravljanje), <b>STAFF</b> (zaposleni), <b>GUEST</b> (gosti), <b>IOT</b> (kamere i senzori) i <b>VOICE</b> (IP telefoni). <b>Serverska zona</b> (WEB, DB, NVR, PBX) i <b>internet</b> nisu slice-ovi, nego odredišta koja slice-ovi smeju ili ne smeju da dohvate. 5G koristi istu ideju nad transportnom mrežom operatera (slice-ovi eMBB, URLLC i mMTC iz Vežbe 13), ali ovde su klase korisnici i usluge jedne firme, a ne vrste 5G usluga.</p>
-
-<h3>2. Kako se slice sprovodi: OpenFlow tokovi</h3>
-<p>Switch drži tabelu tokova. Svaki <b>tok</b> ima <em>match</em> (koji paketi), <em>priority</em> (veći broj pobeđuje kad se poklopi više tokova) i <em>actions</em> (šta se radi). Paket se poredi sa tokovima od najvećeg prioriteta nadole i primenjuje se prvi koji se poklopi. Polja koja se koriste u ovoj vežbi:</p>
+<p>Saobraćaj koji ne pogađa nijedan flow slice-a (na primer ARP upiti servera, jer serveri nisu izvor nijednog slice-a) hvata <em>table-miss</em> flow priority 0 sa akcijom NORMAL; njega ne pravi slice, nego se dodaje ručno. Flow-ovi nisu <em>stateful</em>: switch ne pamti veze kao firewall.</p>
+<p><em>Meter</em> odbacuje pakete preko zadate brzine (u kbit/s), a <em>burst</em> dozvoljava kratak rafal. <em>DSCP</em> je 6-bitno polje IP zaglavlja za klasu usluge; <code>tcpdump -v</code> ga prikazuje kao <code>tos</code> = DSCP × 4. Izuzetak <em>except</em> iz odredišta izdvaja opsege (internet = <code>0.0.0.0/0</code> osim privatnih mreža).</p>
+<h3>Stranica Slices</h3>
 <table>
-<tr><th>Polje</th><th>Značenje</th></tr>
-<tr><td><code>nw_src</code>, <code>nw_dst</code></td><td>izvorna i odredišna IPv4 adresa ili mreža (CIDR, npr. <code>10.10.10.0/24</code>)</td></tr>
-<tr><td><code>tp_src</code>, <code>tp_dst</code></td><td>izvorni i odredišni TCP/UDP port</td></tr>
-<tr><td><code>ip</code>, <code>tcp</code>, <code>udp</code>, <code>icmp</code>, <code>arp</code></td><td>skraćenice za vrstu paketa (<code>tcp</code> = IPv4 + TCP); <code>arp</code> poklapa ARP upite „ko ima adresu“</td></tr>
-<tr><td><code>actions=NORMAL</code></td><td>prosledi kao običan L2 switch (uči MAC adrese)</td></tr>
-<tr><td><code>actions=drop</code></td><td>odbaci paket</td></tr>
-<tr><td><code>meter:N</code></td><td>propusti paket kroz metar broj N (ograničenje brzine); posle toga ide sledeća akcija</td></tr>
-<tr><td><code>set_field:46-&gt;ip_dscp</code></td><td>upiši DSCP 46 u IP zaglavlje paketa</td></tr>
+<tr><th>Element</th><th>Čemu služi</th></tr>
+<tr><td>Switch</td><td>slice-ovi se čuvaju posebno za svaki switch</td></tr>
+<tr><td>Presets, Add slice, ⋯ → Edit</td><td>gotovi primeri i forma slice-a</td></tr>
+<tr><td>Preview JSON</td><td>generisani meter-i i flow-ovi, bez čuvanja</td></tr>
+<tr><td>Save</td><td>upis u desired state (switch se ne menja)</td></tr>
+<tr><td>Table / Access matrix</td><td>lista slice-ova; tabela ko sme šta</td></tr>
+<tr><td>Live status</td><td>paketi, bajtovi, meter drops i stanje in sync / drift / not deployed</td></tr>
 </table>
-<p><b>Slojevita politika.</b> Slice se najčešće gradi u slojevima po prioritetu: dozvole imaju viši prioritet, a ispod njih je podrazumevano odbacivanje svega ostalog iz izvora slice-a (<em>default deny</em>). „Internet osim privatnih mreža“ ne može da se zapiše jednim tokom, pa se privatne mreže odbace tokom srednjeg prioriteta, a ispod njega sve ostalo dozvoli (STAFF), odnosno samo web i DNS (GUEST). <b>ARP</b> mora da bude dozvoljen svima, jer host pre svakog IP paketa na istoj mreži pita „ko ima ovu adresu“.</p>
-<p><b>Povratni saobraćaj.</b> OpenFlow tokovi ne pamte veze (nisu <em>stateful</em> kao firewall sa praćenjem konekcija). Server koji odgovara nije izvor nijednog slice-a, pa njegov odgovor prolazi kroz table-miss <code>priority=0,actions=NORMAL</code>. Odgovori unutar izvora slice-a (na primer switch odgovara Flowdeck-u, obojica u 10.10.99.0/24) moraju da imaju svoj tok sa zamenjenim izvorom i odredištem. Flowdeck takve <em>reply</em> tokove pravi sam.</p>
-<p><b>Metar</b> (<code>ovs-ofctl add-meter</code>) ograničava brzinu: <em>band</em> tipa <code>drop</code> odbacuje pakete preko praga <code>rate</code> (u kbit/s), a <code>burst_size</code> dozvoljava kratak rafal iznad praga. OpenFlow 1.3 (<code>-O OpenFlow13</code>) je potreban za metre. <b>DSCP</b> je 6-bitno polje u IP zaglavlju koje označava klasu usluge (46 = EF, glas); mrežni uređaji dalje na putu na osnovu njega daju prioritet, a u ispisu <code>tcpdump -v</code> vidi se kao <code>tos</code> = DSCP × 4 (46 → <code>0xb8</code>).</p>
-
-<h3>3. Flowdeck: slice-ovi, Safe Sync i vlasnici tokova</h3>
-<p>Flowdeck je OpenFlow controller sa web interfejsom. Za slice-ove ima stranicu <b>Slices</b>: slice se definiše poljima (izvor, usluge, brzina, DSCP), <b>Preview JSON</b> pokazuje šta se generiše, <b>Save</b> čuva željeno stanje, <b>Save &amp; Sync</b> ga šalje na switch. Isti slice je u JSON bundle-u niz <code>slices</code> (format <code>flowdeck/v1</code>). Dodatna polja:</p>
-<ul>
-<li><b>Usluge sa <code>except</code></b>: odredište se zadaje CIDR-om, a izuzeci se izdvajaju iz njega (internet = <code>0.0.0.0/0</code> osim privatnih opsega).</li>
-<li><b>Owner</b>: svaki tok ima vlasnika (<code>manual</code>, <code>slice:ime</code>, <code>import:oznaka</code>). Tokovi slice-a su zaključani (katanac) i menjaju se samo preko slice-a; direktno brisanje vraća grešku <code>owned_by_slice</code>.</li>
-<li><b>Status po slice-u</b>: paketi, bajtovi, paketi koje je metar odbacio (<code>drops</code>) i usklađenost (<code>in_sync</code>, <code>drift</code>, <code>not_deployed</code>).</li>
-<li><b>Access matrix</b>: tabela slice × usluga (allow, deny, rate-limited).</li>
-<li><b>Safe Sync</b>: Sync zamenjuje celu tabelu switch-a. Uz <em>Auto-rollback unless confirmed</em> Flowdeck pre primene pamti trenutno stanje i vraća ga ako u zadatom roku ne stigne <em>Confirm</em>. Uz to pre primene proverava da željena tabela ne odseca samog Flowdeck-a od switch-a (portovi 6653 i 6640), što rollback ne bi mogao da popravi jer se vraćanje šalje istom (presečenom) putanjom.</li>
-</ul>
-<p><b>Upravljanje mora da ima dozvolu.</b> Slice odbacuje sve što nije u listi usluga. Pošto Flowdeck pristupa pristupnim switch-evima kroz data plane, njegova adresa (10.10.99.2) je u izvoru MGMT slice-a i zato MGMT mora izričito da dozvoli upravljačke portove switch-eva (22, 6640, 6653), inače se Flowdeck zaključava.</p>
-<p><b>Ograničenja.</b> Slice ovde prepoznaje korisnika po izvornoj IP adresi (kao u dobroj praksi, treba ga dopuniti zaštitom od lažiranja adrese, na primer vezivanjem za port); tokovi nisu stateful; politika se sprovodi samo na ulazu iz pristupnih switch-eva.</p>
+<h3>Safe Sync i vlasnici flow-ova</h3>
+<p><em>Sync</em> (tab Drift) zamenjuje flow table-u switch-a desired state-om. Pre toga Flowdeck proverava opasnosti, među njima i da li bi nova table-a odsekla njegovu vezu ka switch-u (<code>management_path_blocked</code>, portovi 6653 i 6640). Uz <em>Auto-rollback unless confirmed</em> pamti staro stanje i vraća ga ako u roku ne stigne <em>Confirm</em>. Upravljački saobraćaj ide istom mrežom, pa adresa Flowdeck-a (10.10.99.2) pripada slice-u mgmt i mora imati izričitu dozvolu.</p>
+<p>Svaki flow ima vlasnika: <code>manual</code>, <code>slice:ime</code> ili <code>import:oznaka</code>. Flow-ovi slice-a su zaključani i menjaju se samo kroz slice.</p>
+<h3>JSON</h3>
+<p>Bundle <code>flowdeck/v1</code> nosi <code>flows</code>, <code>meters</code>, <code>groups</code> i <code>slices</code>. Kratak oblik, samo table-miss flow i niz slice-ova, dovoljan je da se ceo switch podesi:</p>
+<pre><code>{
+  "format": "flowdeck/v1",
+  "flows": [ { "table": 0, "priority": 0, "match": {}, "actions": [ { "type": "normal" } ] } ],
+  "slices": [
+    { "name": "iot", "kind": "network", "priority": 150, "max_rate_kbps": 512,
+      "sources": { "ip_src": ["10.10.30.0/24"] },
+      "services": [ { "name": "nvr", "ip_dst": "10.10.50.41", "proto": "tcp", "ports": [554, 80] } ] }
+  ]
+}</code></pre>

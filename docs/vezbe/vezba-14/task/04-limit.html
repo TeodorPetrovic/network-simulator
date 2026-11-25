@@ -1,0 +1,14 @@
+<h2>Zadatak 4 – ograničenje brzine i Live status</h2>
+<ol>
+<li>Izmerite brzinu ka internetu sa oba hosta:
+<pre data-cmd="STAFF1"><code>iperf3 -c 203.0.113.10 -p 443 -t 5 -f m | tail -4</code></pre>
+<pre data-cmd="GUEST1"><code>iperf3 -c 203.0.113.10 -p 443 -t 5 -f m | tail -4</code></pre></li>
+<li><span class="ui">Slices</span> (OVS-ACC1) → kartica <span class="ui">Live status</span>: za svaki slice zapišite Packets, Bytes, Drops i State.</li>
+</ol>
+<div class="q"><strong>Pitanje.</strong> Šta broji kolona Drops, i zašto je kod mgmt nula?</div>
+<!--resenje-->
+<!--out:iperf-staff-->
+<!--out:iperf-guest-->
+<img src="img/live-status.png" alt="Live status" data-scale="0.46"/>
+<p class="caption">Slika. Live status: guest i staff imaju drops, sva tri slice-a su in sync.</p>
+<p><strong>Odgovor.</strong> Drops su paketi koje je odbacio <em>meter</em> tog slice-a (prekoračenje brzine). MGMT nema <code>max_rate_kbps</code>, pa nema ni meter. Saobraćaj odbijen default flow-om ne ulazi u ovu kolonu. Gost sa burst-om 512 dobija nešto manje od 4 Mbit/s jer TCP na svako odbacivanje usporava; zaposleni su oko 55 Mbit/s (limit 50000 uz kratke rafale). State <code>in sync</code> znači da su flow-ovi slice-a na switch-u isti kao u desired state-u.</p>

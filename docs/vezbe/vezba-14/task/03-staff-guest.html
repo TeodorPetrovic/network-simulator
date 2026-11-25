@@ -1,0 +1,25 @@
+<h2>Zadatak 3 – slice-ovi STAFF i GUEST, access matrix</h2>
+<ol>
+<li><span class="ui">Slices</span> (OVS-ACC1) → <span class="ui">Presets → STAFF</span>, zatim <span class="ui">Presets → GUEST</span>.</li>
+<li>Tab <span class="ui">Access matrix</span>: za svaki slice zapišite šta je <code>allow</code>, <code>rate-limited</code> i <code>deny</code>. Vratite se na tab <span class="ui">Table</span>.</li>
+<li><span class="ui">Preview JSON</span>: pronađite meter-e i jedan flow sa <code>drop</code>. Zatvorite prozor.</li>
+<li><span class="ui">Save</span> → <code>OVS-ACC1</code> → <span class="ui">Drift → Sync now</span> (rollback 60) → <span class="ui">Confirm</span>.</li>
+<li>Provere:
+<pre data-cmd="STAFF1"><code>for t in 10.10.50.21:80 10.10.50.31:5432 203.0.113.10:80 10.10.50.21:22 10.10.50.41:80; do
+  nc -z -w 2 ${t%:*} ${t#*:} &amp;&amp; echo "$t OTVOREN" || echo "$t BLOKIRAN"; done</code></pre>
+<pre data-cmd="GUEST1"><code>for t in 203.0.113.10:80 203.0.113.10:443 10.10.50.21:80 10.10.50.31:5432 10.10.99.253:6653; do
+  nc -z -w 2 ${t%:*} ${t#*:} &amp;&amp; echo "$t OTVOREN" || echo "$t BLOKIRAN"; done
+ping -c 2 -W 2 10.10.10.11 | grep loss</code></pre></li>
+</ol>
+<div class="q"><strong>Pitanje.</strong> Zašto samo dva slice-a daju stotine flow-ova?</div>
+<!--resenje-->
+<img src="img/matrix.png" alt="Access matrix" data-scale="0.5"/>
+<p class="caption">Slika. Access matrix za mgmt, staff i guest.</p>
+<img src="img/preview.png" alt="Preview JSON" data-scale="0.5"/>
+<p class="caption">Slika. Preview JSON: meter-i i flow-ovi koje Flowdeck pravi iz slice-ova.</p>
+<img src="img/slices-saved.png" alt="Slices saved" data-scale="0.46"/>
+<p class="caption">Slika. Sačuvani slice-ovi i Live status pre Sync-a.</p>
+<!--out:staff1-->
+<!--out:guest1-->
+<!--out:guest-ping-staff-->
+<p><strong>Odgovor.</strong> „Internet osim privatnih mreža“ (<code>except</code>) ne može da se napiše jednim match poljem: Flowdeck <code>0.0.0.0/0</code> bez tri privatna opsega razlaže na više desetina CIDR-ova, i to za svaku uslugu i port, pa još jednom za povratni smer (reply flow-ovi). Switch to obrađuje bez problema, a čovek uređuje samo dva reda slice-a.</p>

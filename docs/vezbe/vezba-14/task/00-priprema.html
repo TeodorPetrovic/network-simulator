@@ -1,0 +1,95 @@
+<p>Mreža jedne firme: dva access switch-a (OVS-ACC1, OVS-ACC2) za korisnike, OVS-CORE koji ih spaja sa serverskom zonom (WEB, DB, NVR – snimač kamera, PBX – telefonska centrala), čvor EXT koji glumi internet i čvor FLOWDECK (OpenFlow controller). Na početku svako vidi svakoga. Cilj je da svaka klasa korisnika dobije svoj <em>network slice</em>: ko sme šta, koliko brzo i sa kojom oznakom. Pravila se zadaju u Flowdeck web interfejsu; u konzolama se samo lepe gotovi blokovi i kratke provere (copy-paste).</p>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 480" width="1000" height="480" style="max-width:100%;height:auto;max-height:3.4in" font-family="DejaVu Sans, sans-serif" font-size="12">
+  <g fill="#dce6f1" stroke="#555">
+    <rect x="10" y="20" width="110" height="40" rx="4"/>
+    <rect x="10" y="80" width="110" height="40" rx="4"/>
+    <rect x="10" y="140" width="110" height="40" rx="4"/>
+    <rect x="10" y="300" width="110" height="40" rx="4"/>
+    <rect x="10" y="360" width="110" height="40" rx="4"/>
+    <rect x="10" y="420" width="110" height="40" rx="4"/>
+    <rect x="720" y="20" width="110" height="40" rx="4"/>
+    <rect x="720" y="80" width="110" height="40" rx="4"/>
+    <rect x="720" y="140" width="110" height="40" rx="4"/>
+    <rect x="720" y="200" width="110" height="40" rx="4"/>
+    <rect x="720" y="330" width="110" height="40" rx="4"/>
+    <rect x="450" y="400" width="110" height="44" rx="4"/>
+  </g>
+  <g fill="#fff3cd" stroke="#555">
+    <rect x="230" y="60" width="100" height="100" rx="6"/>
+    <rect x="230" y="310" width="100" height="100" rx="6"/>
+    <rect x="450" y="170" width="110" height="150" rx="6"/>
+  </g>
+  <g fill="none" stroke="#555" stroke-width="2">
+    <line x1="120" y1="40" x2="230" y2="80"/>
+    <line x1="120" y1="100" x2="230" y2="110"/>
+    <line x1="120" y1="160" x2="230" y2="140"/>
+    <line x1="120" y1="320" x2="230" y2="340"/>
+    <line x1="120" y1="380" x2="230" y2="360"/>
+    <line x1="120" y1="440" x2="230" y2="385"/>
+    <line x1="330" y1="110" x2="450" y2="205"/>
+    <line x1="330" y1="360" x2="450" y2="285"/>
+    <line x1="560" y1="190" x2="720" y2="40"/>
+    <line x1="560" y1="215" x2="720" y2="100"/>
+    <line x1="560" y1="245" x2="720" y2="160"/>
+    <line x1="560" y1="270" x2="720" y2="220"/>
+    <line x1="560" y1="300" x2="720" y2="350"/>
+    <line x1="505" y1="400" x2="505" y2="320"/>
+  </g>
+  <g text-anchor="middle" font-weight="bold">
+    <text x="65" y="45">ADMIN</text><text x="65" y="105">STAFF1</text><text x="65" y="165">GUEST1</text>
+    <text x="65" y="325">STAFF2</text><text x="65" y="385">IOT-CAM1</text><text x="65" y="445">PHONE1</text>
+    <text x="280" y="105">OVS-ACC1</text><text x="280" y="355">OVS-ACC2</text><text x="505" y="250">OVS-CORE</text>
+    <text x="775" y="45">WEB</text><text x="775" y="105">DB</text><text x="775" y="165">NVR</text><text x="775" y="225">PBX</text>
+    <text x="775" y="355">EXT (internet)</text><text x="505" y="426">FLOWDECK</text>
+  </g>
+  <g text-anchor="middle" font-size="10.5">
+    <text x="65" y="57">10.10.99.10</text><text x="65" y="117">10.10.10.11</text><text x="65" y="177">10.10.20.11</text>
+    <text x="65" y="337">10.10.10.12</text><text x="65" y="397">10.10.30.11</text><text x="65" y="457">10.10.40.11</text>
+    <text x="280" y="125">.251</text><text x="280" y="375">.252</text><text x="505" y="270">.253</text>
+    <text x="775" y="57">10.10.50.21</text><text x="775" y="117">10.10.50.31</text><text x="775" y="177">10.10.50.41</text>
+    <text x="775" y="237">10.10.50.51</text><text x="775" y="367">203.0.113.10</text><text x="505" y="440">10.10.99.2</text>
+  </g>
+  <g font-size="10.5" fill="#aa0000">
+    <text x="124" y="62">eth1</text><text x="124" y="98">eth2</text><text x="124" y="178">eth3</text>
+    <text x="124" y="318">eth1</text><text x="124" y="376">eth2</text><text x="124" y="428">eth3</text>
+    <text x="334" y="106">eth0</text><text x="334" y="356">eth0</text>
+    <text x="408" y="200">eth0</text><text x="408" y="294">eth1</text>
+    <text x="564" y="184">eth3</text><text x="564" y="212">eth4</text><text x="564" y="244">eth5</text>
+    <text x="564" y="272">eth6</text><text x="564" y="316">eth7</text><text x="512" y="338">eth2</text>
+  </g>
+</svg>
+<p class="caption">Slika. Topologija; crvene oznake su portovi switch-eva.</p>
+<table>
+<tr><th>Klasa</th><th>Mreža</th><th>Čvorovi</th></tr>
+<tr><td>MGMT (upravljanje)</td><td>10.10.99.0/24</td><td>ADMIN .10, FLOWDECK .2, OVS-ACC1 .251, OVS-ACC2 .252, OVS-CORE .253</td></tr>
+<tr><td>STAFF (zaposleni)</td><td>10.10.10.0/24</td><td>STAFF1 .11 (ACC1), STAFF2 .12 (ACC2)</td></tr>
+<tr><td>GUEST (gosti)</td><td>10.10.20.0/24</td><td>GUEST1 .11 (ACC1)</td></tr>
+<tr><td>IOT (kamere)</td><td>10.10.30.0/24</td><td>IOT-CAM1 .11 (ACC2)</td></tr>
+<tr><td>VOICE (IP telefoni)</td><td>10.10.40.0/24</td><td>PHONE1 .11 (ACC2)</td></tr>
+<tr><td>Serveri</td><td>10.10.50.0/24</td><td>WEB .21 (80, 22, 443, udp 161), DB .31 (5432, 22), NVR .41 (80, 554), PBX .51 (udp 5060, 10000)</td></tr>
+<tr><td>Internet</td><td>203.0.113.0/24</td><td>EXT .10 (80, 443, udp 53)</td></tr>
+</table>
+<p>Svi interni hostovi imaju masku /16, nema VLAN-ova ni router-a. Servisi na 443 i 554 su iperf3 serveri, pa se na njima meri brzina.</p>
+
+<h3>Tražena politika</h3>
+<table>
+<tr><th>Slice</th><th>Sme da dohvati</th><th>Brzina / DSCP</th><th>Priority</th></tr>
+<tr><td>mgmt</td><td>serveri: SSH 22, HTTPS 443, SNMP udp 161; switch-evi i Flowdeck: TCP 22, 6640, 6641, 6653; ping unutar 10.10.0.0/16</td><td>DSCP 48</td><td>300</td></tr>
+<tr><td>staff</td><td>WEB 80 i 443, DB 5432, internet</td><td>50000 kbit/s</td><td>200</td></tr>
+<tr><td>guest</td><td>samo internet: web 80/443 i DNS udp 53</td><td>4096 kbit/s, burst 512</td><td>100</td></tr>
+<tr><td>iot</td><td>samo NVR: TCP 554 i 80</td><td>512 kbit/s</td><td>150</td></tr>
+<tr><td>voice</td><td>samo PBX: udp 5060 i 10000</td><td>2000 kbit/s, burst 200, DSCP 46</td><td>400</td></tr>
+</table>
+<p>Sve što slice ne dozvoljava odbacuje se (<em>default deny</em>). Politika se postavlja na oba access switch-a; OVS-CORE ostaje običan L2 switch.</p>
+
+<h2>Priprema – GNS3 projekat i switch-evi</h2>
+<ol>
+<li>U GNS3: <span class="ui">File → Import portable project</span> → <code>Vezba-14.gns3project</code> (slike <code>masofino/flowdeck:0.2.0</code>, <code>masofino/lab-host:1.0</code>, <code>gns3/openvswitch</code> preuzimaju se same). Kliknite <span class="ui">Start all</span>. Mreža je stablo, pa nema petlje.</li>
+<li>Dvoklik na FLOWDECK otvara web interfejs. <span class="ui">Settings</span> → isključite <span class="ui">Scan the network automatically</span>.</li>
+<li>Otvorite konzole OVS-ACC1, OVS-ACC2 i OVS-CORE i u svaku nalepite <em>ceo sadržaj</em> datoteke sa imenom tog switch-a iz foldera <code>komande</code> (paket <code>vezba-14-zadatak.zip</code>; kopirajte iz datoteke, ne iz PDF-a). Restartovan switch traži isti blok ponovo.</li>
+</ol>
+<!--blok:OVS-ACC1-->
+<!--blok:OVS-ACC2-->
+<!--blok:OVS-CORE-->
+<!--resenje-->
+<p>Posle lepljenja <code>ovs-vsctl show</code> na kraju bloka pokazuje bridge <code>main-net</code>, <code>Manager "ptcp:6640"</code> i <code>Controller "ptcp:6653"</code>.</p>

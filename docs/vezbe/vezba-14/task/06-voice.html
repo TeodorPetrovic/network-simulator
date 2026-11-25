@@ -1,0 +1,49 @@
+<h2>Zadatak 6 – IOT i VOICE, DSCP, JSON na drugi switch</h2>
+<ol>
+<li><span class="ui">Slices</span> (OVS-ACC1) → <span class="ui">Presets → IOT</span> i <span class="ui">Presets → VOICE</span>. Kod <code>voice</code> <span class="ui">⋯ → Edit</span>: <span class="ui">Dest CIDR</span> obe usluge <code>10.10.50.51</code>, <span class="ui">Ports</span> usluge rtp <code>10000</code>, <span class="ui">Max rate (kbps)</span> <code>2000</code>, <span class="ui">Burst</span> <code>200</code> → <span class="ui">Save slice</span>.</li>
+<li>Pogledajte <span class="ui">Access matrix</span>, zatim <span class="ui">Save</span> → <code>OVS-ACC1</code> → <span class="ui">Drift → Sync now</span> → <span class="ui">Confirm</span>.</li>
+<li><code>OVS-ACC1</code> → <span class="ui">Flows → Import / Export → Export JSON</span>. Datoteka <code>OVS-ACC1-openflow.json</code> je vaš rezultat; pronađite u njoj niz <code>slices</code>.</li>
+<li>Telefon i kamera su na OVS-ACC2, koji još nema slice-ove. Izmerite stanje <em>pre</em>: na PBX-u pokrenite tcpdump, pa za nekoliko sekundi na PHONE1 pošaljite tri „poziva“.
+<pre data-cmd="PBX"><code>timeout 20 tcpdump -lni eth0 -v -c 3 udp port 5060 2&gt;/dev/null | grep -o 'tos 0x[0-9a-f]*'</code></pre>
+<pre data-cmd="PHONE1"><code>for i in 1 2 3; do echo INVITE | nc -u -w 1 10.10.50.51 5060; sleep 1; done</code></pre>
+<pre data-cmd="IOT-CAM1"><code>iperf3 -c 10.10.50.41 -p 554 -t 5 -f m | tail -4</code></pre></li>
+<li><code>OVS-ACC2</code> → <span class="ui">Flows → Import / Export → Import JSON</span>: datoteka <code>slices-za-acc2.json</code> (svih pet slice-ova), Mode <span class="ui">Replace</span>, <span class="ui">Apply to switch immediately</span> ostaje <strong>isključeno</strong> → <span class="ui">Import</span> (po potrebi pomerite sadržaj prozora naniže).</li>
+<li><code>OVS-ACC2</code> → <span class="ui">Drift</span> → <span class="ui">Sync now</span> (rollback 60) → <span class="ui">Confirm</span>.</li>
+<li>Provere <em>posle</em>: ponovite tcpdump i „pozive“, <code>iperf3</code> sa kamere, pa:
+<pre data-cmd="IOT-CAM1"><code>for t in 10.10.50.41:554 10.10.50.41:80 10.10.50.21:80 203.0.113.10:80 10.10.99.253:6653; do
+  nc -z -w 2 ${t%:*} ${t#*:} &amp;&amp; echo "$t OTVOREN" || echo "$t BLOKIRAN"; done</code></pre>
+<pre data-cmd="PHONE1"><code>for t in 10.10.50.21:80 203.0.113.10:80 10.10.99.253:6653; do
+  nc -z -w 2 ${t%:*} ${t#*:} &amp;&amp; echo "$t OTVOREN" || echo "$t BLOKIRAN"; done</code></pre>
+<pre data-cmd="STAFF2"><code>for t in 10.10.50.21:80 10.10.50.31:5432 203.0.113.10:80 10.10.50.21:22 10.10.50.41:80; do
+  nc -z -w 2 ${t%:*} ${t#*:} &amp;&amp; echo "$t OTVOREN" || echo "$t BLOKIRAN"; done</code></pre></li>
+<li><code>OVS-ACC2</code> → <span class="ui">Trace</span>: Input port <code>eth2</code>, <span class="ui">HTTP :80</span>, nw_src <code>10.10.30.11</code>, nw_dst <code>10.10.50.41</code>, tp_dst <code>554</code> → <span class="ui">Run trace</span>. Zatim Input port <code>eth3</code>, nw_src <code>10.10.40.11</code>, nw_dst <code>10.10.50.21</code>, tp_dst <code>80</code>. Na kraju <span class="ui">Slices</span> (OVS-ACC2) → Live status.</li>
+</ol>
+<div class="q"><strong>Pitanje.</strong> Šta znači <code>tos 0xb8</code> i zašto ga postavlja access switch?</div>
+<!--resenje-->
+<img src="img/voice-edit.png" alt="Edit voice" data-scale="0.5"/>
+<p class="caption">Slika. Izmenjen slice voice.</p>
+<img src="img/slices-five.png" alt="Five slices" data-scale="0.46"/>
+<p class="caption">Slika. Pet slice-ova na OVS-ACC1 (iot i voice još nisu sačuvani).</p>
+<img src="img/matrix-all.png" alt="Matrix of all slices" data-scale="0.46"/>
+<p class="caption">Slika. Access matrix svih pet slice-ova.</p>
+<p>Sadržaj izvezene datoteke (skraćeno):</p>
+<!--out:export-counts-->
+<div class="note">Flowdeck 0.2.0 ne može ponovo da uveze sopstveni izvoz ako slice upisuje DSCP (poruka <code>actions[1].value: contains invalid characters</code>). Zato se na OVS-ACC2 uvozi datoteka koja sadrži samo table-miss flow i niz <code>slices</code>; flow-ove i meter-e Flowdeck pravi pri uvozu. Prozor za uvoz zato najavljuje samo 1 flow.</div>
+<!--out:dscp-before-->
+<!--out:iperf-iot-before-->
+<img src="img/import-acc2.png" alt="Import on ACC2" data-scale="0.55"/>
+<p class="caption">Slika. Uvoz u režimu Replace, bez primene na switch.</p>
+<img src="img/drift-acc2.png" alt="Drift on ACC2" data-scale="0.46"/>
+<p class="caption">Slika. Pre Sync-a svi flow-ovi i meter-i fale na OVS-ACC2.</p>
+<!--out:dscp-after-->
+<!--out:iperf-iot-->
+<!--out:iot-->
+<!--out:phone-->
+<!--out:staff2-->
+<img src="img/trace-iot.png" alt="Trace camera" data-scale="0.5"/>
+<p class="caption">Slika. Kamera → NVR: meter, zatim NORMAL (bez MAC adrese NORMAL radi flooding; presuda „other“).</p>
+<img src="img/trace-phone.png" alt="Trace phone" data-scale="0.5"/>
+<p class="caption">Slika. Telefon → WEB: default flow slice-a voice (priority 399), drop.</p>
+<img src="img/live-status-acc2.png" alt="Live status ACC2" data-scale="0.46"/>
+<p class="caption">Slika. Live status na OVS-ACC2: drops kod iot.</p>
+<p><strong>Odgovor.</strong> <code>tos</code> je ceo bajt u IP zaglavlju, a DSCP su njegovih gornjih šest bita: 46 × 4 = 184 = <code>0xb8</code> (klasa EF, glas). Oznaka se postavlja na ulazu u mrežu, da bi uređaji dalje na putu mogli da daju prednost bez ponovnog prepoznavanja saobraćaja, i da korisnik ne bi sam birao svoju klasu.</p>

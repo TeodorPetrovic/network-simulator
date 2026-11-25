@@ -1,0 +1,22 @@
+<h2>Zadatak 7 – loše promene: auto-rollback i upozorenje</h2>
+<p>Dva neispravna fajla stigla su od kolege. Uvoze se na OVS-ACC2, uvek <span class="ui">Replace</span> i <strong>bez</strong> primene na switch.</p>
+<ol>
+<li><span class="ui">Import JSON</span>: <code>bad-staff-no-web.json</code>. <span class="ui">Drift → Sync now</span>, <span class="ui">Rollback seconds</span> <code>45</code> → <span class="ui">Sync now</span>. <strong>Ne</strong> klikajte Confirm. Odmah proverite:
+<pre data-cmd="STAFF2"><code>for t in 10.10.50.21:80 10.10.50.31:5432 203.0.113.10:80 10.10.50.21:22 10.10.50.41:80; do
+  nc -z -w 2 ${t%:*} ${t#*:} &amp;&amp; echo "$t OTVOREN" || echo "$t BLOKIRAN"; done</code></pre></li>
+<li>Sačekajte da rok istekne, ponovite proveru i pogledajte <span class="ui">Drift</span>.</li>
+<li>Vratite ispravan desired state: uvezite <code>slices-za-acc2.json</code> (Replace). Drift mora biti 0.</li>
+<li>Uvezite <code>bad-mgmt-no-switches.json</code> → <span class="ui">Drift → Sync now → Sync now</span>. Pročitajte upozorenje i kliknite <span class="ui">Cancel</span>. <strong>Ne potvrđujte ga.</strong></li>
+<li>Ponovo uvezite <code>slices-za-acc2.json</code> (Replace) i proverite Drift.</li>
+</ol>
+<div class="q"><strong>Pitanje.</strong> Zašto je u prvom slučaju dovoljan auto-rollback, a u drugom je neophodno upozorenje pre Sync-a?</div>
+<!--resenje-->
+<img src="img/bad-staff-countdown.png" alt="Countdown" data-scale="0.5"/>
+<p class="caption">Slika. Sync lošeg fajla sa odbrojavanjem.</p>
+<!--out:bad-staff-during-->
+<!--out:bad-staff-after-->
+<img src="img/bad-staff-drift.png" alt="Drift after rollback" data-scale="0.42"/>
+<p class="caption">Slika. Posle rollback-a switch radi po starom, a desired state je i dalje loš, pa Drift pokazuje razliku.</p>
+<img src="img/bad-mgmt-warning.png" alt="Warning for bad mgmt file" data-scale="0.55"/>
+<p class="caption">Slika. Drugi fajl: management_path_blocked, Sync anyway je dostupan tek uz izričitu potvrdu.</p>
+<p><strong>Odgovor.</strong> Prva greška pogađa korisnike, a veza Flowdeck → switch ostaje, pa Flowdeck posle isteka roka može da vrati staro stanje. Druga greška preseca upravo tu vezu: rollback ne bi stigao do switch-a, pa jedina zaštita postoji pre primene. Rollback vraća switch, ali ne i desired state – njega popravlja ispravan uvoz.</p>

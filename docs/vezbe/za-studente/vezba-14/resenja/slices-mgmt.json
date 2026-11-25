@@ -1,0 +1,70 @@
+{
+  "format": "flowdeck/v1",
+  "flows": [
+    {
+      "table": 0,
+      "priority": 0,
+      "match": {},
+      "actions": [
+        {
+          "type": "normal"
+        }
+      ]
+    }
+  ],
+  "slices": [
+    {
+      "name": "mgmt",
+      "description": "Admins reach switch and server management only",
+      "priority": 300,
+      "sources": {
+        "ip_src": [
+          "10.10.99.0/24"
+        ]
+      },
+      "services": [
+        {
+          "name": "ssh",
+          "ip_dst": "10.10.50.0/24",
+          "proto": "tcp",
+          "ports": [
+            22
+          ]
+        },
+        {
+          "name": "https",
+          "ip_dst": "10.10.50.0/24",
+          "proto": "tcp",
+          "ports": [
+            443
+          ]
+        },
+        {
+          "name": "snmp",
+          "ip_dst": "10.10.50.0/24",
+          "proto": "udp",
+          "ports": [
+            161
+          ]
+        },
+        {
+          "name": "switches",
+          "ip_dst": "10.10.99.0/24",
+          "proto": "tcp",
+          "ports": [
+            22,
+            6640,
+            6641,
+            6653
+          ]
+        },
+        {
+          "name": "ping",
+          "ip_dst": "10.10.0.0/16",
+          "proto": "icmp"
+        }
+      ],
+      "dscp_mark": 48
+    }
+  ]
+}
