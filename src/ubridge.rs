@@ -23,7 +23,7 @@ pub use common::{docker_adapter_veth_names, host_interface_exists, is_legacy_lin
 
 pub(super) use common::*;
 
-pub(super) const COMMAND_TIMEOUT: Duration = Duration::from_secs(5);
+pub(super) const COMMAND_TIMEOUT: Duration = Duration::from_secs(30);
 pub(super) const START_TIMEOUT: Duration = Duration::from_secs(5);
 pub(super) const MAX_REPLY_BYTES: usize = 256 * 1024;
 
