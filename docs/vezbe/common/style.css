@@ -38,8 +38,7 @@ h2 { font-size: 13.5pt; border-bottom-width: 1.5px; padding-bottom: 3px; margin:
 .reshead { font-weight: bold; color: #1f4e79; margin: 0 0 8px; break-after: avoid; }
 pre.out { break-inside: avoid; white-space: pre-wrap; }
 pre[data-cmd] { break-inside: avoid; }
-pre.blok { white-space: pre-wrap; overflow-wrap: anywhere; break-inside: auto; }
-pre.blok .ln { display: block; padding-left: 2ch; text-indent: -2ch; margin-bottom: 2px; }
+pre.blok { white-space: pre; break-inside: avoid; }
 p.blokname { margin: 8px 0 3px; font-size: 9.5pt; text-align: left; break-after: avoid; }
 img { max-height: 6.4in; border: 1px solid #ccc; border-radius: 4px; }
 .ui { font-weight: bold; white-space: nowrap; }
