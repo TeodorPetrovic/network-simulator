@@ -28,7 +28,7 @@
 <p class="caption">Slika. Access matrix svih pet slice-ova.</p>
 <p>Sadržaj izvezene datoteke (skraćeno):</p>
 <!--out:export-counts-->
-<div class="note">Flowdeck 0.2.0 ne može ponovo da uveze sopstveni izvoz ako slice upisuje DSCP (poruka <code>actions[1].value: contains invalid characters</code>). Zato se na OVS-ACC2 uvozi datoteka koja sadrži samo table-miss flow i niz <code>slices</code>; flow-ove i meter-e Flowdeck pravi pri uvozu. Prozor za uvoz zato najavljuje samo 1 flow.</div>
+<div class="note">Na OVS-ACC2 se uvozi datoteka koja sadrži samo table-miss flow i niz <code>slices</code>; flow-ove i meter-e Flowdeck pravi pri uvozu. Prozor za uvoz zato najavljuje samo 1 flow.</div>
 <!--out:dscp-before-->
 <!--out:iperf-iot-before-->
 <img src="img/import-acc2.png" alt="Import on ACC2" data-scale="0.55"/>

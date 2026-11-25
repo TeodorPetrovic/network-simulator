@@ -19,7 +19,7 @@ Nothing to build and nothing to type: import the project, then paste the blocks 
 - A **restarted switch** loses its management address, the OVSDB listener setup and the relay: paste its block again.
 - Vežba 12: do not unblock the OVS2–OVS3 cable before all three switches run RSTP (the pasted blocks enable it), otherwise the loop causes a broadcast storm. GNS3 (2.2 and 3.x) ignores a link's saved *suspended* state on project open, which is why the cable is blocked with a *frequency drop* filter instead. A project imported from an older file has the cable active: suspend it **before** Start all.
 - Flowdeck scans its own network automatically every 60 s (on by default), so switches appear by themselves unless *Settings → Scan the network automatically* is turned off. Both exercises turn it off first.
-- Flowdeck 0.2.0 limits the exercises work around: switch *Edit* cannot save (no rename); changing the field of a flow-editor match row keeps an extra empty row (remove it with ✕); the slice switch *Allow ICMP / ND* leaves permanent drift (use an ICMP service instead); an exported bundle with DSCP marking cannot be imported back; *Save & Sync* and import with *Apply* skip the safety warnings and the rollback.
+- Flowdeck limit the exercises work around: *Save & Sync* and import with *Apply* skip the safety warnings and the rollback.
 - Every block sets MTU 1500. Some uBridge versions create node interfaces with MTU 65521, and then TCP transfers stall.
 - Management addresses: Vežba 12 switches `10.0.0.251–253`, FLOWDECK `10.0.0.2`; Vežba 14 switches `10.10.99.251–253`, FLOWDECK `10.10.99.2`.
 
@@ -28,7 +28,7 @@ Nothing to build and nothing to type: import the project, then paste the blocks 
 | File | What it is |
 |------|------------|
 | `Vezba-12.gns3project`, `Vezba-14.gns3project` | Portable projects (GNS3 2.2 format, also opens in 3.x) |
-| `flowdeck.gns3a` | Appliance: `masofino/flowdeck:0.2.0` (web UI on HTTP console :3095, `/data` volume) |
+| `flowdeck.gns3a` | Appliance: `masofino/flowdeck:0.2.1` (web UI on HTTP console :3095, `/data` volume) |
 | `lab-host.gns3a` | Appliance: `masofino/lab-host:1.0` (Alpine shell with ip, curl, nc, iperf3, tcpdump, httpd, socat) |
 | `komande/<exercise>/<NODE>.sh` | One paste block per node |
 | `test/run-gns3-test.py` | Imports a project into a running gns3-server, pastes the blocks and checks Flowdeck and TCP |

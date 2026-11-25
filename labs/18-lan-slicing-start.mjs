@@ -12,7 +12,7 @@ export const readme = `Lab 18 – network slicing of an enterprise LAN, Flowdeck
 Background: docs/lan-slicing.md. Exercise (Vežba 14): docs/vezbe/vezba-14/.
 
 What is already done
-- OVS-ACC1 (4 adapters), OVS-ACC2 (4) and OVS-CORE (8) from openvswitch.gns3a. FLOWDECK (masofino/flowdeck:0.2.0, HTTP :3095, /data volume) at 10.10.99.2/16 on CORE eth2.
+- OVS-ACC1 (4 adapters), OVS-ACC2 (4) and OVS-CORE (8) from openvswitch.gns3a. FLOWDECK (masofino/flowdeck:0.2.1, HTTP :3095, /data volume) at 10.10.99.2/16 on CORE eth2.
 - Linux hosts masofino/lab-host:1.0 (console is a shell), all on ONE flat L2 network with a /16 mask (no VLANs, no router), one /24 per user class:
   MGMT 10.10.99.0/24 (ADMIN .10, FLOWDECK .2, switch management .251/.252/.253)
   STAFF 10.10.10.0/24 (STAFF1 .11, STAFF2 .12)   GUEST 10.10.20.0/24 (GUEST1 .11)
