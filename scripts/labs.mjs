@@ -3,6 +3,7 @@
 //   bun scripts/labs.mjs list
 //   bun scripts/labs.mjs deploy <id|all> [--server URL] [--user admin --password-file data/initial-admin-password.txt] [--start]
 //   bun scripts/labs.mjs verify <id|all>      (isolated throw-away controller, never touches your data)
+//   bun scripts/labs.mjs gns3                 (portable GNS3 projects for labs that set gns3File, into docs/vezbe/gns3)
 import { readdirSync, readFileSync, mkdtempSync, rmSync, existsSync } from "node:fs";
 import { join, resolve, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -142,13 +143,28 @@ async function verifyArchive(def, file) {
   return results;
 }
 
+/** Rewrite project.gns3 inside an archive with the given node name -> symbol map. */
+const SET_SYMBOLS = `
+import json, sys, zipfile
+path, symbols = sys.argv[1], json.loads(sys.argv[2])
+with zipfile.ZipFile(path) as z: files = [(i, z.read(i)) for i in z.infolist()]
+with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
+    for info, data in files:
+        if info.filename == "project.gns3":
+            project = json.loads(data)
+            for node in project["topology"]["nodes"]:
+                node["symbol"] = symbols.get(node["name"], node["symbol"])
+            data = json.dumps(project, indent=2).encode()
+        z.writestr(info, data)
+`;
+
 async function main() {
   const labs = await loadLabs();
   if (command === "list" || !command) {
     for (const lab of labs) console.log(`${lab.id.padEnd(24)} ${lab.title}\n${" ".repeat(25)}${lab.summary}`);
     return;
   }
-  const chosen = pick(labs, args[0]);
+  const chosen = command === "gns3" ? labs : pick(labs, args[0]);
   if (!chosen.length) throw new Error(`no lab matches ${args[0]}`);
   if (command === "deploy") {
     const server = flag("server", "http://127.0.0.1:3080");
@@ -193,6 +209,31 @@ async function main() {
     }
     console.log(failed ? `\n${failed} package(s) failed` : "\nall packages built and verified after import");
     process.exit(failed ? 1 : 0);
+  }
+  if (command === "gns3") {
+    const outDir = join(root, "docs/vezbe/gns3");
+    for (const def of labs.filter((l) => l.gns3File && (!args[0] || pick(labs, args[0]).includes(l)))) {
+      ensureImages(def);
+      const server = await isolatedServer();
+      const lab = new Lab(client(server.base), def.gns3File);
+      try {
+        await lab.create();
+        await def.build(lab);
+        const res = await fetch(`${server.base}/v3/projects/${lab.projectId}/export?gns3_version=2.2`);
+        if (!res.ok) throw new Error(`export failed: ${res.status} ${await res.text()}`);
+        const file = join(outDir, `${def.gns3File}.gns3project`);
+        writeFileSync(file, Buffer.from(await res.arrayBuffer()));
+        // The exporter drops per-node symbols (the node would show its template's icon); put them back.
+        await lab.refresh();
+        const symbols = Object.fromEntries([...lab.nodes.values()].filter((n) => n.symbol?.startsWith(":/")).map((n) => [n.name, n.symbol]));
+        execFileSync("python3", ["-I", "-c", SET_SYMBOLS, file, JSON.stringify(symbols)]);
+        console.log(`wrote ${file}`);
+      } finally {
+        await lab.destroyProject(lab.projectId).catch(() => {});
+        await server.stop();
+      }
+    }
+    return;
   }
   if (command === "configure") {
     // Re-open an already deployed + started lab project by name and push its base configuration.

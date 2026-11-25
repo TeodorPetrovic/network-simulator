@@ -1,0 +1,20 @@
+{
+    "appliance_id": "c62ca67a-d47d-544b-aff6-454b2dc80e63",
+    "name": "Lab Host",
+    "category": "guest",
+    "description": "Linux lab host (Alpine) with ip, ping, curl, nc, iperf3, tcpdump, httpd, socat. Nothing is configured or started automatically.",
+    "vendor_name": "masofino",
+    "vendor_url": "https://hub.docker.com/u/masofino",
+    "product_name": "Lab Host",
+    "registry_version": 4,
+    "status": "experimental",
+    "maintainer": "masofino",
+    "maintainer_email": "masofino@users.noreply.github.com",
+    "usage": "The console is a shell. Set addresses there (or Configure > Edit network configuration) and start services as needed.",
+    "symbol": "linux_guest.svg",
+    "docker": {
+        "adapters": 1,
+        "image": "masofino/lab-host:1.0",
+        "console_type": "telnet"
+    }
+}

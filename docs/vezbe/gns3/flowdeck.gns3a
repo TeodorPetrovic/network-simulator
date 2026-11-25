@@ -1,0 +1,25 @@
+{
+    "appliance_id": "b47699a2-5c89-5703-803b-f6f378e4b363",
+    "name": "Flowdeck",
+    "category": "guest",
+    "description": "Flowdeck: web SDN/OpenFlow controller for Open vSwitch nodes. Manages switches over the network (OVSDB tcp:6640, OpenFlow tcp:6653).",
+    "vendor_name": "masofino",
+    "vendor_url": "https://hub.docker.com/u/masofino",
+    "product_name": "Flowdeck",
+    "registry_version": 4,
+    "status": "experimental",
+    "maintainer": "masofino",
+    "maintainer_email": "masofino@users.noreply.github.com",
+    "usage": "Link eth0 to a switch and give it an address (Configure > Edit network configuration). Start the node and open its console: the web UI (HTTP, port 3095). The database is kept in /data.",
+    "symbol": "linux_guest.svg",
+    "docker": {
+        "adapters": 1,
+        "image": "masofino/flowdeck:0.2.0",
+        "console_type": "http",
+        "console_http_port": 3095,
+        "console_http_path": "/",
+        "extra_volumes": [
+            "/data"
+        ]
+    }
+}

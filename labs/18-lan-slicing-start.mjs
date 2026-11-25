@@ -1,26 +1,19 @@
-import { hostStart, interfaces } from "./lib.mjs";
-import { band, symbol, SYMBOLS } from "./13-spine-leaf.mjs";
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
-import { dirname, join } from "node:path";
-
-const here = dirname(fileURLToPath(import.meta.url));
-const symbolDir = join(here, "symbols");
-const HOSTS = "ns-labs/services:latest";
-
+import { band } from "./13-spine-leaf.mjs";
+import { FLOWDECK_IMAGE, HOST_IMAGE, flowdeckNode, labHost, textLines, verifyPaste } from "./komande.mjs";
 export const id = "18-lan-slicing-start";
 export const title = "Lab 18 – Network slicing of an enterprise LAN (Flowdeck)";
 export const summary = "Enterprise LAN with logical slices MGMT / STAFF / GUEST / IOT / VOICE: OVS-ACC1 + OVS-ACC2 → OVS-CORE → server area + EXT, FLOWDECK on the core. Switches start as plain NORMAL L2 (everything reaches everything).";
 export const appliances = ["openvswitch.gns3a"];
-export const needs = ["flowdeck:latest"];
-export const builds = [{ tag: "ns-labs/services:latest", context: "labs/docker/services" }];
+export const needs = [FLOWDECK_IMAGE];
+export const gns3File = "Vezba-14";
+export const builds = [{ tag: HOST_IMAGE, context: "labs/docker/lab-host" }];
 export const readme = `Lab 18 – network slicing of an enterprise LAN, Flowdeck as the OpenFlow controller.
 
 Background: docs/lan-slicing.md. Exercise (Vežba 14): docs/vezbe/vezba-14/.
 
 What is already done
-- OVS-ACC1 (4 adapters), OVS-ACC2 (4) and OVS-CORE (8) from openvswitch.gns3a. FLOWDECK from flowdeck.gns3a (HTTP :3095, /data volume) at 10.10.99.2/16 on CORE eth2.
-- Linux hosts ns-labs/services, all on ONE flat L2 network with a /16 mask (no VLANs, no router), one /24 per user class:
+- OVS-ACC1 (4 adapters), OVS-ACC2 (4) and OVS-CORE (8) from openvswitch.gns3a. FLOWDECK (masofino/flowdeck:0.2.0, HTTP :3095, /data volume) at 10.10.99.2/16 on CORE eth2.
+- Linux hosts masofino/lab-host:1.0 (console is a shell), all on ONE flat L2 network with a /16 mask (no VLANs, no router), one /24 per user class:
   MGMT 10.10.99.0/24 (ADMIN .10, FLOWDECK .2, switch management .251/.252/.253)
   STAFF 10.10.10.0/24 (STAFF1 .11, STAFF2 .12)   GUEST 10.10.20.0/24 (GUEST1 .11)
   IOT 10.10.30.0/24 (IOT-CAM1 .11)   VOICE 10.10.40.0/24 (PHONE1 .11)
@@ -33,7 +26,7 @@ Cables
 - ACC2: eth0 ↔ CORE eth1, eth1 STAFF2, eth2 IOT-CAM1, eth3 PHONE1.
 - CORE: eth2 FLOWDECK, eth3 WEB, eth4 DB, eth5 NVR, eth6 PBX, eth7 EXT.
 
-What students do (not preconfigured)
+What students do (not preconfigured; paste docs/vezbe/gns3/komande/vezba-14/OVS-*.sh into each switch console)
 The Open vSwitch appliance puts every ethN in br0. Build a main-net bridge on each switch, move the data ports onto it, set OpenFlow 1.3, fail_mode=standalone, ptcp:6640 (OVSDB) and ptcp:6653 (OpenFlow), management IPs ACC1 10.10.99.251/16, ACC2 .252, CORE .253. Until then every switch is an ordinary L2 switch (NORMAL) and every host reaches every host (the baseline).
 
 Connecting Flowdeck
@@ -45,56 +38,26 @@ Do not use "Docker container on this host" from the FLOWDECK node (no docker.soc
 Slices (docs/vezbe/vezba-14/json): enforce on the ACCESS switches (traffic between two ports of one access switch never reaches the core). Slice rules deny by default, so the MGMT slice carries an explicit management-plane service (FLOWDECK/ADMIN to the switch management IPs on tcp 22, 6640, 6653); without it Flowdeck locks itself out (use Safe Sync with rollback). Docker proof: python3 docs/vezbe/vezba-14/test/run-test.py.
 `;
 
-async function importFlowdeck(lab) {
-  const res = await fetch(`${lab.cli.base}/v3/marketplace/gns3/import/flowdeck.gns3a`, {
-    method: "POST",
-    headers: {
-      "content-type": "application/octet-stream",
-      ...(lab.cli.token ? { authorization: `Bearer ${lab.cli.token}` } : {}),
-    },
-    body: readFileSync(join(here, "appliances/flowdeck.gns3a")),
-  });
-  if (!res.ok) throw new Error(`import flowdeck.gns3a: ${res.status} ${await res.text()}`);
-  const pull = await lab.api("POST", "/docker/images/pull", { image: "flowdeck:latest" });
-  if (pull.status !== 200) throw new Error(`pull flowdeck:latest: ${JSON.stringify(pull)}`);
-}
-
-async function flowdeckNode(lab, key, { x, y, name, net }) {
-  await importFlowdeck(lab);
-  const templates = (await lab.api("GET", "/templates")).json;
-  const tpl = Array.isArray(templates)
-    ? templates.find((t) => t.name === "Flowdeck" || t.image === "flowdeck:latest")
-    : undefined;
-  if (!tpl) throw new Error("Flowdeck template missing after importing flowdeck.gns3a");
-  await lab.fromTemplate(key, tpl, { x, y, name });
-  if (net) await lab.putFile(key, "etc/network/interfaces", interfaces(net));
-}
-
-/** Fake TCP service: answers with a banner and closes (busybox nc, one listener loop per port). */
-const tcp = (port, banner) => `(while true; do printf '${banner}\\r\\n' | nc -l -p ${port} >/dev/null 2>&1; done) &`;
-const udp = (port) => `(while true; do nc -u -l -p ${port} >/dev/null 2>&1; done) &`;
-const http = (port, body) => {
-  const page = `<html><body>${body}</body></html>`;
-  return `(while true; do printf 'HTTP/1.1 200 OK\\r\\nContent-Type: text/html\\r\\nContent-Length: ${page.length}\\r\\nConnection: close\\r\\n\\r\\n${page}' | nc -l -p ${port} >/dev/null 2>&1; done) &`;
-};
-const ISP = "ip route add 203.0.113.0/24 dev eth0";
-
+// Addresses and services of every host live in docs/vezbe/gns3/komande/vezba-14/<NAME>.sh.
 const HOST_DEFS = [
-  // key, name, ip, x, y, symbol, extra start lines
-  ["admin", "ADMIN", "10.10.99.10/16", -330, -170, "server", [ISP]],
-  ["staff1", "STAFF1", "10.10.10.11/16", -330, -40, "server", [ISP]],
-  ["guest1", "GUEST1", "10.10.20.11/16", -330, 90, "server", [ISP]],
-  ["staff2", "STAFF2", "10.10.10.12/16", -330, 260, "server", [ISP]],
-  ["iot-cam1", "IOT-CAM1", "10.10.30.11/16", -330, 390, "server", [ISP]],
-  ["phone1", "PHONE1", "10.10.40.11/16", -330, 520, "server", [ISP]],
-  ["web", "WEB", "10.10.50.21/16", 330, -170, "server", [ISP, http(80, "WEB 10.10.50.21"), tcp(22, "SSH-2.0-OpenSSH WEB"), udp(161), "iperf3 -s -D -p 443", "iperf3 -s -D -p 5201"]],
-  ["db", "DB", "10.10.50.31/16", 330, -40, "server", [ISP, tcp(5432, "PG DB"), tcp(22, "SSH-2.0-OpenSSH DB"), "iperf3 -s -D -p 5201"]],
-  ["nvr", "NVR", "10.10.50.41/16", 330, 90, "server", [ISP, http(80, "NVR 10.10.50.41"), "iperf3 -s -D -p 554", "iperf3 -s -D -p 5201"]],
-  ["pbx", "PBX", "10.10.50.51/16", 330, 220, "server", [ISP, udp(5060), udp(10000), "iperf3 -s -D -p 5201"]],
+  // key, name, ip, x, y, symbol
+  ["admin", "ADMIN", "10.10.99.10/16", -330, -170, "computer"],
+  ["staff1", "STAFF1", "10.10.10.11/16", -330, -40, "computer"],
+  ["guest1", "GUEST1", "10.10.20.11/16", -330, 90, "computer"],
+  ["staff2", "STAFF2", "10.10.10.12/16", -330, 260, "computer"],
+  ["iot-cam1", "IOT-CAM1", "10.10.30.11/16", -330, 390, "computer"],
+  ["phone1", "PHONE1", "10.10.40.11/16", -330, 520, "computer"],
+  ["web", "WEB", "10.10.50.21/16", 330, -170, "server"],
+  ["db", "DB", "10.10.50.31/16", 330, -40, "server"],
+  ["nvr", "NVR", "10.10.50.41/16", 330, 90, "server"],
+  ["pbx", "PBX", "10.10.50.51/16", 330, 220, "server"],
+  ["ext", "EXT", "203.0.113.10/24", 330, 290, "cloud"],
 ];
 
+/** GNS3 built-in icons, so the exported project looks the same in real GNS3. */
+const symbol = (lab, key, name) => lab.configure(key, { symbol: `:/symbols/${name}.svg` });
+
 export async function build(lab) {
-  for (const name of SYMBOLS) await lab.symbol(`dc-${name}.svg`, join(symbolDir, `dc-${name}.svg`));
   await band(lab, "ACCESS · ACC1", "MGMT .99.10 · STAFF .10.11 · GUEST .20.11", -420, -230, 230, 440, "#e8a33d");
   await band(lab, "ACCESS · ACC2", "STAFF .10.12 · IOT .30.11 · VOICE .40.11", -420, 215, 230, 440, "#e8a33d");
   await band(lab, "CORE", "OVS-CORE .253 · FLOWDECK .99.2", -140, -230, 380, 440, "#4f8fe8");
@@ -104,24 +67,15 @@ export async function build(lab) {
   await lab.device("ovs-acc1", "openvswitch.gns3a", { name: "OVS-ACC1", x: -150, y: -20, set: { adapters: 4 } });
   await lab.device("ovs-acc2", "openvswitch.gns3a", { name: "OVS-ACC2", x: -150, y: 390, set: { adapters: 4 } });
   await lab.device("ovs-core", "openvswitch.gns3a", { name: "OVS-CORE", x: 60, y: 100, set: { adapters: 8 } });
-  for (const key of ["ovs-acc1", "ovs-acc2", "ovs-core"]) await symbol(lab, key, "ethernet_switch");
+  for (const key of ["ovs-acc1", "ovs-acc2", "ovs-core"]) await symbol(lab, key, "multilayer_switch");
 
-  await flowdeckNode(lab, "flowdeck", { name: "FLOWDECK", x: -80, y: 250, net: { eth0: { ip: "10.10.99.2/16" } } });
+  await flowdeckNode(lab, "flowdeck", { name: "FLOWDECK", x: -80, y: 250, ip: "10.10.99.2/16" });
+  await symbol(lab, "flowdeck", "server");
 
-  for (const [key, name, ip, x, y, sym, extra] of HOST_DEFS) {
-    await lab.imageDevice(key, HOSTS, {
-      name, x, y,
-      set: { adapters: 1, start_command: hostStart({ ip, extra: extra.join("; ") }) },
-      net: { eth0: { ip } },
-    });
+  for (const [key, name, ip, x, y, sym] of HOST_DEFS) {
+    await labHost(lab, key, { exercise: "vezba-14", name, ip, x, y });
     await symbol(lab, key, sym);
   }
-  const extStart = hostStart({
-    ip: "203.0.113.10/24",
-    extra: ["ip route add 10.10.0.0/16 dev eth0", http(80, "INTERNET (EXT)"), "iperf3 -s -D -p 443", udp(53), "iperf3 -s -D -p 5201"].join("; "),
-  });
-  await lab.imageDevice("ext", HOSTS, { name: "EXT", x: 330, y: 290, set: { adapters: 1, start_command: extStart }, net: { eth0: { ip: "203.0.113.10/24" } } });
-  await symbol(lab, "ext", "cloud");
 
   await lab.link(["ovs-acc1", 0], ["ovs-core", 0]);
   await lab.link(["ovs-acc2", 0], ["ovs-core", 1]);
@@ -138,17 +92,12 @@ export async function build(lab) {
   await lab.link(["pbx", 0], ["ovs-core", 6]);
   await lab.link(["ext", 0], ["ovs-core", 7]);
 
-  const lines = [
+  await textLines(lab, [
     "Lab 18 – LAN slicing (start: NORMAL, no OpenFlow policy, flat L2 /16)",
     "MGMT 10.10.99.0/24 · STAFF .10 · GUEST .20 · IOT .30 · VOICE .40 · SERVERS .50 · INTERNET 203.0.113.10",
-    "Switch management (task): ACC1 10.10.99.251 · ACC2 .252 · CORE .253 · FLOWDECK 10.10.99.2",
-    "Flowdeck: switch listens ptcp:6640/6653; Add switch Over the network, or Scan 10.10.99.0/24",
-  ];
-  const tspans = lines.map((line, i) => `<tspan x="4" dy="${i ? 16 : 0}">${line.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</tspan>`).join("");
-  await lab.api("POST", `/projects/${lab.projectId}/drawings`, {
-    x: -420, y: -290, z: 1,
-    svg: `<svg height="80" width="900"><text fill="#444" font-family="monospace" font-size="12" x="4" y="16">${tspans}</text></svg>`,
-  });
+    "Switches: paste komande/vezba-14/OVS-*.sh (ACC1 .251 · ACC2 .252 · CORE .253) · FLOWDECK 10.10.99.2",
+    "Flowdeck: Add switch Over the network (bridge main-net), or Scan 10.10.99.0/24",
+  ], -420, -300);
 
   const file = await fetch(`${lab.cli.base}/v3/projects/${lab.projectId}/files/README.md`, {
     method: "POST",
@@ -184,4 +133,24 @@ export async function verify(lab, check) {
     "every node started",
     started.length === 15 && started.every((key) => lab.node(key).status === "started"),
   );
+  const ping = (...ips) => `for h in ${ips.join(" ")}; do ping -c 2 -W 2 $h >/dev/null || exit 1; done; echo allok`;
+  const open = (pairs) => `for t in ${pairs.join(" ")}; do nc -zv -w 3 \${t%:*} \${t#*:} 2>&1; done`;
+  const iperf = (ip, port) => `iperf3 -c ${ip} -p ${port} -t 3 -f m | tail -4`;
+  const mbits = /[1-9][\d.]* Mbits\/sec.*receiver/;
+  await verifyPaste(lab, check, {
+    exercise: "vezba-14",
+    switches: [
+      { key: "ovs-acc1", name: "OVS-ACC1", ip: "10.10.99.251" },
+      { key: "ovs-acc2", name: "OVS-ACC2", ip: "10.10.99.252" },
+      { key: "ovs-core", name: "OVS-CORE", ip: "10.10.99.253" },
+    ],
+    checks: [
+      ["ADMIN pings every host and FLOWDECK", "admin", ping("10.10.10.11", "10.10.20.11", "10.10.10.12", "10.10.30.11", "10.10.40.11", "10.10.50.21", "10.10.50.31", "10.10.50.41", "10.10.50.51", "203.0.113.10", "10.10.99.2"), /allok/],
+      ["STAFF2 HTTP to WEB, NVR and EXT", "staff2", "for h in 10.10.50.21 10.10.50.41 203.0.113.10; do curl -s -m 5 http://$h/; done", /WEB 10\.10\.50\.21[\s\S]*NVR 10\.10\.50\.41[\s\S]*INTERNET \(EXT\)/],
+      ["ADMIN TCP ports open on WEB, DB, NVR and switches", "admin", open(["10.10.50.21:22", "10.10.50.21:80", "10.10.50.21:443", "10.10.50.31:22", "10.10.50.31:5432", "10.10.50.41:554", "10.10.99.251:6640", "10.10.99.253:6653"]), /^(?:[^\n]*open\n){8}$/],
+      ["STAFF1 iperf3 to NVR tcp/554", "staff1", iperf("10.10.50.41", 554), mbits],
+      ["GUEST1 iperf3 to EXT tcp/443", "guest1", iperf("203.0.113.10", 443), mbits],
+      ["IOT-CAM1 iperf3 to WEB tcp/5201", "iot-cam1", iperf("10.10.50.21", 5201), mbits],
+    ],
+  });
 }
