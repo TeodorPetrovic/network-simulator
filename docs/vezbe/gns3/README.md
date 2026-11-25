@@ -1,5 +1,8 @@
 # Vežba 12 and Vežba 14 in real GNS3
 
+> **Vežba 12:** the PDF now builds the topology by hand (with a `webterm` node for the web UI).
+> `Vezba-12.gns3project` is the older topology without webterm; the PDF no longer uses it.
+
 Nothing to build and nothing to type: import the project, then paste the blocks from `komande/`.
 
 ## Classroom steps

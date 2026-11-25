@@ -1,10 +1,12 @@
 <h2>Zadatak 6 – JSON import i export, zaštita baze</h2>
-<p>Flow-ovi, meter-i i group-ovi jednog switch-a mogu se sačuvati u JSON datoteku (<em>bundle</em>) i ponovo uvesti. Politika: tcp/5432 na DB-u sme da otvori samo WEB. Pravilo se postavlja na OVS3, na koji je DB priključen. Datoteke su u paketu <code>vezba-12-zadatak.zip</code>.</p>
+<p>Flow-ovi, meter-i i group-ovi jednog switch-a mogu se sačuvati u JSON datoteku (<em>bundle</em>) i ponovo uvesti. Politika: tcp/5432 na DB-u sme da otvori samo WEB. Pravilo se postavlja na OVS3, na koji je DB priključen. Browser radi unutar WEBTERM-a, pa JSON datoteke objavljuje WEB server.</p>
 <ol>
-<li><code>OVS3</code> → <span class="ui">Flows → Import / Export → Import JSON</span>. U <span class="ui">JSON file</span> izaberite <code>db-zastita-greska.json</code>. Pročitajte poruku o grešci i kliknite <span class="ui">Cancel</span>.</li>
+<li>U konzolu WEB nalepite blok koji pravi dve datoteke:
+<!--blok:WEB-json--></li>
+<li><code>OVS3</code> → <span class="ui">Flows → Import / Export → Import JSON</span>. U Firefox-u na WEBTERM-u otvorite u novom tabu <code>http://10.0.0.21/db-zastita-greska.txt</code>, označite sve (Ctrl+A), kopirajte (Ctrl+C) i nalepite u polje <span class="ui">Bundle</span>. Pročitajte poruku o grešci i kliknite <span class="ui">Cancel</span>.</li>
 <li>Stanje pre uvoza:
 <pre data-cmd="PC1"><code>nc -z -w 3 10.0.0.31 5432 &amp;&amp; echo OTVOREN || echo BLOKIRAN</code></pre></li>
-<li>Ponovo <span class="ui">Import JSON</span>: datoteka <code>db-zastita.json</code>, Mode <span class="ui">Replace</span>, uključite <span class="ui">Apply to switch immediately</span>, kliknite <span class="ui">Import</span>.</li>
+<li>Ponovo <span class="ui">Import JSON</span>: u polje Bundle nalepite sadržaj sa <code>http://10.0.0.21/db-zastita.txt</code>, Mode <span class="ui">Replace</span>, uključite <span class="ui">Apply to switch immediately</span>, kliknite <span class="ui">Import</span>.</li>
 <li>Pokrenite istu <code>nc</code> proveru na PC1 i na WEB-u.
 <pre data-cmd="WEB"><code>nc -z -w 3 10.0.0.31 5432 &amp;&amp; echo OTVOREN || echo BLOKIRAN</code></pre></li>
 <li>Samostalno: dodajte flow (Add flow) koji dozvoljava <em>samo</em> WEB-u (10.0.0.21) tcp/5432 ka DB-u. Proverite sa WEB-a i PC1, a sa PC1 i da ping ka DB-u radi:

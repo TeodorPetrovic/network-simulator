@@ -36,7 +36,8 @@ export async function build({ number, title, root }) {
     // The PDF must copy as a working script: no wrapped lines and no page break inside a block.
     const long = text.split('\n').find((l) => l.length > 92);
     if (long) throw new Error(`${node}.sh: paste-block line over 92 chars: ${long}`);
-    return `<p class="blokname">Datoteka <code>komande/${node}.sh</code> → konzola <strong>${node}</strong></p>\n<pre class="blok" data-cmd="${node}"><code>${esc(text)}</code></pre>`;
+    const target = node.replace(/-json$/, '');
+    return `<p class="blokname">Datoteka <code>komande/${node}.sh</code> → konzola <strong>${target}</strong></p>\n<pre class="blok" data-cmd="${target}"><code>${esc(text)}</code></pre>`;
   };
   const expand = (html) => html
     .replace(/<!--blok:([\w-]+)-->/g, (_, n) => block(n))

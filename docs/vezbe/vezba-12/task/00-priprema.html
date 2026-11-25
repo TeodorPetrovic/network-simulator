@@ -1,58 +1,102 @@
-<p>Mreža ima tri Open vSwitch switch-a u trouglu (OVS1, OVS2, OVS3), hostove PC1, PC2, WEB i DB i čvor FLOWDECK — OpenFlow controller sa web interfejsom. Skoro sve se radi klikom u Flowdeck-u. U konzolama se samo lepe gotovi blokovi i kratke provere (copy-paste).</p>
+<p>Mreža ima tri Open vSwitch switch-a u trouglu (OVS1, OVS2, OVS3), hostove PC1, PC2, WEB i DB i čvor FLOWDECK — OpenFlow controller sa web interfejsom — i čvor WEBTERM, računar sa browser-om iz kog se Flowdeck otvara. Skoro sve se radi klikom u Flowdeck-u. U konzolama se samo lepe gotovi blokovi i kratke provere (copy-paste).</p>
 
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 400" width="920" height="400" style="max-width:100%;height:auto" font-family="DejaVu Sans, sans-serif" font-size="13">
-  <g fill="#dce6f1" stroke="#555"><rect x="40" y="30" width="130" height="54" rx="4"/><rect x="40" y="160" width="130" height="54" rx="4"/><rect x="40" y="290" width="130" height="54" rx="4"/></g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 490" width="920" height="490" style="max-width:100%;height:auto" font-family="DejaVu Sans, sans-serif" font-size="13">
+  <g fill="#dce6f1" stroke="#555"><rect x="40" y="30" width="130" height="54" rx="4"/><rect x="40" y="160" width="130" height="54" rx="4"/><rect x="40" y="290" width="130" height="54" rx="4"/><rect x="40" y="420" width="130" height="54" rx="4"/></g>
   <g fill="#fff3cd" stroke="#555"><rect x="250" y="140" width="160" height="80" rx="6"/><rect x="500" y="30" width="160" height="80" rx="6"/><rect x="500" y="250" width="160" height="80" rx="6"/></g>
   <g fill="#d9ead3" stroke="#555"><rect x="740" y="40" width="140" height="54" rx="4"/><rect x="740" y="260" width="140" height="54" rx="4"/></g>
   <g fill="none" stroke="#555" stroke-width="2">
-    <line x1="170" y1="57" x2="250" y2="165"/><line x1="170" y1="187" x2="250" y2="187"/><line x1="170" y1="317" x2="250" y2="205"/>
+    <line x1="170" y1="57" x2="250" y2="165"/><line x1="170" y1="187" x2="250" y2="187"/><line x1="170" y1="317" x2="250" y2="205"/><line x1="170" y1="447" x2="300" y2="220"/><line x1="580" y1="110" x2="580" y2="250"/>
     <line x1="410" y1="160" x2="500" y2="80"/><line x1="410" y1="210" x2="500" y2="290"/>
     <line x1="660" y1="70" x2="740" y2="67"/><line x1="660" y1="290" x2="740" y2="287"/>
   </g>
-  <line x1="580" y1="110" x2="580" y2="250" stroke="#aa0000" stroke-width="2" stroke-dasharray="7 5"/>
   <g text-anchor="middle" font-weight="bold">
-    <text x="105" y="52">PC1</text><text x="105" y="182">PC2</text><text x="105" y="312">FLOWDECK</text>
+    <text x="105" y="52">PC1</text><text x="105" y="182">PC2</text><text x="105" y="312">FLOWDECK</text><text x="105" y="442">WEBTERM</text>
     <text x="330" y="176">OVS1</text><text x="580" y="66">OVS2</text><text x="580" y="286">OVS3</text>
     <text x="810" y="62">WEB</text><text x="810" y="282">DB</text>
   </g>
   <g text-anchor="middle" font-size="11">
-    <text x="105" y="70">10.0.0.11</text><text x="105" y="200">10.0.0.12</text><text x="105" y="330">10.0.0.2</text>
+    <text x="105" y="70">10.0.0.11</text><text x="105" y="200">10.0.0.12</text><text x="105" y="330">10.0.0.2</text><text x="105" y="460">10.0.0.5</text>
     <text x="330" y="196">10.0.0.251</text><text x="580" y="86">10.0.0.252</text><text x="580" y="306">10.0.0.253</text>
     <text x="810" y="80">10.0.0.21 :80</text><text x="810" y="300">10.0.0.31</text><text x="810" y="332">:5432, :5201</text>
   </g>
   <g font-size="11" fill="#aa0000">
-    <text x="180" y="100">eth0</text><text x="196" y="180">eth1</text><text x="180" y="276">eth4</text>
+    <text x="180" y="100">eth0</text><text x="196" y="180">eth1</text><text x="180" y="276">eth4</text><text x="222" y="390">eth5</text>
     <text x="418" y="112">eth2</text><text x="478" y="88">eth1</text><text x="418" y="272">eth3</text><text x="470" y="318">eth1</text>
     <text x="586" y="130">eth2</text><text x="586" y="240">eth2</text><text x="670" y="60">eth0</text><text x="670" y="306">eth0</text>
   </g>
 </svg>
-<p class="caption">Slika. Crvene oznake su portovi switch-eva. Isprekidani kabl OVS2–OVS3 je na početku blokiran.</p>
+<p class="caption">Slika. Crvene oznake su portovi switch-eva.</p>
 
 <table>
-<tr><th>Switch</th><th>eth0</th><th>eth1</th><th>eth2</th><th>eth3</th><th>eth4</th></tr>
-<tr><td>OVS1 (10.0.0.251)</td><td>PC1</td><td>PC2</td><td>OVS2</td><td>OVS3</td><td>FLOWDECK</td></tr>
-<tr><td>OVS2 (10.0.0.252)</td><td>WEB</td><td>OVS1</td><td>OVS3</td><td></td><td></td></tr>
-<tr><td>OVS3 (10.0.0.253)</td><td>DB</td><td>OVS1</td><td>OVS2</td><td></td><td></td></tr>
+<tr><th>Switch</th><th>eth0</th><th>eth1</th><th>eth2</th><th>eth3</th><th>eth4</th><th>eth5</th></tr>
+<tr><td>OVS1 (10.0.0.251)</td><td>PC1</td><td>PC2</td><td>OVS2</td><td>OVS3</td><td>FLOWDECK</td><td>WEBTERM</td></tr>
+<tr><td>OVS2 (10.0.0.252)</td><td>WEB</td><td>OVS1</td><td>OVS3</td><td></td><td></td><td></td></tr>
+<tr><td>OVS3 (10.0.0.253)</td><td>DB</td><td>OVS1</td><td>OVS2</td><td></td><td></td><td></td></tr>
 </table>
-<p>Hostovi (PC1, PC2, WEB, DB) posle starta već imaju adrese i servise: WEB sluša HTTP na tcp/80, DB sluša tcp/5432 i iperf3 na 5201.</p>
+<p>Hostovi PC1, PC2, WEB i DB dobijaju adrese i servise lepljenjem svojih blokova: WEB sluša HTTP na tcp/80, DB sluša tcp/5432 i iperf3 na 5201.</p>
 
-<h2>Priprema – GNS3 projekat i switch-evi</h2>
+<h2>Priprema – uređaji, kablovi i podešavanje</h2>
+<h3>A. Šabloni uređaja (jednom po računaru)</h3>
+<p style="text-align:left"><em>Open vSwitch</em> i <em>webterm</em> su ponuđeni GNS3 appliance-i: <span class="ui">File → New template → Install an appliance from the GNS3 server</span>. Za Flowdeck i lab host napravite Docker šablone: <span class="ui">Edit → Preferences → Docker containers → New</span>. Docker slike se preuzimaju sa Docker Hub-a.</p>
+<table>
+<tr><th>Čvorovi</th><th>Šablon / Docker slika</th><th>Adapteri</th><th>Konzola</th></tr>
+<tr><td>OVS1</td><td>Open vSwitch</td><td>najmanje 6</td><td>telnet</td></tr>
+<tr><td>OVS2, OVS3</td><td>Open vSwitch</td><td>najmanje 3</td><td>telnet</td></tr>
+<tr><td>FLOWDECK</td><td><code>masofino/flowdeck:0.2.0</code></td><td>1</td><td>http, port 3095; dodatni volumen <code>/data</code></td></tr>
+<tr><td>WEBTERM</td><td>webterm</td><td>1</td><td>vnc</td></tr>
+<tr><td>PC1, PC2, WEB, DB</td><td><code>masofino/lab-host:1.0</code></td><td>1</td><td>telnet</td></tr>
+</table>
+<h3>B. Dodavanje uređaja i kablova</h3>
 <ol>
-<li>U GNS3: <span class="ui">File → Import portable project</span> → <code>Vezba-12.gns3project</code>. Potrebne Docker slike (<code>masofino/flowdeck:0.2.0</code>, <code>masofino/lab-host:1.0</code>, <code>gns3/openvswitch</code>) preuzimaju se same ako ih nema.</li>
-<li>Kabl OVS2–OVS3 je u projektu blokiran packet filterom (na kablu stoji oznaka filtera). Ako ga vaš projekat nema blokiranog, desni klik na kabl → <span class="ui">Suspend</span>. Dok switch-evi nisu podešeni, trougao bez blokade pravi broadcast storm.</li>
+<li>Napravite nov projekat, prevucite devet čvorova na radnu površinu i preimenujte ih kao u tabeli.</li>
+<li>Povežite osam kablova:
+<table>
+<tr><th>Od</th><th>Do</th><th>Od</th><th>Do</th></tr>
+<tr><td>PC1 eth0</td><td>OVS1 eth0</td><td>FLOWDECK eth0</td><td>OVS1 eth4</td></tr>
+<tr><td>PC2 eth0</td><td>OVS1 eth1</td><td>WEBTERM eth0</td><td>OVS1 eth5</td></tr>
+<tr><td>OVS1 eth2</td><td>OVS2 eth1</td><td>WEB eth0</td><td>OVS2 eth0</td></tr>
+<tr><td>OVS1 eth3</td><td>OVS3 eth1</td><td>DB eth0</td><td>OVS3 eth0</td></tr>
+</table></li>
+<li>FLOWDECK i WEBTERM: desni klik → <span class="ui">Configure → Edit network configuration</span>, zamenite sadržaj sledećim i sačuvajte:
+<p class="blokname"><strong>FLOWDECK</strong></p>
+<pre data-cmd="FLOWDECK"><code>auto eth0
+iface eth0 inet static
+    address 10.0.0.2
+    netmask 255.255.255.0
+    up ip link set dev eth0 mtu 1500</code></pre>
+<p class="blokname"><strong>WEBTERM</strong></p>
+<pre data-cmd="WEBTERM"><code>auto eth0
+iface eth0 inet static
+    address 10.0.0.5
+    netmask 255.255.255.0
+    up ip link set dev eth0 mtu 1500</code></pre></li>
 <li>Kliknite <span class="ui">Start all</span>.</li>
-<li>Dvoklik na čvor FLOWDECK otvara web interfejs (HTTP konzola). U levom meniju <span class="ui">Settings</span> isključite prekidač <span class="ui">Scan the network automatically</span> — switch-eve ćete dodati sami.</li>
-<li>Otvorite konzole OVS1, OVS2 i OVS3. U svaku nalepite <em>ceo sadržaj</em> datoteke sa imenom tog switch-a iz foldera <code>komande</code> (iz paketa <code>vezba-12-zadatak.zip</code>; kopirati se može iz PDF-a ili iz datoteke). Blok pravi bridge <code>main-net</code>, premešta portove, uključuje RSTP, daje adresu i otvara listener-e na koje se Flowdeck javlja.</li>
+</ol>
+<h3>C. Flowdeck iz WEBTERM-a</h3>
+<ol start="5">
+<li>Dvoklik na WEBTERM otvara njegov ekran (VNC) sa Firefox-om. U adresnu liniju upišite <code>http://10.0.0.2:3095</code>.</li>
+<li>U Flowdeck-u, u levom meniju <span class="ui">Settings</span>, isključite prekidač <span class="ui">Scan the network automatically</span> — switch-eve ćete dodati sami. Sve naredne korake u web interfejsu radite u ovom browser-u.</li>
+</ol>
+<h3>D. Switch-evi, hostovi i poslednji kabl</h3>
+<ol start="7">
+<li>Otvorite konzole OVS1, OVS2 i OVS3. U svaku nalepite <em>ceo</em> blok sa imenom tog switch-a (iz PDF-a ili iz datoteke u folderu <code>komande</code>, paket <code>vezba-12-zadatak.zip</code>). Blok pravi bridge <code>main-net</code>, premešta portove, uključuje RSTP, daje adresu i otvara listener-e na koje se Flowdeck javlja.</li>
 </ol>
 <!--blok:OVS1-->
 <!--blok:OVS2-->
 <!--blok:OVS3-->
-<ol start="6">
-<li>Tek sada odblokirajte kabl: desni klik na kabl OVS2–OVS3 → <span class="ui">Reset all filters</span> (ako ste koristili Suspend: <span class="ui">Resume</span>). Sačekajte oko 30 sekundi da RSTP izračuna putanje.</li>
+<ol start="8">
+<li>U konzole PC1, PC2, WEB i DB nalepite njihove blokove.</li>
+</ol>
+<!--blok:PC1-->
+<!--blok:PC2-->
+<!--blok:WEB-->
+<!--blok:DB-->
+<ol start="9">
+<li>Sada dodajte deveti kabl, <strong>OVS2 eth2 – OVS3 eth2</strong>, koji zatvara trougao (tek posle sva tri switch bloka, da bi RSTP sprečio petlju). Sačekajte oko 30 sekundi da RSTP izračuna putanje.</li>
 <li>Provera iz konzole PC1 (svaka adresa treba da ima <code>0% packet loss</code>):</li>
 </ol>
 <pre data-cmd="PC1"><code>for h in 12 21 31 2; do echo 10.0.0.$h; ping -c 2 -W 2 10.0.0.$h | grep loss; done</code></pre>
-<p>Restartovan switch gubi adresu i listener-e: nalepite njegov blok ponovo.</p>
+<p>Restartovan switch ili host gubi adresu: nalepite njegov blok ponovo.</p>
 <!--resenje-->
 <!--out:ping0-->
 <img src="img/autoscan-off.png" alt="Settings, automatic scan off" data-scale="0.52"/>

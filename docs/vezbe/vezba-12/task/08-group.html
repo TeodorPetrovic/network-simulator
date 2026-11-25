@@ -1,6 +1,6 @@
 <h2>Zadatak 8 – prvi group: fast-failover</h2>
 <p><em>Group</em> je skup <em>bucket</em>-a (lista akcija). Tip <code>ff</code> (fast-failover) koristi prvi bucket čiji je <em>watch port</em> aktivan. Cilj: PC1 → DB ide direktnom vezom (eth3), a ako ona padne, preko OVS2 (eth2).</p>
-<div class="note">Na OVS1 nikad ne gasite <code>eth4</code> (veza ka Flowdeck-u). Ako se to ipak desi, u konzolu OVS1 nalepite: <code>ovs-ofctl -O OpenFlow13 mod-port main-net eth4 up</code></div>
+<div class="note">Na OVS1 nikad ne gasite <code>eth4</code> (veza ka Flowdeck-u) ni <code>eth5</code> (WEBTERM). Ako se to ipak desi, u konzolu OVS1 nalepite isto za taj port: <code>ovs-ofctl -O OpenFlow13 mod-port main-net eth4 up</code></div>
 <ol>
 <li><code>OVS1</code> → <span class="ui">Groups → Add group</span>: <span class="ui">Group id</span> <code>1</code>, <span class="ui">Type</span> <code>ff</code>. <span class="ui">Add bucket</span>: Watch port <code>eth3</code>, <span class="ui">Add action</span> → output, vrednost <code>eth3</code>. Još jednom <span class="ui">Add bucket</span>: Watch port <code>eth2</code>, output <code>eth2</code>. <span class="ui">Save group</span>.</li>
 <li><span class="ui">Flows</span> → kod flow-a PC1 → DB (priority 100, nw_src 10.0.0.11) meni <span class="ui">⋯ → Edit</span>. Akciju <code>normal</code> obrišite sa <span class="ui">✕</span>, pa <span class="ui">Add action</span> → <code>group</code>, vrednost <code>1</code>. <span class="ui">Save flow</span>.</li>

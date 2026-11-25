@@ -3,12 +3,12 @@
 ovs-vsctl --may-exist add-br main-net -- set bridge main-net datapath_type=netdev
 ovs-vsctl set bridge main-net protocols=OpenFlow13 fail_mode=standalone
 ovs-vsctl set bridge main-net rstp_enable=true other_config:rstp-priority=4096
-for p in eth0 eth1 eth2 eth3 eth4; do
+for p in eth0 eth1 eth2 eth3 eth4 eth5; do
   ovs-vsctl --if-exists del-port br0 $p 2>/dev/null
   ovs-vsctl --may-exist add-port main-net $p
   ip link set $p mtu 1500 up
 done
-for p in eth0 eth1 eth4; do
+for p in eth0 eth1 eth4 eth5; do
   ovs-vsctl set port $p other_config:rstp-admin-edge=true
 done
 ip addr replace 10.0.0.251/24 dev main-net
