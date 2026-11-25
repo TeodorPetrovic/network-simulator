@@ -4,10 +4,11 @@
 <ol>
 <li><code>OVS1</code> → <span class="ui">Groups → Add group</span>: <span class="ui">Group id</span> <code>1</code>, <span class="ui">Type</span> <code>ff</code>. <span class="ui">Add bucket</span>: Watch port <code>eth3</code>, <span class="ui">Add action</span> → output, vrednost <code>eth3</code>. Još jednom <span class="ui">Add bucket</span>: Watch port <code>eth2</code>, output <code>eth2</code>. <span class="ui">Save group</span>.</li>
 <li><span class="ui">Flows</span> → kod flow-a PC1 → DB (priority 100, nw_src 10.0.0.11) meni <span class="ui">⋯ → Edit</span>. Akciju <code>normal</code> obrišite sa <span class="ui">✕</span>, pa <span class="ui">Add action</span> → <code>group</code>, vrednost <code>1</code>. <span class="ui">Save flow</span>.</li>
-<li><span class="ui">Trace</span>: Input port <code>eth0</code>, dugme <span class="ui">ICMP</span>, nw_src <code>10.0.0.11</code>, nw_dst <code>10.0.0.31</code>, <span class="ui">Run trace</span>. Koji bucket i koji ofport?</li>
+<li>U konzolu OVS1 nalepite trace za ping PC1 → DB. Koji bucket i koji ofport?
+<pre data-cmd="OVS1"><code>ovs-appctl ofproto/trace main-net in_port=eth0,icmp,nw_src=10.0.0.11,nw_dst=10.0.0.31</code></pre></li>
 <li>Pokrenite neprekidan ping i ostavite ga da radi:
 <pre data-cmd="PC1"><code>ping 10.0.0.31</code></pre></li>
-<li><span class="ui">Ports</span> → red <code>eth3</code> → <span class="ui">Down</span>. Posle desetak sekundi ponovite Trace. Pogledajte i <code>OVS3</code> → Overview → Port roles.</li>
+<li><span class="ui">Ports</span> → red <code>eth3</code> → <span class="ui">Down</span>. Posle desetak sekundi ponovite trace naredbu u konzoli OVS1. Pogledajte i <code>OVS3</code> → Overview → Port roles.</li>
 <li><span class="ui">Ports</span> → <code>eth3</code> → <span class="ui">Up</span>. Posle petnaest sekundi zaustavite ping (<span class="ui">Ctrl+C</span>) i zapišite koliko je paketa izgubljeno.</li>
 </ol>
 <div class="q"><strong>Pitanje.</strong> Group menja bucket čim port padne. Zašto se ipak izgubi nekoliko paketa?</div>
@@ -16,12 +17,12 @@
 <p class="caption">Slika. Group 1, tip ff, dva bucket-a.</p>
 <img src="img/flow-group.png" alt="Flow with group" data-scale="0.46"/>
 <p class="caption">Slika. Izmenjeni flow: meter 1, zatim group 1.</p>
-<img src="img/trace-group-up.png" alt="Trace, port up" data-scale="0.52"/>
-<p class="caption">Slika. eth3 aktivan: bucket 0, output 4 (eth3).</p>
+<p>eth3 aktivan: bucket 0, output 4 (eth3).</p>
+<!--out:trace-group-up-->
 <img src="img/port-down.png" alt="Port eth3 down" data-scale="0.54"/>
 <p class="caption">Slika. Ports: eth3 ugašen (Down).</p>
-<img src="img/trace-group-down.png" alt="Trace, port down" data-scale="0.52"/>
-<p class="caption">Slika. eth3 ugašen: bucket 0 nije aktivan, koristi se bucket 1, output 3 (eth2).</p>
+<p>eth3 ugašen: bucket 0 nije aktivan, koristi se bucket 1, output 3 (eth2).</p>
+<!--out:trace-group-down-->
 <!--out:failover-ping-->
 <p><strong>Odgovor.</strong> Group na OVS1 prelazi na eth2 odmah. Ceo put preko OVS2 proradi tek kada RSTP na OVS3 otvori rezervni port eth2 (postaje Root/Forwarding), a to traje nekoliko sekundi jer OVS3 čeka da prestanu RSTP poruke na ugašenoj vezi. U probnom izvođenju izgubljena su 4 paketa pri gašenju, a pri vraćanju porta nijedan.</p>
 <p>Krajnje stanje OVS1 postoji kao datoteka <code>ovs1-krajnje-stanje.json</code> u <code>vezba-12-resenja.zip</code> (Replace, Apply), za slučaj da neki korak treba preskočiti.</p>

@@ -26,7 +26,6 @@
 <tr><td>adresa na bridge-u <code>main-net</code></td><td>Flowdeck ima kome da se javi</td></tr>
 <tr><td><code>ptcp:6640</code> (OVSDB)</td><td>čitanje i podešavanje bridge-a i portova</td></tr>
 <tr><td><code>ptcp:6653</code> (OpenFlow)</td><td>flow-ovi, meter-i, group-ovi</td></tr>
-<tr><td>appctl listener, tcp/6641</td><td>Trace i učenje hostova</td></tr>
 <tr><td><code>fail_mode=standalone</code></td><td>bez controller-a switch radi kao običan L2 switch</td></tr>
 <tr><td>RSTP</td><td>u trouglu isključuje jednu vezu da ne bi nastala petlja</td></tr>
 </table>
@@ -38,11 +37,11 @@
   <text x="135" y="106" text-anchor="middle" font-size="12">desired state u bazi</text>
   <text x="585" y="62" text-anchor="middle" font-weight="bold">Switch (OVS)</text>
   <text x="585" y="86" text-anchor="middle" font-size="12">flow table = live stanje</text>
-  <text x="585" y="106" text-anchor="middle" font-size="12">sluša 6640, 6653, 6641</text>
+  <text x="585" y="106" text-anchor="middle" font-size="12">sluša 6640 i 6653</text>
   <defs><marker id="a12" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#1f4e79"/></marker></defs>
   <line x1="256" y1="78" x2="460" y2="78" stroke="#1f4e79" stroke-width="2.4" marker-end="url(#a12)"/>
   <text x="360" y="68" text-anchor="middle" font-size="12" fill="#1f4e79">TCP veze ka switch-u</text>
-  <text x="360" y="100" text-anchor="middle" font-size="12" fill="#1f4e79">Sync, Connect, Trace</text>
+  <text x="360" y="100" text-anchor="middle" font-size="12" fill="#1f4e79">Sync, Connect</text>
 </svg>
 <p class="caption">Slika. Controller otvara vezu ka switch-u; upravljački saobraćaj ide istom mrežom kao i saobraćaj hostova.</p>
 <h3>Dva načina da Flowdeck sazna za switch</h3>
@@ -58,8 +57,7 @@
 <tr><td>switch → Ports</td><td>portovi, brojači, Up / Down</td></tr>
 <tr><td>switch → Flows, Groups, Meters</td><td>desired state; dodavanje, izmena, JSON import i export</td></tr>
 <tr><td>switch → Drift</td><td>razlika desired i live stanja; Sync</td></tr>
-<tr><td>switch → Trace</td><td>simulacija jednog paketa</td></tr>
-<tr><td>Hosts, Topology</td><td>šta su switch-evi naučili o hostovima i vezama</td></tr>
+<tr><td>konzola switch-a</td><td><code>ofproto/trace</code> (simulacija paketa) i <code>fdb/show</code> (MAC tabela)</td></tr>
 <tr><td>Slices</td><td>pravila po klasama korisnika (Vežba 14)</td></tr>
 </table>
 <h3>Desired state, live stanje i Sync</h3>

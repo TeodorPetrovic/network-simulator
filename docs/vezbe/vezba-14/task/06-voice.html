@@ -16,7 +16,7 @@
   nc -z -w 2 ${t%:*} ${t#*:} &amp;&amp; echo "$t OTVOREN" || echo "$t BLOKIRAN"; done</code></pre>
 <pre data-cmd="STAFF2"><code>for t in 10.10.50.21:80 10.10.50.31:5432 203.0.113.10:80 10.10.50.21:22 10.10.50.41:80; do
   nc -z -w 2 ${t%:*} ${t#*:} &amp;&amp; echo "$t OTVOREN" || echo "$t BLOKIRAN"; done</code></pre></li>
-<li><code>OVS-ACC2</code> → <span class="ui">Trace</span>: Input port <code>eth2</code>, <span class="ui">HTTP :80</span>, nw_src <code>10.10.30.11</code>, nw_dst <code>10.10.50.41</code>, tp_dst <code>554</code> → <span class="ui">Run trace</span>. Zatim Input port <code>eth3</code>, nw_src <code>10.10.40.11</code>, nw_dst <code>10.10.50.21</code>, tp_dst <code>80</code>. Na kraju <span class="ui">Slices</span> (OVS-ACC2) → Live status.</li>
+<li><span class="ui">Slices</span> (OVS-ACC2) → Live status.</li>
 </ol>
 <div class="q"><strong>Pitanje.</strong> Šta znači <code>tos 0xb8</code> i zašto ga postavlja access switch?</div>
 <!--resenje-->
@@ -40,10 +40,6 @@
 <!--out:iot-->
 <!--out:phone-->
 <!--out:staff2-->
-<img src="img/trace-iot.png" alt="Trace camera" data-scale="0.5"/>
-<p class="caption">Slika. Kamera → NVR: meter, zatim NORMAL (bez MAC adrese NORMAL radi flooding; presuda „other“).</p>
-<img src="img/trace-phone.png" alt="Trace phone" data-scale="0.5"/>
-<p class="caption">Slika. Telefon → WEB: default flow slice-a voice (priority 399), drop.</p>
 <img src="img/live-status-acc2.png" alt="Live status ACC2" data-scale="0.46"/>
 <p class="caption">Slika. Live status na OVS-ACC2: drops kod iot.</p>
 <p><strong>Odgovor.</strong> <code>tos</code> je ceo bajt u IP zaglavlju, a DSCP su njegovih gornjih šest bita: 46 × 4 = 184 = <code>0xb8</code> (klasa EF, glas). Oznaka se postavlja na ulazu u mrežu, da bi uređaji dalje na putu mogli da daju prednost bez ponovnog prepoznavanja saobraćaja, i da korisnik ne bi sam birao svoju klasu.</p>

@@ -62,15 +62,12 @@ export async function verifyPaste(lab, check, { exercise, switches, afterPaste, 
   };
   await lab.expectExec("flowdeck", "curl -s -m 3 http://127.0.0.1:3095/api/v1/health && echo up", /up/);
   for (const { name, ip } of switches) {
-    await lab.expectExec("flowdeck", `for p in 6640 6653 6641; do nc -z -w 2 ${ip} $p || exit 1; done; ping -c 1 -W 2 ${ip}`, / 0% packet loss/);
+    await lab.expectExec("flowdeck", `for p in 6640 6653; do nc -z -w 2 ${ip} $p || exit 1; done; ping -c 1 -W 2 ${ip}`, / 0% packet loss/);
     const added = await api("POST", "/switches", { name, address: ip, bridge: "main-net" });
     const state = await api("POST", `/switches/${added.id}/connect`);
     check(`${name}: Flowdeck connects over the network`, state?.status === "connected");
     const flows = await api("GET", `/switches/${added.id}/flows?source=live`);
     check(`${name}: Flowdeck reads flows over OpenFlow`, /"type":"normal"/.test(JSON.stringify(flows)));
-    const trace = await api("POST", `/switches/${added.id}/trace`, { in_port: "eth0" });
-    check(`${name}: packet trace through the appctl relay`, typeof trace?.raw === "string" && trace.raw.length > 0);
-    if (typeof trace?.raw !== "string") console.log("    trace:", JSON.stringify(trace).slice(0, 300));
   }
   await sleep(1000);
   for (const [label, key, command, regex] of checks) {

@@ -17,7 +17,7 @@ export const readme = `Početni projekat Vežbe 12, ista kablovska šema kao Flo
 - Osam kablova: PC1–OVS1 eth0, PC2–OVS1 eth1, OVS1 eth2–OVS2 eth1, OVS1 eth3–OVS3 eth1, FLOWDECK–OVS1 eth4, WEBTERM–OVS1 eth5, WEB–OVS2 eth0, DB–OVS3 eth0.
 
 Priprema switch-eva (nije unapred podešeno)
-Appliance Open vSwitch na startu stavlja svaki ethN u most br0. U konzolu OVS1, OVS2 i OVS3 nalepite blok iz docs/vezbe/gns3/komande/vezba-12/OVSx.sh (main-net, RSTP, adrese .251/.252/.253, ptcp:6640/6653, relay 6641). Posle restarta switch-a nalepite blok ponovo.
+Appliance Open vSwitch na startu stavlja svaki ethN u most br0. U konzolu OVS1, OVS2 i OVS3 nalepite blok iz docs/vezbe/gns3/komande/vezba-12/OVSx.sh (main-net, RSTP, adrese .251/.252/.253, ptcp:6640/6653). Posle restarta switch-a nalepite blok ponovo.
 
 Petlja
 Kabl OVS2 eth2–OVS3 eth2 zatvara trougao i dodaje se tek kada su blokovi (sa RSTP) nalepljeni na sva tri switch-a.

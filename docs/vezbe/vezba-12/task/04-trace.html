@@ -1,14 +1,16 @@
-<h2>Zadatak 4 – Trace: šta switch radi sa jednim paketom</h2>
-<p><em>Trace</em> ne šalje pravi paket: switch za zamišljeni paket kaže koji flow ga hvata i šta bi uradio.</p>
+<h2>Zadatak 4 – ofproto/trace: šta switch radi sa jednim paketom</h2>
+<p><code>ofproto/trace</code> ne šalje pravi paket: switch za zamišljeni paket kaže koji flow ga hvata i šta bi uradio.</p>
 <ol>
-<li><code>OVS1</code> → tab <span class="ui">Trace</span>: <span class="ui">Input port</span> <code>eth1</code>, dugme <span class="ui">HTTP :80</span>, <code>nw_src</code> <code>10.0.0.12</code>, <code>nw_dst</code> <code>10.0.0.21</code>, zatim <span class="ui">Run trace</span>.</li>
-<li>Promenite Input port u <code>eth0</code> i <code>nw_src</code> u <code>10.0.0.11</code>, pa ponovo <span class="ui">Run trace</span>.</li>
-<li>Za oba paketa zapišite presudu (verdict), table-u, priority flow-a i akcije.</li>
+<li>U konzolu OVS1 nalepite naredbu za HTTP paket od PC2 (ulazni port eth1):
+<pre data-cmd="OVS1"><code>ovs-appctl ofproto/trace main-net in_port=eth1,tcp,nw_src=10.0.0.12,nw_dst=10.0.0.21,tp_dst=80</code></pre></li>
+<li>Zatim isti paket od PC1 (ulazni port eth0):
+<pre data-cmd="OVS1"><code>ovs-appctl ofproto/trace main-net in_port=eth0,tcp,nw_src=10.0.0.11,nw_dst=10.0.0.21,tp_dst=80</code></pre></li>
+<li>Za oba paketa zapišite table-u, priority flow-a i akcije (poslednji red: <code>Datapath actions</code>).</li>
 </ol>
 <div class="q"><strong>Pitanje.</strong> Koji flow hvata paket sa PC1, i zašto akcija NORMAL bez MAC adresa u paketu radi flooding?</div>
 <!--resenje-->
-<img src="img/trace-drop.png" alt="Trace drop" data-scale="0.52"/>
-<p class="caption">Slika. Paket sa PC2: flow priority 100, presuda drop.</p>
-<img src="img/trace-pass.png" alt="Trace normal" data-scale="0.52"/>
-<p class="caption">Slika. Paket sa PC1: pogađa table-miss (priority 0), akcija NORMAL.</p>
-<p><strong>Odgovor.</strong> Paket sa PC1 ne odgovara flow-u priority 100 (drugi izvor), pa ga hvata table-miss (Flowdeck za NORMAL ispisuje presudu <code>other</code>). NORMAL je običan L2 switch: izlazni port bira po odredišnoj MAC adresi. U zamišljenom paketu nema MAC adrese, pa switch ne zna port i šalje na sve portove (<code>no learned MAC for destination, flooding</code>).</p>
+<p>Paket sa PC2: flow priority 100, akcija drop (prikazan je izlaz bez redova <code>Flow</code> i <code>Megaflow</code>).</p>
+<!--out:trace-drop-->
+<p>Paket sa PC1: table-miss (priority 0), akcija NORMAL.</p>
+<!--out:trace-pass-->
+<p><strong>Odgovor.</strong> Paket sa PC1 ne odgovara flow-u priority 100 (drugi izvor), pa ga hvata table-miss. NORMAL je običan L2 switch: izlazni port bira po odredišnoj MAC adresi. U zamišljenom paketu nema MAC adrese, pa switch ne zna port i šalje na sve portove (<code>no learned MAC for destination, flooding</code>).</p>
