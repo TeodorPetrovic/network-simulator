@@ -1,6 +1,6 @@
 <h2>Vežba 14, Zadatak – tri scenarija nad LAN-om</h2>
 
-<p>Topologija iz pripreme je podignuta: OVS-ACC1, OVS-ACC2 i OVS-CORE imaju most <code>main-net</code>, OpenFlow 1.3, table-miss tok <code>priority=0,actions=NORMAL</code>, adrese .251 / .252 / .253, a Flowdeck je povezan sa sva tri switch-a. U tokovima koristite <em>imena</em> portova ako ih pominjete (<code>in_port=eth0</code>), nikad ofport brojeve. Politika se postavlja na <em>oba pristupna switch-a</em>; OVS-CORE ostaje <code>NORMAL</code>. Scenariji se nadovezuju: svaki dodaje slice-ove onima iz prethodnog.</p>
+<p>Topologija iz pripreme je podignuta: OVS-ACC1, OVS-ACC2 i OVS-CORE imaju bridge <code>main-net</code>, OpenFlow 1.3, table-miss tok <code>priority=0,actions=NORMAL</code>, adrese .251 / .252 / .253, a Flowdeck je povezan sa sva tri switch-a. U tokovima koristite <em>imena</em> portova ako ih pominjete (<code>in_port=eth0</code>), nikad ofport brojeve. Politika se postavlja na <em>oba pristupna switch-a</em>; OVS-CORE ostaje <code>NORMAL</code>. Scenariji se nadovezuju: svaki dodaje slice-ove onima iz prethodnog.</p>
 
 <p>Svaki scenarij se radi <b>na dva načina</b>: (A) naredbama <code>ovs-ofctl</code> na konzolama switch-eva i (B) kroz Flowdeck (uvoz JSON bundle-a sa nizom <code>slices</code> u tabu Flows, a zatim i stranica <b>Slices</b>). Rezultat mora da bude isti: iste provere sa klijenata prolaze nezavisno od načina. Pre dela B vratite pristupne switch-eve na <code>NORMAL</code> (obrišite tokove i metre).</p>
 

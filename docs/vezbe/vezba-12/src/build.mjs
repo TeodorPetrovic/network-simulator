@@ -29,7 +29,7 @@ function checkPre(html, name) {
 
 const cover = `<div class="cover">
 <h2>Vežba 12 – Flowdeck i OpenFlow</h2>
-<p>Ova vežba ima pripremu i tri OpenFlow scenarija. Dat je laboratorijski projekat sa tri Open vSwitch čvora u trouglu, hostovima PC1, PC2, WEB i DB, i čvorom FLOWDECK (controller u labu). Hostovi već imaju adrese i servise; switch-evi su na početku nepodešeni. Prvo se pravi most <code>main-net</code>, uključuje RSTP, povezuje Flowdeck i uvežbava JSON bundle, zatim se na OVS1 (i gde treba na OVS2/OVS3) pišu tokovi, metri i grupe. Scenariji se rade ili naredbama <code>ovs-ofctl</code> na switchu, ili kroz Flowdeck (editor / uvoz JSON-a). Pre zadatka sledi uvod.</p>
+<p>Ova vežba ima pripremu i tri OpenFlow scenarija. Dat je laboratorijski projekat sa tri Open vSwitch čvora u trouglu, hostovima PC1, PC2, WEB i DB, i čvorom FLOWDECK (controller u labu). Hostovi već imaju adrese i servise; switch-evi su na početku nepodešeni. Prvo se pravi bridge <code>main-net</code>, uključuje RSTP, povezuje Flowdeck i uvežbava JSON bundle, zatim se na OVS1 (i gde treba na OVS2/OVS3) pišu tokovi, metri i grupe. Scenariji se rade ili naredbama <code>ovs-ofctl</code> na switchu, ili kroz Flowdeck (editor / uvoz JSON-a). Pre zadatka sledi uvod.</p>
 ${fs.readFileSync(path.join(here, 'intro.frag.html'), 'utf8')}
 </div>`;
 

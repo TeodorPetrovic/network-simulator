@@ -1,0 +1,13 @@
+{
+  "format": "flowdeck/v1",
+  "groups": [],
+  "meters": [],
+  "flows": [
+    {
+      "table": 0,
+      "priority": 0,
+      "match": {},
+      "actions": [{ "type": "normal" }]
+    }
+  ]
+}

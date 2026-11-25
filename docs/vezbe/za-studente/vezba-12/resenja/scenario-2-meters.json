@@ -1,0 +1,69 @@
+{
+  "format": "flowdeck/v1",
+  "groups": [],
+  "meters": [
+    {
+      "meter_id": 1,
+      "flags": ["kbps", "stats"],
+      "bands": [{ "type": "drop", "rate": 1000 }]
+    },
+    {
+      "meter_id": 2,
+      "flags": ["kbps", "burst", "stats"],
+      "bands": [{ "type": "drop", "rate": 2000, "burst_size": 2000 }]
+    }
+  ],
+  "flows": [
+    {
+      "table": 0,
+      "priority": 20000,
+      "match": {
+        "dl_type": "0x0800",
+        "nw_proto": "1",
+        "nw_src": "10.0.0.12",
+        "nw_dst": "10.0.0.21"
+      },
+      "actions": [{ "type": "meter", "value": "1" }, { "type": "normal" }]
+    },
+    {
+      "table": 0,
+      "priority": 20000,
+      "match": {
+        "dl_type": "0x0800",
+        "nw_proto": "6",
+        "nw_src": "10.0.0.12",
+        "nw_dst": "10.0.0.21",
+        "tp_dst": "80"
+      },
+      "actions": [{ "type": "meter", "value": "1" }, { "type": "normal" }]
+    },
+    {
+      "table": 0,
+      "priority": 20000,
+      "match": {
+        "dl_type": "0x0800",
+        "nw_proto": "6",
+        "nw_src": "10.0.0.21",
+        "nw_dst": "10.0.0.12",
+        "tp_src": "80"
+      },
+      "actions": [{ "type": "meter", "value": "1" }, { "type": "normal" }]
+    },
+    {
+      "table": 0,
+      "priority": 20000,
+      "match": {
+        "dl_type": "0x0800",
+        "nw_src": "10.0.0.11",
+        "nw_dst": "10.0.0.31"
+      },
+      "actions": [{ "type": "meter", "value": "2" }, { "type": "normal" }]
+    },
+    {
+      "table": 0,
+      "priority": 0,
+      "match": {},
+      "actions": [{ "type": "normal" }]
+    }
+  ]
+}

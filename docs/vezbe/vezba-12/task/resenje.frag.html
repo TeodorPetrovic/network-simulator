@@ -2,8 +2,8 @@
 
 <p>Izlazi su uhvaćeni na Docker topologiji sa <code>gns3/openvswitch</code> 2.17 i slikom <code>flowdeck:latest</code>. Brojači, duration i vremena odziva menjaju se od pokretanja. Konzola switch-a je bash. Naredbe prelomljene sa <code>\</code> nalepe se odjednom. Pokrenite čvorove projekta „Lab 16 – Vežba 12 – Flowdeck (početni projekat)“. Kabl OVS2–OVS3 ostaje suspendovan dok ne uključite RSTP.</p>
 
-<h3>Korak 1 – most, slušaoci, adrese, portovi</h3>
-<p>Appliance drži portove u <code>br0</code>. Most <code>main-net</code> je novi virtuelni switch na kome će biti OpenFlow i RSTP. <code>--may-exist</code> ne javlja grešku ako most već postoji. <code>protocols=OpenFlow13</code> uključuje OpenFlow 1.3. <code>set-fail-mode standalone</code> ostavlja L2 rad kad nema spojenog kontrolera. Slušaoci <code>ptcp:6640</code> (OVSDB) i <code>ptcp:6653</code> (OpenFlow) znače da switch sluša, a Flowdeck se javlja. Na ovoj slici <code>ovsdb-server</code> kreće bez Manager tabele, pa prvo <code>add-remote</code> na tu tabelu, pa tek <code>set-manager</code>. Adresa na mostu je adresa na koju se Flowdeck javlja. Table-miss <code>NORMAL</code> je običan L2 switch i in-band putanja ka Flowdecku.</p>
+<h3>Korak 1 – bridge, slušaoci, adrese, portovi</h3>
+<p>Appliance drži portove u <code>br0</code>. Bridge <code>main-net</code> je novi virtuelni switch na kome će biti OpenFlow i RSTP. <code>--may-exist</code> ne javlja grešku ako bridge već postoji. <code>protocols=OpenFlow13</code> uključuje OpenFlow 1.3. <code>set-fail-mode standalone</code> ostavlja L2 rad kad nema spojenog kontrolera. Slušaoci <code>ptcp:6640</code> (OVSDB) i <code>ptcp:6653</code> (OpenFlow) znače da switch sluša, a Flowdeck se javlja. Na ovoj slici <code>ovsdb-server</code> kreće bez Manager tabele, pa prvo <code>add-remote</code> na tu tabelu, pa tek <code>set-manager</code>. Adresa na bridge-u je adresa na koju se Flowdeck javlja. Table-miss <code>NORMAL</code> je običan L2 switch i in-band putanja ka Flowdecku.</p>
 
 <p class="dev"><b>OVS1</b></p>
 <pre data-dev="ovs1"><code>ovs-appctl -t ovsdb-server ovsdb-server/list-remotes
@@ -63,7 +63,7 @@ ovs-vsctl show</code></pre>
         Port br0
             Interface br0
                 type: internal</code></pre>
-<p>Appliance ostavlja prazne mostove <code>br0</code>–<code>br3</code>; bitan je <code>main-net</code> sa Manager, Controller, fail_mode i portovima eth0–eth4.</p>
+<p>Appliance ostavlja prazne bridge-eve <code>br0</code>–<code>br3</code>; bitan je <code>main-net</code> sa Manager, Controller, fail_mode i portovima eth0–eth4.</p>
 
 <p class="dev"><b>OVS2</b></p>
 <pre data-dev="ovs2"><code>ovs-appctl -t ovsdb-server ovsdb-server/add-remote \
@@ -288,7 +288,7 @@ PING 10.0.0.2 (10.0.0.2): 56 data bytes
 <h3>Korak 2 – OVS2 eksplicitno, OVS1 skenom</h3>
 <p>Otvorite konzolu FLOWDECK (HTTP :3095). Prvo Switches → Add switch. Connection = <strong>Over the network (IP address)</strong>, ime OVS2, IP <code>10.0.0.252</code>, Bridge <code>main-net</code>, Add switch, zatim Connect u meniju akcije. Flowdeck u bazu upisuje <code>tcp:10.0.0.252</code> i javlja se na 6640/6653.</p>
 <img src="img/add-switch.png" alt="Add switch, Over the network">
-<p class="caption">Slika. Add switch: Connection Over the network, IP switch-a, most main-net.</p>
+<p class="caption">Slika. Add switch: Connection Over the network, IP switch-a, bridge main-net.</p>
 <p>Zatim Settings → Automatic discovery: opseg <code>10.0.0.0/24</code> ako je prazan, Scan network now. Sken nađe slušaoce; OVS2 je Already added, OVS1 (i OVS3) se dodaju. Connect na novima.</p>
 <img src="img/discovery.png" alt="Automatic discovery posle skena">
 <p class="caption">Slika. Settings, Automatic discovery, rezultat skena podmreže.</p>

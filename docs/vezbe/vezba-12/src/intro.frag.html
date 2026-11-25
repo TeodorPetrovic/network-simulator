@@ -23,9 +23,9 @@
 <p>Flowdeck switchu <em>uvek zove napolje</em> (dials out). Nije trajni OpenFlow server koji sluša 6653 i čeka da mu se switch javi. Zato na switchu <code>ovs-vsctl set-controller tcp:&lt;flowdeck&gt;:6653</code> (switch dials in) <strong>nije podržano</strong>: Flowdeck tu vezu ne prihvata. Switch mora da <em>sluša</em>, a Flowdeck da se javi na te portove kada ima posla (OVSDB, <code>ovs-ofctl</code>, Connect, Sync).</p>
 <p>Na svakom Open vSwitch-u zato stoji isti minimum, bez obzira na način otkrivanja:</p>
 <ul>
-<li><code>ovs-vsctl set-manager ptcp:6640</code> — switch sluša OVSDB na TCP 6640. Flowdeck preko toga čita i menja most i portove (<code>ovs-vsctl --db=tcp:IP:6640</code>).</li>
+<li><code>ovs-vsctl set-manager ptcp:6640</code> — switch sluša OVSDB na TCP 6640. Flowdeck preko toga čita i menja bridge i portove (<code>ovs-vsctl --db=tcp:IP:6640</code>).</li>
 <li><code>ovs-vsctl set-controller main-net ptcp:6653</code> — switch sluša OpenFlow na TCP 6653. Flowdeck šalje tokove, grupe i metre sa <code>ovs-ofctl … tcp:IP:6653</code>. Prefiks <code>ptcp:</code> znači passive TCP: <em>switch sluša</em>.</li>
-<li>Adresa na mostu (ovde 10.0.0.251/252/253) — da Flowdeck ima kome da se javi.</li>
+<li>Adresa na bridge-u (ovde 10.0.0.251/252/253) — da Flowdeck ima kome da se javi.</li>
 <li><code>set-fail-mode main-net standalone</code> — objašnjeno ispod.</li>
 </ul>
 <p>Slika 1 pokazuje tu usmerenost: switch sluša, Flowdeck otvara TCP ka njemu.</p>
@@ -45,8 +45,8 @@
 <p class="caption">Slika 1. Flowdeck uvek otvara vezu ka switchu. Switch samo sluša.</p>
 
 <h4>1. Pasivni switch: ništa unapred u Flowdecku</h4>
-<p>Na switchu uključite slušaoce i adresu. U Flowdecku o tom uređaju nema reda. Zatim: <strong>Settings → Automatic discovery → Scan network now</strong>. Flowdeck uradi TCP sken laboratorijske podmreže (CIDR, npr. 10.0.0.0/24) na portovima OVSDB 6640 i OpenFlow 6653. Ko odgovori na OVSDB probe (JSON-RPC <code>list_dbs</code> i baza <code>Open_vSwitch</code>), to je switch. Ako most ima bar jedan spoljni port, sken ga doda u inventar (<code>auto_add</code>). Ni ime ni IP niste kucali u Flowdecku — sken ih nađe. UI šalje <code>POST /api/v1/discovery/network-scan</code> sa <code>cidrs</code> i <code>auto_add: true</code>.</p>
-<p>To je način za laboratoriju sa više istih switch-eva: uključite slušaoce, skenirajte jednom. Posle skena status je još <code>unknown</code>; <strong>Connect</strong> (meni akcije na listi, ili <code>POST /api/v1/switches/{id}/connect</code>) proveri da most postoji i postavi OpenFlow 1.3, pa označi switch kao connected.</p>
+<p>Na switchu uključite slušaoce i adresu. U Flowdecku o tom uređaju nema reda. Zatim: <strong>Settings → Automatic discovery → Scan network now</strong>. Flowdeck uradi TCP sken laboratorijske podmreže (CIDR, npr. 10.0.0.0/24) na portovima OVSDB 6640 i OpenFlow 6653. Ko odgovori na OVSDB probe (JSON-RPC <code>list_dbs</code> i baza <code>Open_vSwitch</code>), to je switch. Ako bridge ima bar jedan spoljni port, sken ga doda u inventar (<code>auto_add</code>). Ni ime ni IP niste kucali u Flowdecku — sken ih nađe. UI šalje <code>POST /api/v1/discovery/network-scan</code> sa <code>cidrs</code> i <code>auto_add: true</code>.</p>
+<p>To je način za laboratoriju sa više istih switch-eva: uključite slušaoce, skenirajte jednom. Posle skena status je još <code>unknown</code>; <strong>Connect</strong> (meni akcije na listi, ili <code>POST /api/v1/switches/{id}/connect</code>) proveri da bridge postoji i postavi OpenFlow 1.3, pa označi switch kao connected.</p>
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 150" width="720" height="150" font-family="DejaVu Sans, sans-serif" font-size="12">
   <rect x="16" y="40" width="130" height="70" rx="6" fill="#fff3cd" stroke="#555"/>
   <rect x="166" y="40" width="130" height="70" rx="6" fill="#fff3cd" stroke="#555"/>
@@ -70,7 +70,7 @@
 <h4>2. Eksplicitna veza: Add switch</h4>
 <p>Operator sam unese switch: <strong>Switches → Add switch</strong>. Polje <em>Connection</em> ima dve vrednosti:</p>
 <ul>
-<li><strong>Over the network (IP address)</strong> — IP switch-a (10.0.0.252) i ime mosta (<code>main-net</code>). Flowdeck u bazu upisuje cilj <code>tcp:10.0.0.252</code> i dalje radi isto kao posle skena: OVSDB 6640, OpenFlow 6653. Ovo je način kada Flowdeck radi <em>unutar laba</em> (čvor FLOWDECK), jer taj kontejner nema <code>docker.sock</code>.</li>
+<li><strong>Over the network (IP address)</strong> — IP switch-a (10.0.0.252) i ime bridge-a (<code>main-net</code>). Flowdeck u bazu upisuje cilj <code>tcp:10.0.0.252</code> i dalje radi isto kao posle skena: OVSDB 6640, OpenFlow 6653. Ovo je način kada Flowdeck radi <em>unutar laba</em> (čvor FLOWDECK), jer taj kontejner nema <code>docker.sock</code>.</li>
 <li><strong>Docker container on this host</strong> — ime Docker kontejnera na istoj mašini. Flowdeck tada radi <code>docker exec</code>. Radi samo kada Flowdeck sam radi na hostu sa Docker priključkom, ne unutar laboratorijskog čvora.</li>
 </ul>
 <p>API za mrežni unos je <code>POST /api/v1/switches</code> sa poljima <code>name</code>, <code>address</code> (IP ili ime hosta) i <code>bridge</code>. Polje <code>container</code> je za Docker način. Zatim Connect, kao i posle skena.</p>
@@ -90,8 +90,8 @@
 <table>
 <caption style="caption-side:top;text-align:left;font-weight:bold;padding:2px 0 4px">Tabela. Kada koji način</caption>
 <tr><th></th><th>Pasivni sken</th><th>Add switch, Over the network</th><th>Add switch, Docker container</th></tr>
-<tr><td>Šta stoji na switchu</td><td>ptcp:6640, ptcp:6653, IP mosta</td><td>isto</td><td>nije potrebno slušanje; Flowdeck radi exec</td></tr>
-<tr><td>Šta stoji u Flowdecku unapred</td><td>ništa o tom switchu</td><td>ime, IP, most</td><td>ime kontejnera, most</td></tr>
+<tr><td>Šta stoji na switchu</td><td>ptcp:6640, ptcp:6653, IP bridge-a</td><td>isto</td><td>nije potrebno slušanje; Flowdeck radi exec</td></tr>
+<tr><td>Šta stoji u Flowdecku unapred</td><td>ništa o tom switchu</td><td>ime, IP, bridge</td><td>ime kontejnera, bridge</td></tr>
 <tr><td>Ko zove koga</td><td>Flowdeck → switch</td><td>Flowdeck → switch</td><td>Flowdeck → docker exec</td></tr>
 <tr><td>Portovi</td><td>6640 OVSDB, 6653 OpenFlow (opciono 6641 appctl)</td><td>isto</td><td>nema TCP ka switchu</td></tr>
 <tr><td>Kada</td><td>više switch-eva, ista podmreža, „plug and play“</td><td>znate IP; Flowdeck je čvor u labu</td><td>samo Flowdeck na hostu sa docker.sock</td></tr>
@@ -99,7 +99,7 @@
 <p>U ovoj vežbi FLOWDECK je čvor u labu (10.0.0.2), pa Docker način otpada. OVS1 povežite skenom, OVS2 ručnim Add switch (IP), OVS3 bilo kojim od ta dva. Ako prvo ručno dodate OVS2 pa skenirate, sken OVS2 označi kao već dodat, a OVS1 i OVS3 doda sam.</p>
 
 <h3>Zašto <code>fail-mode standalone</code> i <code>priority=0 actions=NORMAL</code></h3>
-<p>Klasični controller drži trajnu OpenFlow sesiju. Flowdeck to ne radi: javlja se po potrebi, pa switch većinu vremena <em>nema</em> spojenog kontrolera. <code>fail-mode=secure</code> u tom stanju baca sav saobraćaj. <code>standalone</code> ostavlja switch da se ponaša kao običan L2 uređaj dok nema kontrolera, pa ARP i ping rade čim most postoji.</p>
+<p>Klasični controller drži trajnu OpenFlow sesiju. Flowdeck to ne radi: javlja se po potrebi, pa switch većinu vremena <em>nema</em> spojenog kontrolera. <code>fail-mode=secure</code> u tom stanju baca sav saobraćaj. <code>standalone</code> ostavlja switch da se ponaša kao običan L2 uređaj dok nema kontrolera, pa ARP i ping rade čim bridge postoji.</p>
 <p>Drugi deo je in-band upravljanje: TCP veze Flowdecka ka 10.0.0.251:6640 i :6653 prolaze <em>kroz isti datapath</em> koji Sync prepisuje. Sync radi <code>replace-flows</code> — cela tabela se menja željenim stanjem. Ako u željenom stanju nema table-miss toka <code>priority=0,actions=NORMAL</code>, posle Sync-a nestane i putanja kojom je Flowdeck stigao do switch-a, i controller sam sebe odseče. Zato taj tok ostaje uvek, i u bundle-u koji uvozite.</p>
 
 <h3>JSON bundle (<code>flowdeck/v1</code>)</h3>

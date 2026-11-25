@@ -1,0 +1,65 @@
+{
+  "format": "flowdeck/v1",
+  "groups": [
+    {
+      "group_id": 2,
+      "type": "ff",
+      "buckets": [
+        {
+          "watch_port": "eth3",
+          "actions": [{ "type": "output", "value": "eth3" }]
+        },
+        {
+          "watch_port": "eth2",
+          "actions": [{ "type": "output", "value": "eth2" }]
+        }
+      ]
+    }
+  ],
+  "meters": [],
+  "flows": [
+    {
+      "table": 0,
+      "priority": 40000,
+      "match": { "dl_type": "0x0806", "in_port": "eth0" },
+      "actions": [
+        { "type": "output", "value": "eth3" },
+        { "type": "output", "value": "eth2" }
+      ]
+    },
+    {
+      "table": 0,
+      "priority": 40000,
+      "match": { "dl_type": "0x0806", "in_port": "eth3" },
+      "actions": [{ "type": "output", "value": "eth0" }]
+    },
+    {
+      "table": 0,
+      "priority": 40000,
+      "match": { "dl_type": "0x0806", "in_port": "eth2" },
+      "actions": [{ "type": "output", "value": "eth0" }]
+    },
+    {
+      "table": 0,
+      "priority": 20000,
+      "match": {
+        "in_port": "eth0",
+        "dl_type": "0x0800",
+        "nw_dst": "10.0.0.31"
+      },
+      "actions": [{ "type": "group", "value": "2" }]
+    },
+    {
+      "table": 0,
+      "priority": 20000,
+      "match": { "dl_type": "0x0800", "nw_dst": "10.0.0.11" },
+      "actions": [{ "type": "output", "value": "eth0" }]
+    },
+    {
+      "table": 0,
+      "priority": 0,
+      "match": {},
+      "actions": [{ "type": "drop" }]
+    }
+  ]
+}

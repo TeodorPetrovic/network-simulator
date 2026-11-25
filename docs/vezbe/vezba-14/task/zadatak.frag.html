@@ -1,6 +1,6 @@
 <h2>Vežba 14, Zadatak – Priprema (network slicing LAN-a i Flowdeck)</h2>
 
-<p>Zadatak se radi u simulatoru, u projektu „Lab 18 – Network slicing of an enterprise LAN (Flowdeck)“. Projekat je mreža jedne firme: dva pristupna Open vSwitch čvora (OVS-ACC1 i OVS-ACC2) za korisnike, jedan OVS-CORE koji ih spaja sa serverskom zonom, serveri WEB, DB, NVR (snimač kamera) i PBX (telefonska centrala), čvor EXT koji glumi internet i čvor FLOWDECK (OpenFlow controller). Korisnici su administrator (ADMIN), zaposleni (STAFF1, STAFF2), gost (GUEST1), kamera (IOT-CAM1) i IP telefon (PHONE1). Sve je već povezano kablovima i svi Linux čvorovi imaju adrese i servise. Switch-evi nisu podešeni: appliance ih startuje sa podrazumevanim mostom <code>br0</code> i svim portovima u njemu, pa rade kao običan L2 switch (<code>NORMAL</code>) i <em>svako vidi svakoga</em>. Veze su u obliku stabla (nema petlje), pa je <em>Start all</em> bezbedan i RSTP nije potreban.</p>
+<p>Zadatak se radi u simulatoru, u projektu „Lab 18 – Network slicing of an enterprise LAN (Flowdeck)“. Projekat je mreža jedne firme: dva pristupna Open vSwitch čvora (OVS-ACC1 i OVS-ACC2) za korisnike, jedan OVS-CORE koji ih spaja sa serverskom zonom, serveri WEB, DB, NVR (snimač kamera) i PBX (telefonska centrala), čvor EXT koji glumi internet i čvor FLOWDECK (OpenFlow controller). Korisnici su administrator (ADMIN), zaposleni (STAFF1, STAFF2), gost (GUEST1), kamera (IOT-CAM1) i IP telefon (PHONE1). Sve je već povezano kablovima i svi Linux čvorovi imaju adrese i servise. Switch-evi nisu podešeni: appliance ih startuje sa podrazumevanim bridge-om <code>br0</code> i svim portovima u njemu, pa rade kao običan L2 switch (<code>NORMAL</code>) i <em>svako vidi svakoga</em>. Veze su u obliku stabla (nema petlje), pa je <em>Start all</em> bezbedan i RSTP nije potreban.</p>
 
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 480" width="1000" height="480" style="max-width:100%;height:auto" font-family="DejaVu Sans, sans-serif" font-size="12">
   <g fill="#dce6f1" stroke="#555">
@@ -107,14 +107,14 @@
 <h3>Povezivanje Flowdeck-a sa switch-evima</h3>
 <p>Flowdeck uvek <em>sam otvara</em> vezu ka switch-u (kao u Vežbama 12 i 13); switch samo sluša. Zato se na switch-u moraju uključiti slušaoci <code>ptcp:6640</code> (OVSDB) i <code>ptcp:6653</code> (OpenFlow). Postoje dva načina da Flowdeck sazna za switch:</p>
 <ul>
-<li><b>Pasivno (scan)</b>: u Flowdeck-u Settings → Automatic discovery se upiše mreža (10.10.99.0/24) i pokrene Scan network now. Flowdeck proba portove 6640/6653 na svakoj adresi i sam doda switch-eve koje nađe (imenuje ih po adresi i mostu, na primer <code>10.10.99.251 (main-net)</code>).</li>
-<li><b>Eksplicitno</b>: Switches → Add switch, Connection = Over the network, upiše se IP adresa switch-a i ime mosta (<code>main-net</code>), pa se klikne Connect.</li>
+<li><b>Pasivno (scan)</b>: u Flowdeck-u Settings → Automatic discovery se upiše mreža (10.10.99.0/24) i pokrene Scan network now. Flowdeck proba portove 6640/6653 na svakoj adresi i sam doda switch-eve koje nađe (imenuje ih po adresi i bridge-u, na primer <code>10.10.99.251 (main-net)</code>).</li>
+<li><b>Eksplicitno</b>: Switches → Add switch, Connection = Over the network, upiše se IP adresa switch-a i ime bridge-a (<code>main-net</code>), pa se klikne Connect.</li>
 </ul>
 <p>Ne koristi se opcija „Docker container on this host“: čvor FLOWDECK u simulatoru nema pristup Docker-u.</p>
 
 <h3>Zadatak 1 – priprema switch-eva i Flowdeck</h3>
 <ol>
 <li>Pokrenite sve čvorove i proverite da je polazno stanje otvoreno: GUEST1 pinguje WEB, DB i STAFF1; IOT-CAM1 pinguje WEB i internet (EXT); STAFF1 pinguje ADMIN i PHONE1.</li>
-<li>Na OVS-ACC1, OVS-ACC2 i OVS-CORE napravite most <code>main-net</code> sa OpenFlow 1.3, <code>fail_mode=standalone</code>, slušaocima <code>ptcp:6640</code> i <code>ptcp:6653</code>, prebacite sve portove iz <code>br0</code> u <code>main-net</code>, postavite adrese 10.10.99.251/16 (OVS-ACC1), 10.10.99.252/16 (OVS-ACC2) i 10.10.99.253/16 (OVS-CORE) na most i ostavite table-miss tok <code>priority=0,actions=NORMAL</code>. Podesite da konfiguracija preživi restart.</li>
+<li>Na OVS-ACC1, OVS-ACC2 i OVS-CORE napravite bridge <code>main-net</code> sa OpenFlow 1.3, <code>fail_mode=standalone</code>, slušaocima <code>ptcp:6640</code> i <code>ptcp:6653</code>, prebacite sve portove iz <code>br0</code> u <code>main-net</code>, postavite adrese 10.10.99.251/16 (OVS-ACC1), 10.10.99.252/16 (OVS-ACC2) i 10.10.99.253/16 (OVS-CORE) na bridge i ostavite table-miss tok <code>priority=0,actions=NORMAL</code>. Podesite da konfiguracija preživi restart.</li>
 <li>Povežite Flowdeck sa sva tri switch-a: OVS-CORE eksplicitno (Add switch), a OVS-ACC1 i OVS-ACC2 pasivnim scan-om. Proverite da su sva tri <em>connected</em>.</li>
 </ol>

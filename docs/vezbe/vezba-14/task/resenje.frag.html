@@ -21,8 +21,8 @@ ping -c 2 -W 2 203.0.113.10 | grep transmitted</code></pre>
 ping -c 2 -W 2 10.10.40.11 | grep transmitted</code></pre>
 <pre class="out" data-key="b0-staff"></pre>
 
-<h3>Korak 1 – most main-net na sva tri switch-a</h3>
-<p>Appliance drži portove u <code>br0</code>. Most <code>main-net</code> je novi virtuelni switch na kome će biti OpenFlow pravila. <code>--may-exist</code> ne javlja grešku ako most već postoji. <code>protocols=OpenFlow13</code> uključuje OpenFlow 1.3 (potreban za metre). <code>set-fail-mode standalone</code> ostavlja L2 rad kad nema spojenog controllera. Slušaoci <code>ptcp:6640</code> (OVSDB, upravljanje) i <code>ptcp:6653</code> (OpenFlow) čekaju da se Flowdeck javi; slovo <code>p</code> znači passive. Portovi se iz <code>br0</code> sele u <code>main-net</code> (petlja <code>for</code> samo ponavlja istu naredbu za svaki port), IP adresa ide na sam most (upravljačka mreža 10.10.99.0/24, maska <code>/16</code> kao na hostovima), a tok <code>priority=0,actions=NORMAL</code> je table-miss: sve što nijedan drugi tok ne poklopi radi kao običan L2. Isti niz naredbi radi se na sva tri switch-a; razlikuju se samo lista portova i adresa.</p>
+<h3>Korak 1 – bridge main-net na sva tri switch-a</h3>
+<p>Appliance drži portove u <code>br0</code>. Bridge <code>main-net</code> je novi virtuelni switch na kome će biti OpenFlow pravila. <code>--may-exist</code> ne javlja grešku ako bridge već postoji. <code>protocols=OpenFlow13</code> uključuje OpenFlow 1.3 (potreban za metre). <code>set-fail-mode standalone</code> ostavlja L2 rad kad nema spojenog controllera. Slušaoci <code>ptcp:6640</code> (OVSDB, upravljanje) i <code>ptcp:6653</code> (OpenFlow) čekaju da se Flowdeck javi; slovo <code>p</code> znači passive. Portovi se iz <code>br0</code> sele u <code>main-net</code> (petlja <code>for</code> samo ponavlja istu naredbu za svaki port), IP adresa ide na sam bridge (upravljačka mreža 10.10.99.0/24, maska <code>/16</code> kao na hostovima), a tok <code>priority=0,actions=NORMAL</code> je table-miss: sve što nijedan drugi tok ne poklopi radi kao običan L2. Isti niz naredbi radi se na sva tri switch-a; razlikuju se samo lista portova i adresa.</p>
 
 <p class="dev"><b>OVS-ACC1</b></p>
 <pre data-dev="ovs-acc1"><code>ovs-appctl -t ovsdb-server ovsdb-server/add-remote \
@@ -86,7 +86,7 @@ ovs-ofctl -O OpenFlow13 add-flow main-net priority=0,actions=NORMAL
 ovs-vsctl show</code></pre>
 <pre class="out" data-key="core-show"></pre>
 
-<p>Bitan je most <code>main-net</code> sa Manager, Controller, <code>fail_mode</code> i portovima eth0–eth7; prazni mostovi <code>br0</code>–<code>br3</code> koje appliance pravi se ignorišu. Provera da sve i dalje radi: gost još uvek dohvata WEB kroz novi most.</p>
+<p>Bitan je bridge <code>main-net</code> sa Manager, Controller, <code>fail_mode</code> i portovima eth0–eth7; prazni bridge-evi <code>br0</code>–<code>br3</code> koje appliance pravi se ignorišu. Provera da sve i dalje radi: gost još uvek dohvata WEB kroz novi bridge.</p>
 
 <p class="dev"><b>GUEST1</b></p>
 <pre data-dev="guest1"><code>curl -s -m 3 http://10.10.50.21</code></pre>
@@ -130,7 +130,7 @@ nc -zv -w 2 10.10.99.253 6653</code></pre>
 <img src="img/add-switch.png" alt="Add switch"/>
 <p class="caption">Slika. Add switch: Over the network, OVS-CORE (10.10.99.253, bridge main-net).</p>
 
-<p><b>Pasivno</b>: Settings → Automatic discovery, u polje mreže se upiše <code>10.10.99.0/24</code> i klikne Scan network now. Flowdeck proba portove 6640/6653 na svakoj adresi mreže i sam doda OVS-ACC1 i OVS-ACC2 (OVS-CORE koji već postoji ne duplira). Scan ih imenuje po adresi i mostu: <code>10.10.99.251 (main-net)</code> je OVS-ACC1, a <code>10.10.99.252 (main-net)</code> OVS-ACC2.</p>
+<p><b>Pasivno</b>: Settings → Automatic discovery, u polje mreže se upiše <code>10.10.99.0/24</code> i klikne Scan network now. Flowdeck proba portove 6640/6653 na svakoj adresi mreže i sam doda OVS-ACC1 i OVS-ACC2 (OVS-CORE koji već postoji ne duplira). Scan ih imenuje po adresi i bridge-u: <code>10.10.99.251 (main-net)</code> je OVS-ACC1, a <code>10.10.99.252 (main-net)</code> OVS-ACC2.</p>
 <!--test:fd-scan-->
 <img src="img/discovery.png" alt="Automatic discovery"/>
 <p class="caption">Slika. Settings → Automatic discovery posle skeniranja mreže 10.10.99.0/24.</p>
