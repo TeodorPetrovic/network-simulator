@@ -6,7 +6,7 @@ FRRDocker (GNS3 appliance `frr-docker.gns3a`, slika `gns3/frr:latest`, **FRR 10.
 bez početne komande), MikroTik CHR 7.23.8 (QEMU/KVM, 256 MB, 2 adaptera) i dva VPCS-a. Svi blokovi iz
 `task/resenje.frag.html` izvršeni su redom kroz prave konzole simulatora (WebSocket): FRR čvorovi kroz konzolu koja se
 otvara u vtysh-u (`exit` daje bash shell, `vtysh` vraća nazad), R-A kroz serijsku konzolu RouterOS-a, PC1/WEB kroz
-VPCS konzolu. Pun izlaz: `izvrsenje-resenja.log`. Koraci 1–8 izvršeni su skriptom blok po blok, korak 9 (paralelno ping +
+VPCS konzolu. Koraci 1–8 izvršeni su skriptom blok po blok, korak 9 (paralelno ping +
 isključenje interfejsa) vođen je skriptom sa istovremenim pingom. Svi izlazi prikazani u rešenju su stvarni izlazi sa
 ovih čvorova.
 
