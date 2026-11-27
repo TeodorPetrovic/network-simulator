@@ -1,0 +1,4 @@
+OVS-2:/$ history
+    1  ovs-vsctl set port eth0 trunks=24,118
+    2  ovs-vsctl set port eth1 tag=24
+    3  ovs-vsctl set port eth2 tag=118

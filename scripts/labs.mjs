@@ -146,7 +146,7 @@ async function verifyArchive(def, file) {
 /** Rewrite project.gns3 inside an archive with the given node name -> symbol map. */
 const SET_SYMBOLS = `
 import json, sys, zipfile
-path, symbols = sys.argv[1], json.loads(sys.argv[2])
+path, symbols, formats = sys.argv[1], json.loads(sys.argv[2]), json.loads(sys.argv[3])
 with zipfile.ZipFile(path) as z: files = [(i, z.read(i)) for i in z.infolist()]
 with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
     for info, data in files:
@@ -154,6 +154,12 @@ with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
             project = json.loads(data)
             for node in project["topology"]["nodes"]:
                 node["symbol"] = symbols.get(node["name"], node["symbol"])
+                if node["name"] in formats:
+                    node["port_name_format"] = formats[node["name"]]
+                # QEMU disks are referenced by file name, so the project carries no local paths.
+                for key, value in node.get("properties", {}).items():
+                    if key.endswith("_disk_image") and isinstance(value, str):
+                        node["properties"][key] = value.rsplit("/", 1)[-1]
             data = json.dumps(project, indent=2).encode()
         z.writestr(info, data)
 `;
@@ -223,10 +229,12 @@ async function main() {
         if (!res.ok) throw new Error(`export failed: ${res.status} ${await res.text()}`);
         const file = join(outDir, `${def.gns3File}.gns3project`);
         writeFileSync(file, Buffer.from(await res.arrayBuffer()));
-        // The exporter drops per-node symbols (the node would show its template's icon); put them back.
+        // The exporter drops per-node symbols (the node would show its template's icon) and QEMU port
+        // name formats; put them back.
         await lab.refresh();
         const symbols = Object.fromEntries([...lab.nodes.values()].filter((n) => n.symbol?.startsWith(":/")).map((n) => [n.name, n.symbol]));
-        execFileSync("python3", ["-I", "-c", SET_SYMBOLS, file, JSON.stringify(symbols)]);
+        const formats = Object.fromEntries([...lab.nodes.values()].filter((n) => n.node_type === "qemu" && n.port_name_format).map((n) => [n.name, n.port_name_format]));
+        execFileSync("python3", ["-I", "-c", SET_SYMBOLS, file, JSON.stringify(symbols), JSON.stringify(formats)]);
         console.log(`wrote ${file}`);
       } finally {
         await lab.destroyProject(lab.projectId).catch(() => {});

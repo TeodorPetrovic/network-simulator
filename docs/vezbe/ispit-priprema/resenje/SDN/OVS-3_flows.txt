@@ -1,0 +1,5 @@
+OFPST_FLOW reply (OF1.3) (xid=0x2):
+ cookie=0x0, duration=0.487s, table=0, n_packets=0, n_bytes=0, priority=100,in_port=2 actions=push_vlan:0x8100,set_field:4120->vlan_vid,output:1
+ cookie=0x0, duration=0.404s, table=0, n_packets=1, n_bytes=90, priority=100,in_port=3 actions=push_vlan:0x8100,set_field:4309->vlan_vid,output:1
+ cookie=0x0, duration=0.322s, table=0, n_packets=0, n_bytes=0, priority=100,in_port=1,dl_vlan=24 actions=pop_vlan,output:2
+ cookie=0x0, duration=0.242s, table=0, n_packets=0, n_bytes=0, priority=100,in_port=1,dl_vlan=213 actions=pop_vlan,output:3

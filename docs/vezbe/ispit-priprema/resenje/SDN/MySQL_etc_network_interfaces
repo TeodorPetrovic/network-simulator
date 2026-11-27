@@ -1,0 +1,6 @@
+auto eth0
+iface eth0 inet static
+	address 172.16.213.99
+	netmask 255.255.255.0
+	gateway 172.16.213.1
+	up ip link set dev eth0 mtu 1500

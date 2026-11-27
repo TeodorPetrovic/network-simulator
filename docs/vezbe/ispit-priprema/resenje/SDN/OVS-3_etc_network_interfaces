@@ -1,0 +1,8 @@
+OVS-3:/$ history
+    1  ovs-vsctl set bridge br0 protocols=OpenFlow13
+    2  ovs-ofctl -O OpenFlow13 del-flows br0
+    3  ovs-ofctl -O OpenFlow13 add-flow br0 "priority=100,in_port=eth1,actions=push_vlan:0x8100,set_field:4120->vlan_vid,output:eth0"
+    4  ovs-ofctl -O OpenFlow13 add-flow br0 "priority=100,in_port=eth2,actions=push_vlan:0x8100,set_field:4309->vlan_vid,output:eth0"
+    5  ovs-ofctl -O OpenFlow13 add-flow br0 "priority=100,in_port=eth0,dl_vlan=24,actions=pop_vlan,output:eth1"
+    6  ovs-ofctl -O OpenFlow13 add-flow br0 "priority=100,in_port=eth0,dl_vlan=213,actions=pop_vlan,output:eth2"
+    7  ovs-ofctl -O OpenFlow13 dump-flows br0
