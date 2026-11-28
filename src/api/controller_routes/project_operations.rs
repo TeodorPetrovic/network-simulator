@@ -291,6 +291,13 @@ pub(super) fn package_project_images(
             } else {
                 let archive_name =
                     unique_project_image_name(&file_name, &image_type, &mut archive_names);
+                let metadata = std::fs::metadata(&source).map_err(|error| {
+                    ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, format!("Could not inspect image '{}': {error}", source.display()))
+                })?;
+                let remaining = MAX_PROJECT_ARCHIVE_FILES_BYTES.saturating_sub(expanded_size);
+                if metadata.len() > remaining {
+                    return Err(ApiError::new(StatusCode::PAYLOAD_TOO_LARGE, "Project images exceed the 128 MiB export size limit"));
+                }
                 let contents = std::fs::read(&source).map_err(|error| {
                     ApiError::new(
                         StatusCode::INTERNAL_SERVER_ERROR,

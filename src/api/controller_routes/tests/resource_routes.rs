@@ -21,7 +21,13 @@ async fn app() -> (axum::Router, TempDir, Store) {
     let store = Store::connect(dir.path().join("api.sqlite").to_str().unwrap())
         .await
         .unwrap();
-    let state = AppState::new(store.clone()).with_bind_address("127.0.0.1:3182".parse().unwrap());
+    let mut state = AppState::new(store.clone()).with_bind_address("127.0.0.1:3182".parse().unwrap());
+    let qemu_images = dir.path().join("qemu-images");
+    let ios_images = dir.path().join("ios-images");
+    std::fs::create_dir_all(&qemu_images).unwrap();
+    std::fs::create_dir_all(&ios_images).unwrap();
+    state.qemu = crate::qemu::QemuRuntime::with_paths("qemu", "qemu-img", &qemu_images, dir.path().join("qemu-state"), dir.path().join("qmp"));
+    state.dynamips = crate::dynamips::DynamipsRuntime::with_paths("dynamips", &ios_images, dir.path().join("dynamips-state"));
     (router(state), dir, store)
 }
 

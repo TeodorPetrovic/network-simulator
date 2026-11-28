@@ -5,6 +5,33 @@ pub(super) struct ImageQuery {
     image_type: Option<String>,
     name: Option<String>,
 }
+
+async fn image_checksum(path: PathBuf) -> io::Result<(u64, String)> {
+    let metadata = tokio::fs::metadata(&path).await?;
+    let sidecar = path.with_file_name(format!("{}.md5sum", path.file_name().unwrap_or_default().to_string_lossy()));
+    if let (Ok(sidecar_meta), Ok(image_time)) = (tokio::fs::metadata(&sidecar).await, metadata.modified())
+        && sidecar_meta.modified().is_ok_and(|sidecar_time| sidecar_time >= image_time)
+        && let Ok(contents) = tokio::fs::read_to_string(&sidecar).await
+    {
+        let digest = contents.trim();
+        if digest.len() == 32 && digest.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+            return Ok((metadata.len(), digest.to_ascii_lowercase()));
+        }
+    }
+    let hash = tokio::task::spawn_blocking(move || -> io::Result<String> {
+        use std::io::Read;
+        let mut file = std::fs::File::open(path)?;
+        let mut digest = md5::Md5::new();
+        let mut buffer = [0u8; 1024 * 1024];
+        loop {
+            let length = file.read(&mut buffer)?;
+            if length == 0 { break; }
+            digest.update(&buffer[..length]);
+        }
+        Ok(format!("{:x}", digest.finalize()))
+    }).await.map_err(|error| io::Error::new(io::ErrorKind::Other, error.to_string()))??;
+    Ok((metadata.len(), hash))
+}
 pub(super) async fn list_images(
     State(state): State<AppState>,
     Query(query): Query<ImageQuery>,
@@ -75,11 +102,9 @@ pub(super) async fn list_images(
                 {
                     continue;
                 }
-                let bytes = tokio::fs::read(entry.path())
-                    .await
+                let (size, md5) = image_checksum(entry.path()).await
                     .map_err(|e| ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
-                let md5 = format!("{:x}", md5::Md5::digest(&bytes));
-                items.push(json!({"filename":file_name,"path":relative,"image_type":kind,"image_size":bytes.len(),"checksum":md5,"checksum_algorithm":"md5","availability":"available"}));
+                items.push(json!({"filename":file_name,"path":relative,"image_type":kind,"image_size":size,"checksum":md5,"checksum_algorithm":"md5","availability":"available"}));
             }
         }
     }
@@ -263,7 +288,7 @@ pub(super) async fn get_image(
         State(state),
         Query(ImageQuery {
             image_type: None,
-            name: None,
+            name: Some(image_path.clone()),
         }),
     )
     .await?
@@ -351,6 +376,16 @@ pub(super) async fn delete_image(
 mod image_path_tests {
     use super::*;
     use tempfile::TempDir;
+
+    #[tokio::test]
+    async fn image_checksum_streams_and_returns_expected_md5_and_size() {
+        let directory = TempDir::new().unwrap();
+        let path = directory.path().join("image.qcow2");
+        tokio::fs::write(&path, b"streamed image bytes").await.unwrap();
+        let (size, checksum) = image_checksum(path).await.unwrap();
+        assert_eq!(size, 20);
+        assert_eq!(checksum, "c5b0f8aedc8726a1226f1cd585b63669");
+    }
 
     #[test]
     fn image_upload_paths_reject_traversal_and_absolute_paths() {
