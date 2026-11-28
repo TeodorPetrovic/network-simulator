@@ -199,6 +199,7 @@ pub(super) async fn update_topology_object(
                 "memory",
                 "cpus",
                 "runtime_missing",
+                "status",
             ];
             if key != id_field
                 && key != "project_id"

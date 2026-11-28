@@ -314,8 +314,13 @@ pub(super) async fn set_project_status(
             if !controller_routes::bulk_node_action_applies(&node, NodeAction::Start) {
                 continue;
             }
-            let runtime_status =
-                apply_node_lifecycle(&state, &project_id, &mut node, NodeAction::Start).await?;
+            let runtime_status = match apply_node_lifecycle(&state, &project_id, &mut node, NodeAction::Start).await {
+                Ok(status) => status,
+                Err(error) => {
+                    tracing::warn!(node_id = %node_id, error = %error.message, "node could not start while opening the project");
+                    continue;
+                }
+            };
             node["status"] = json!(runtime_status);
             sqlx::query(
                 "UPDATE topology_objects SET object_json = ?
