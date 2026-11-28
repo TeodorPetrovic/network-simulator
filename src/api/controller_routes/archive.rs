@@ -447,6 +447,11 @@ pub(super) fn strip_project_runtime_fields(project: &mut Value) {
     if let Some(nodes) = nodes.and_then(Value::as_array_mut) {
         for node in nodes {
             strip_node_runtime_fields(node);
+            if !crate::api::auth::caller_is_superadmin()
+                && let Some(node) = node.as_object_mut()
+            {
+                node.remove("allow_host_interfaces");
+            }
             if node.get("status").is_some() {
                 node["status"] = json!("stopped");
             }

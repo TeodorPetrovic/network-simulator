@@ -158,8 +158,11 @@ pub(super) async fn auth_gate(
             }
         }
     }
+    let is_superadmin = principal.is_superadmin;
     request.extensions_mut().insert(principal);
-    next.run(request).await
+    CALLER_IS_SUPERADMIN
+        .scope(is_superadmin, next.run(request))
+        .await
 }
 
 pub(super) fn request_has_forwarded_headers(headers: &axum::http::HeaderMap) -> bool {

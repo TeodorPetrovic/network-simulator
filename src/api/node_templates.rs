@@ -32,6 +32,30 @@ pub(super) async fn create_node(
     }
 }
 
+/// `allow_host_interfaces` lifts the protection of the host's loopback and
+/// default-route interfaces, so only a super administrator may add entries.
+pub(super) fn ensure_may_set_host_interfaces(
+    requested: Option<&Value>,
+    current: Option<&Value>,
+) -> Result<(), ApiError> {
+    if crate::api::auth::caller_is_superadmin() {
+        return Ok(());
+    }
+    let existing = current.and_then(Value::as_array);
+    let adds_entry = requested.and_then(Value::as_array).is_some_and(|entries| {
+        entries
+            .iter()
+            .any(|entry| !existing.is_some_and(|existing| existing.contains(entry)))
+    });
+    if adds_entry {
+        return Err(ApiError::new(
+            StatusCode::FORBIDDEN,
+            "Only a super administrator may allow protected host interfaces.",
+        ));
+    }
+    Ok(())
+}
+
 pub(super) async fn create_builtin_node(
     state: AppState,
     project_id: String,
@@ -54,6 +78,7 @@ pub(super) async fn create_builtin_node(
     object.insert("node_id".into(), json!(node_id));
     object.insert("project_id".into(), json!(project_id.clone()));
     let node = BuiltinRuntime::normalize_node(node).map_err(ApiError::bad_request)?;
+    ensure_may_set_host_interfaces(node.get("allow_host_interfaces"), None)?;
     BuiltinRuntime::validate_host_interfaces(&node).map_err(ApiError::bad_request)?;
     create_topology_object(state, &project_id, "node", "node_id", node).await
 }

@@ -102,6 +102,10 @@ pub(super) async fn update_node(
                 .map_err(runtime_api_error)?;
         }
     }
+    super::node_templates::ensure_may_set_host_interfaces(
+        patch.get("allow_host_interfaces"),
+        current.get("allow_host_interfaces"),
+    )?;
     let updated = update_topology_object(
         state,
         project_id.to_string(),
@@ -134,6 +138,10 @@ pub(super) async fn update_node_configuration(
             updated[key] = value.clone();
         }
         updated = BuiltinRuntime::normalize_node(updated).map_err(ApiError::bad_request)?;
+        super::node_templates::ensure_may_set_host_interfaces(
+            updated.get("allow_host_interfaces"),
+            node.get("allow_host_interfaces"),
+        )?;
         BuiltinRuntime::validate_host_interfaces(&updated).map_err(ApiError::bad_request)?;
         validate_builtin_configuration_links(
             state.store.pool(),

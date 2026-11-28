@@ -134,6 +134,23 @@ async fn project_deny_acl_covers_compute_vnc_and_web_session_routes() {
     }
 }
 
+#[tokio::test]
+async fn only_superadmin_may_allow_protected_host_interfaces() {
+    let (_directory, app, pool) = fixture().await;
+    sqlx::query("INSERT INTO auth_acl (ace_id, ace_type, path, propagate, allowed, user_id, role_id) VALUES ('host-if-user', 'user', '/', 1, 1, (SELECT user_id FROM auth_users WHERE username = 'alice'), (SELECT role_id FROM auth_roles WHERE name = 'User'))")
+        .execute(&pool).await.unwrap();
+    let admin = token(&pool, "admin", 0).await;
+    let alice = token(&pool, "alice", 0).await;
+    let (status, project) = json_route(&app, "POST", "/v3/projects", &admin, json!({"name":"hosts"})).await;
+    assert_eq!(status, StatusCode::CREATED);
+    let path = format!("/v3/projects/{}/nodes", project["project_id"].as_str().unwrap());
+    let body = json!({"name":"c1","node_type":"cloud","ports_mapping":[],"allow_host_interfaces":["lo"]});
+    let (status, _) = json_route(&app, "POST", &path, &alice, body.clone()).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, _) = json_route(&app, "POST", &path, &admin, body).await;
+    assert!(status.is_success(), "{status}");
+}
+
 async fn create_test_user(
     pool: &SqlitePool,
     username: &str,

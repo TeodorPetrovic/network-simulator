@@ -87,6 +87,17 @@ const JWT_AUDIENCE: &str = "network-simulator-api";
 
 static WARNED_FORWARDED_AUTH: AtomicBool = AtomicBool::new(false);
 
+tokio::task_local! {
+    /// Set by the auth gate for the duration of one authenticated request.
+    static CALLER_IS_SUPERADMIN: bool;
+}
+
+/// False only while serving a request from a user who is not a super
+/// administrator. Internal work and disabled authentication count as trusted.
+pub(crate) fn caller_is_superadmin() -> bool {
+    CALLER_IS_SUPERADMIN.try_with(|value| *value).unwrap_or(true)
+}
+
 #[derive(Clone, Debug)]
 pub(crate) struct Principal {
     pub(crate) user_id: String,
