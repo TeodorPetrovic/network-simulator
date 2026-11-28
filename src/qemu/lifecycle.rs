@@ -1,5 +1,46 @@
 use super::*;
 
+fn validate_qemu_path(path: &Path, configured_binary: &Path) -> Result<PathBuf, RuntimeError> {
+    let canonical = path.canonicalize().map_err(|_| RuntimeError::Failed(format!("qemu_path '{}' does not exist or cannot be resolved", path.display())))?;
+    let filename = canonical.file_name().and_then(|name| name.to_str()).unwrap_or_default();
+    if !(filename.starts_with("qemu-system-") || filename == "qemu-kvm") {
+        return Err(RuntimeError::Failed(format!("qemu_path '{}' must name a qemu-system-* or qemu-kvm executable", path.display())));
+    }
+    let configured = if configured_binary.components().count() > 1 {
+        configured_binary.to_path_buf()
+    } else {
+        std::env::var_os("PATH").unwrap_or_default().to_string_lossy().split(':').map(PathBuf::from).map(|dir| dir.join(configured_binary)).find(|candidate| candidate.is_file()).ok_or_else(|| RuntimeError::Failed(format!("Configured QEMU binary '{}' could not be resolved through PATH", configured_binary.display())))?
+    }.canonicalize().map_err(|error| RuntimeError::Failed(format!("Could not resolve configured QEMU binary: {error}")))?;
+    let parent = canonical.parent().unwrap_or(Path::new("/"));
+    let configured_parent = configured.parent().unwrap_or(Path::new("/"));
+    if parent != configured_parent && !["/usr/bin", "/usr/local/bin", "/usr/libexec"].iter().any(|allowed| parent == Path::new(allowed)) {
+        return Err(RuntimeError::Failed(format!("qemu_path '{}' must be in the configured QEMU binary directory or an approved system directory", path.display())));
+    }
+    Ok(canonical)
+}
+
+#[cfg(test)]
+mod qemu_path_tests {
+    use super::*;
+
+    #[test]
+    fn qemu_path_must_be_named_and_located_like_qemu() {
+        let directory = tempfile::TempDir::new().unwrap();
+        let configured_dir = directory.path().join("configured");
+        let extra_dir = directory.path().join("extra");
+        fs::create_dir_all(&configured_dir).unwrap();
+        fs::create_dir_all(&extra_dir).unwrap();
+        let configured = configured_dir.join("qemu-system-x86_64");
+        let allowed = configured_dir.join("qemu-system-aarch64");
+        let wrong_name = configured_dir.join("evil");
+        let wrong_dir = extra_dir.join("qemu-system-aarch64");
+        for path in [&configured, &allowed, &wrong_name, &wrong_dir] { fs::write(path, b"test").unwrap(); }
+        assert!(validate_qemu_path(&allowed, &configured).is_ok());
+        assert!(validate_qemu_path(&wrong_name, &configured).is_err());
+        assert!(validate_qemu_path(&wrong_dir, &configured).is_err());
+    }
+}
+
 impl QemuRuntime {
     pub(super) async fn start(
         &self,
@@ -52,12 +93,9 @@ impl QemuRuntime {
         let _ = fs::remove_file(&vm.log_file);
         let runtime_arguments = qemu_runtime_arguments(vm)?;
         let binary = match vm.qemu_path.as_ref() {
-            Some(path) if path.is_file() => path.clone(),
+            Some(path) if validate_qemu_path(path, &self.binary).is_ok() => path.canonicalize().map_err(|error| RuntimeError::Failed(format!("Could not resolve qemu_path '{}': {error}", path.display())))?,
             Some(path) => {
-                return Err(RuntimeError::Failed(format!(
-                    "qemu_path '{}' does not exist or is not a file",
-                    path.display()
-                )));
+                return Err(validate_qemu_path(path, &self.binary).unwrap_err());
             }
             None => self.binary.clone(),
         };

@@ -103,6 +103,21 @@ async fn honors_qemu_backing_file_overrides_and_resets_requested_overlay() {
 }
 
 #[tokio::test]
+async fn uploaded_qemu_images_with_backing_or_external_data_are_rejected() {
+    let directory = TempDir::new().unwrap();
+    let qemu_img = directory.path().join("qemu-img-upload-test");
+    fs::write(&qemu_img, "#!/bin/sh\necho '{\"format\":\"qcow2\",\"backing-filename\":\"/etc/shadow\"}'\n").unwrap();
+    fs::set_permissions(&qemu_img, fs::Permissions::from_mode(0o755)).unwrap();
+    let runtime = QemuRuntime::with_paths("qemu-system-x86_64", &qemu_img, directory.path().join("images"), directory.path().join("state"), directory.path().join("sockets"));
+    let upload = directory.path().join("upload.tmp");
+    let target = directory.path().join("image.qcow2");
+    fs::write(&upload, b"image").unwrap();
+    let error = runtime.finalize_uploaded_image(&upload, &target).await.unwrap_err();
+    assert!(error.message().contains("backing files"));
+    assert!(!target.exists());
+}
+
+#[tokio::test]
 async fn creates_a_private_raw_qemu_config_disk_on_hdd() {
     let directory = TempDir::new().unwrap();
     let images = directory.path().join("images");

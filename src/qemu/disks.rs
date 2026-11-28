@@ -51,6 +51,12 @@ impl QemuRuntime {
         let info: Value = serde_json::from_str(&output).map_err(|error| {
             RuntimeError::Failed(format!("qemu-img returned invalid image metadata: {error}"))
         })?;
+        if info.get("backing-filename").is_some()
+            || info.get("full-backing-filename").is_some()
+            || info.pointer("/format-specific/data/data-file").is_some()
+        {
+            return Err(RuntimeError::Failed("Uploaded QEMU images cannot contain backing files or external data files".to_owned()));
+        }
         let format = info["format"].as_str().unwrap_or_default();
         if !image_format_matches(final_path, format) {
             return Err(RuntimeError::Failed(format!(
