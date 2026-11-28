@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "Network Studio",
-  "version": "0.1.0",
+  "version": "0.1.2",
   "identifier": "rs.network-studio.desktop",
   "build": {
     "frontendDist": "../../frontend/dist/client",

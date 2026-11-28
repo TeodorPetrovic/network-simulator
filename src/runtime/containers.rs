@@ -562,6 +562,31 @@ impl DockerRuntime {
         fs::write(dir.join("interfaces"), content).map_err(|error| RuntimeError::Failed(format!("Could not write network config: {error}")))
     }
 
+    /// Read the node's live `/etc/network/interfaces` bind mount, if it exists.
+    /// Docker writes through this mount, so this is the authoritative copy after the node starts.
+    pub fn read_network_config(
+        &self,
+        project_id: &str,
+        node_id: &str,
+    ) -> Result<Option<Vec<u8>>, RuntimeError> {
+        let project_id = validate_docker_topology_id(project_id, "project")?;
+        let node_id = validate_docker_topology_id(node_id, "node")?;
+        let path = self
+            .state_dir
+            .join(project_id)
+            .join(node_id)
+            .join("etc")
+            .join("network")
+            .join("interfaces");
+        match fs::read(path) {
+            Ok(contents) => Ok(Some(contents)),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(RuntimeError::Failed(format!(
+                "Could not read network config: {error}"
+            ))),
+        }
+    }
+
     async fn image_configured_user(&self, image_id: &str) -> String {
         self.command(["image", "inspect", "--format", "{{.Config.User}}", image_id], DOCKER_TIMEOUT).await.unwrap_or_default().trim().to_owned()
     }

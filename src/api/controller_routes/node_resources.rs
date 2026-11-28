@@ -204,7 +204,7 @@ pub(super) async fn get_node_file(
     State(state): State<AppState>,
     AxumPath((project_id, node_id, file_path)): AxumPath<(Uuid, Uuid, String)>,
 ) -> Result<Response, ApiError> {
-    get_topology_object(
+    let node = get_topology_object(
         state.store.pool(),
         &project_id.to_string(),
         "node",
@@ -212,6 +212,19 @@ pub(super) async fn get_node_file(
     )
     .await?;
     let file = clean_relative_path(&file_path)?;
+    if node.0["node_type"].as_str() == Some("docker")
+        && file == "etc/network/interfaces"
+        && let Some(contents) = state
+            .runtime
+            .read_network_config(&project_id.to_string(), &node_id.to_string())
+            .map_err(runtime_api_error)?
+    {
+        return Ok((
+            [(header::CONTENT_TYPE, "application/octet-stream")],
+            Body::from(contents),
+        )
+            .into_response());
+    }
     let row = sqlx::query(
         "SELECT contents FROM node_files WHERE project_id=? AND node_id=? AND file_path=?",
     )
@@ -232,7 +245,7 @@ pub(super) async fn write_node_file(
     AxumPath((project_id, node_id, file_path)): AxumPath<(Uuid, Uuid, String)>,
     request: Request,
 ) -> Result<Response, ApiError> {
-    get_topology_object(
+    let node = get_topology_object(
         state.store.pool(),
         &project_id.to_string(),
         "node",
@@ -243,6 +256,14 @@ pub(super) async fn write_node_file(
     let bytes = to_bytes(request.into_body(), 64 * 1024 * 1024)
         .await
         .map_err(|e| ApiError::bad_request(e.to_string()))?;
+    if node.0["node_type"].as_str() == Some("docker") && file == "etc/network/interfaces" {
+        // Keep the bind-mounted copy current too, so a UI edit made while the node is
+        // running is not lost when we read back container-side changes later.
+        state
+            .runtime
+            .write_network_config(&project_id.to_string(), &node_id.to_string(), &bytes)
+            .map_err(runtime_api_error)?;
+    }
     sqlx::query("INSERT INTO node_files(project_id,node_id,file_path,contents) VALUES(?,?,?,?) ON CONFLICT(project_id,node_id,file_path) DO UPDATE SET contents=excluded.contents,updated_at=CURRENT_TIMESTAMP").bind(project_id.to_string()).bind(node_id.to_string()).bind(file).bind(bytes.to_vec()).execute(state.store.pool()).await?;
     Ok((StatusCode::CREATED, Json(Value::Null)).into_response())
 }

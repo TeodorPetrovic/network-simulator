@@ -355,6 +355,12 @@ pub fn validate_docker_extra_configs(
     let mut total_bytes = 0_usize;
     for config in configs {
         let target = validate_extra_config_target(&config.target)?;
+        let interfaces = PathBuf::from("/etc/network/interfaces");
+        if target == interfaces || interfaces.starts_with(&target) || target.starts_with(&interfaces) {
+            return Err(RuntimeError::Failed(
+                "Docker extra_configs cannot overlap /etc/network/interfaces".to_owned(),
+            ));
+        }
         if targets
             .iter()
             .any(|existing| existing.starts_with(&target) || target.starts_with(existing))

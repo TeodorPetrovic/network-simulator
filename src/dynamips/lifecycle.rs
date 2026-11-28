@@ -28,8 +28,20 @@ impl DynamipsRuntime {
                 self.hypervisor_status(vm.hypervisor_port, &vm.name).await
             }
             NodeAction::Reload => {
+                let was_running = self.hypervisor_status(vm.hypervisor_port, &vm.name).await?
+                    != "stopped";
                 self.stop_locked(vm).await?;
-                self.start_locked(vm).await
+                let mut restart_vm = vm.clone();
+                if was_running {
+                    let (startup, private) = self.saved_configs(vm)?;
+                    if let Some(startup) = startup {
+                        restart_vm.startup_config = startup;
+                    }
+                    if let Some(private) = private {
+                        restart_vm.options.private_config = private;
+                    }
+                }
+                self.start_locked(&restart_vm).await
             }
         }
     }

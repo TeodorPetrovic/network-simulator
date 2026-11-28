@@ -48,6 +48,11 @@ pub(super) async fn apply_node_lifecycle(
                 Ok("started" | "suspended")
             );
             if matches!(action, NodeAction::Start | NodeAction::Reload) {
+                // `/etc/network/interfaces` is a writable bind mount. Pull edits made inside
+                // the container into node_files before re-applying the saved file for a boot.
+                if was_running {
+                    persist_docker_network_config(state, project_id, node_id).await?;
+                }
                 // GNS3 waits for every adapter (GNS3_MAX_ETHERNET), linked or not.
                 state
                     .runtime
@@ -80,6 +85,9 @@ pub(super) async fn apply_node_lifecycle(
                 .lifecycle(container_id, action)
                 .await
                 .map_err(runtime_api_error)?;
+            if matches!(action, NodeAction::Stop | NodeAction::Reload) {
+                persist_docker_network_config(state, project_id, node_id).await?;
+            }
             if matches!(action, NodeAction::Start | NodeAction::Reload) {
                 let fresh_start = !was_running || matches!(action, NodeAction::Reload);
                 let attached = match create_docker_adapters(
@@ -204,6 +212,10 @@ pub(super) async fn apply_node_lifecycle(
                 .dynamips
                 .vm_from_node(node)
                 .map_err(runtime_api_error)?;
+            // Keep an owned ID for cleanup below so the borrow from `node` ends before
+            // the saved configs are written back into it.
+            let node_id_for_cleanup = node_id.to_owned();
+            let was_running = matches!(node["status"].as_str(), Some("started" | "suspended"));
             if matches!(&action, NodeAction::Start) {
                 attach_node_links(state, project_id, node_id, true).await?;
             }
@@ -212,10 +224,28 @@ pub(super) async fn apply_node_lifecycle(
                 .lifecycle(&vm, action)
                 .await
                 .map_err(runtime_api_error)?;
+            if was_running && matches!(action, NodeAction::Stop | NodeAction::Reload) {
+                let (startup, private) = state
+                    .dynamips
+                    .saved_configs(&vm)
+                    .map_err(runtime_api_error)?;
+                if let Some(startup) = startup {
+                    node["startup_config"] = json!(startup);
+                }
+                if let Some(private) = private {
+                    node["private_config"] = json!(private);
+                }
+            }
             if matches!(&action, NodeAction::Start)
-                && let Err(error) = attach_node_links(state, project_id, node_id, false).await
+                && let Err(error) = attach_node_links(
+                    state,
+                    project_id,
+                    &node_id_for_cleanup,
+                    false,
+                )
+                .await
             {
-                let _ = detach_node_links(state, project_id, node_id).await;
+                let _ = detach_node_links(state, project_id, &node_id_for_cleanup).await;
                 let _ = state.dynamips.lifecycle(&vm, NodeAction::Stop).await;
                 return Err(error);
             }
@@ -244,6 +274,32 @@ pub(super) async fn apply_node_lifecycle(
             "This node has no implemented runtime adapter",
         )),
     }
+}
+
+async fn persist_docker_network_config(
+    state: &AppState,
+    project_id: &str,
+    node_id: &str,
+) -> Result<(), ApiError> {
+    let Some(contents) = state
+        .runtime
+        .read_network_config(project_id, node_id)
+        .map_err(runtime_api_error)?
+    else {
+        return Ok(());
+    };
+    sqlx::query(
+        "INSERT INTO node_files(project_id,node_id,file_path,contents) VALUES(?,?,?,?)
+         ON CONFLICT(project_id,node_id,file_path)
+         DO UPDATE SET contents=excluded.contents,updated_at=CURRENT_TIMESTAMP",
+    )
+    .bind(project_id)
+    .bind(node_id)
+    .bind("etc/network/interfaces")
+    .bind(contents)
+    .execute(state.store.pool())
+    .await?;
+    Ok(())
 }
 
 pub(super) async fn vpcs_startup_script(

@@ -1,6 +1,6 @@
 [package]
 name = "network-studio-desktop"
-version = "0.1.0"
+version = "0.1.2"
 description = "Network Studio desktop client: a native shell around the web UI that connects to a remote controller"
 authors = ["Teodor Petrovic"]
 license = ""

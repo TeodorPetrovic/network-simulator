@@ -1,6 +1,36 @@
 use super::*;
 
 impl DynamipsRuntime {
+    /// Return the startup and private config files written by Dynamips after router changes.
+    /// Missing files are left alone so the node's configured initial contents remain the fallback.
+    pub fn saved_configs(
+        &self,
+        vm: &DynamipsVm,
+    ) -> Result<(Option<String>, Option<String>), RuntimeError> {
+        let read = |path: PathBuf, label: &str| match fs::read_to_string(&path) {
+            Ok(contents) => Ok(Some(contents)),
+            Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(RuntimeError::Failed(format!(
+                "Could not read Dynamips {label}: {error}"
+            ))),
+        };
+        let startup = read(
+            vm.working_dir.join(format!(
+                "configs/i{}_startup-config.cfg",
+                vm.options.dynamips_id
+            )),
+            "startup configuration",
+        )?;
+        let private = read(
+            vm.working_dir.join(format!(
+                "configs/i{}_private-config.cfg",
+                vm.options.dynamips_id
+            )),
+            "private configuration",
+        )?;
+        Ok((startup, private))
+    }
+
     pub fn prepare_upload_name(&self, file_name: &str) -> Result<(PathBuf, PathBuf), RuntimeError> {
         self.upload_paths(file_name)
     }
