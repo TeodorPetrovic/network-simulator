@@ -68,7 +68,8 @@ export const projectsApi = {
     closeProject: (id: string) => request<Project>(`/projects/${id}/close`, jsonBody({})),
     topology: (id: string) => request<TopologySnapshot>(`/projects/${id}/topology`),
     snapshots: (projectId: string) => request<ProjectSnapshot[]>(`/projects/${encodeURIComponent(projectId)}/snapshots`),
-    createSnapshot: (projectId: string, name: string) => request<ProjectSnapshot>(`/projects/${encodeURIComponent(projectId)}/snapshots`, jsonBody({ name })),
+    createSnapshot: (projectId: string, name: string, description?: string) => request<ProjectSnapshot>(`/projects/${encodeURIComponent(projectId)}/snapshots`, jsonBody(description === undefined ? { name } : { name, description })),
+    updateSnapshotDescription: (projectId: string, snapshotId: string, description: string) => request<ProjectSnapshot>(`/projects/${encodeURIComponent(projectId)}/snapshots/${encodeURIComponent(snapshotId)}`, { method: "PUT", body: JSON.stringify({ description }) }),
     restoreSnapshot: (projectId: string, snapshotId: string) => request<Project>(`/projects/${encodeURIComponent(projectId)}/snapshots/${encodeURIComponent(snapshotId)}/restore`, jsonBody({})),
     deleteSnapshot: (projectId: string, snapshotId: string) => request<void>(`/projects/${encodeURIComponent(projectId)}/snapshots/${encodeURIComponent(snapshotId)}`, { method: "DELETE" }),
     createDrawing: (projectId: string, drawing: Omit<Drawing, "drawing_id">) =>

@@ -102,6 +102,22 @@ describe("project map dialogs", () => {
     }));
   });
 
+  it("keeps typed link settings when the nodes array is replaced while the dialog stays open", async () => {
+    vi.spyOn(api, "availableLinkFilters").mockResolvedValue([]);
+    vi.spyOn(api, "settings").mockResolvedValue({});
+    vi.spyOn(api, "runtimes").mockResolvedValue({ docker: { available: false, version: "", error: null } } as any);
+    const link = { link_id: "l1", nodes: [{ node_id: "n1", adapter_number: 0, port_number: 0 }] } as Link;
+    const status = { node_id: "n1", name: "Router A", status: "started" } as never;
+    const { rerender } = render(<LinkPropertiesDialog projectId="p1" link={link} nodes={[status]} open onOpenChange={() => undefined} onUpdated={() => undefined} />);
+    const width = screen.getByLabelText("Line width");
+    fireEvent.change(width, { target: { value: "5" } });
+    expect(width).toHaveValue(5);
+
+    rerender(<LinkPropertiesDialog projectId="p1" link={link} nodes={[status]} open onOpenChange={() => undefined} onUpdated={() => undefined} />);
+    await waitFor(() => expect(api.availableLinkFilters).toHaveBeenCalledTimes(1));
+    expect(screen.getByLabelText("Line width")).toHaveValue(5);
+  });
+
   it("shows an unavailable state when the symbol catalog is missing", async () => {
     vi.spyOn(api, "listSymbols").mockRejectedValue(new Error("Request failed (404)"));
     vi.spyOn(api, "defaultSymbols").mockResolvedValue({ default_symbol: "router.svg", symbols: {} });

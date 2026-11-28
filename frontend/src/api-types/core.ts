@@ -88,6 +88,7 @@ export type Drawing = {
 export type ProjectSnapshot = {
   snapshot_id: string;
   name: string;
+  description?: string;
   created_at?: number;
   [key: string]: unknown;
 };
