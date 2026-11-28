@@ -33,10 +33,12 @@ export function dockerHttpConsoleUrl(protocol: "http" | "https", host: string, p
   if (!host.trim() || !Number.isInteger(port) || port < 1 || port > 65_535) return null;
   try { const url = new URL(`${protocol}://${host}`); url.port = String(port); url.pathname = path.startsWith("/") ? path : `/${path}`; return url.toString(); } catch { return null; }
 }
-/** Same-port reverse proxy link for a Docker HTTP console; works from any browser that can reach the simulator. */
+/** Link to a Docker HTTP console: the controller proxies each one on its own port, away from the app's origin. */
 export async function dockerWebProxyUrl(projectId: string, nodeId: string): Promise<string> {
-  const result = await request<{ url: string }>(`/compute/projects/${projectId}/docker/nodes/${nodeId}/web_session`, { method: "POST" });
-  return new URL(result.url, serverBase()).toString();
+  const result = await request<{ url: string; port: number }>(`/compute/projects/${projectId}/docker/nodes/${nodeId}/web_session`, { method: "POST" });
+  const url = new URL(result.url, serverBase());
+  url.port = String(result.port);
+  return url.toString();
 }
 export function symbolRawUrl(symbolId: string): string { return `/v3/symbols/${encodeURIComponent(symbolId)}/raw`; }
 export function vpcsConsoleUrl(projectId: string, nodeId: string): Promise<string> { return withSocketTicket(`/v3/compute/projects/${projectId}/vpcs/nodes/${nodeId}/console/ws`); }

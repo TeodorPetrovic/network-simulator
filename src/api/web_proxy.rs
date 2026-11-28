@@ -1,33 +1,64 @@
-//! Same-port reverse proxy for Docker HTTP consoles.
+//! Reverse proxy for Docker HTTP consoles, on a port of their own.
 //!
-//! Remote browsers only need to reach the simulator's own port: an authenticated
-//! `POST .../web_session` returns an unguessable `/proxy/{token}/…` URL, and every
-//! HTTP or WebSocket request below it is bridged into the container with `docker exec … nc`.
+//! Like a console or VNC port, every node with a web console gets one TCP port from a range.
+//! The port is a separate browser origin, so scripts served by a container cannot read the
+//! simulator's login tokens. An authenticated `POST .../web_session` opens the port and
+//! returns an unguessable `/proxy/{token}/…` path on it; every HTTP or WebSocket request
+//! below that path is bridged into the container with `docker exec … nc`.
 use super::*;
+use axum::Extension;
 use axum::extract::Request;
 use http_body_util::BodyExt;
 use hyper_util::rt::TokioIo;
+use std::net::IpAddr;
+use std::ops::RangeInclusive;
 use std::time::Duration;
 
 const SESSION_TTL: Duration = Duration::from_secs(12 * 60 * 60);
 const MAX_SESSIONS: usize = 512;
 const MAX_REWRITE_BYTES: usize = 16 * 1024 * 1024;
+const PORTS_VARIABLE: &str = "NETWORK_SIMULATOR_WEB_CONSOLE_PORTS";
+const DEFAULT_PORTS: RangeInclusive<u16> = 7000..=7999;
+
+/// Sent for paths without a session. A single-page app in the container sees its URL without
+/// the proxy prefix, so a reload lands here and is sent back to the prefix it came from.
+const RETURN_PAGE: &str = "<!doctype html><meta charset=utf-8><title>Web console</title>\
+<p>Open the web console from the simulator again.</p><script>\
+var p=sessionStorage.getItem('ns_proxy');\
+if(p&&/^\\/proxy\\/[0-9a-f]+$/.test(p)&&location.pathname.indexOf('/proxy/')!==0)\
+location.replace(p+location.pathname+location.search+location.hash)</script>";
+
+/// A project and node ID.
+type NodeKey = (String, String);
 
 struct WebSession {
-    project_id: String,
-    node_id: String,
+    node: NodeKey,
     expires: Instant,
 }
 
+struct NodeListener {
+    port: u16,
+    task: tokio::task::JoinHandle<()>,
+}
+
+/// The node a web console port belongs to.
+#[derive(Clone)]
+struct PortOwner(NodeKey);
+
 #[derive(Clone, Default)]
-pub(crate) struct WebSessions(Arc<StdMutex<HashMap<String, WebSession>>>);
+pub(crate) struct WebSessions {
+    sessions: Arc<StdMutex<HashMap<String, WebSession>>>,
+    listeners: Arc<AsyncMutex<HashMap<NodeKey, NodeListener>>>,
+}
 
 impl WebSessions {
-    fn create(&self, project_id: String, node_id: String) -> String {
+    fn create(&self, node: NodeKey) -> Result<String, ApiError> {
         let mut bytes = [0u8; 32];
-        let _ = ring::rand::SecureRandom::fill(&ring::rand::SystemRandom::new(), &mut bytes);
+        ring::rand::SecureRandom::fill(&ring::rand::SystemRandom::new(), &mut bytes).map_err(|_| {
+            ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, "Could not generate a web console token")
+        })?;
         let token: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
-        let mut sessions = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        let mut sessions = self.sessions.lock().unwrap_or_else(|e| e.into_inner());
         let now = Instant::now();
         sessions.retain(|_, session| session.expires > now);
         if sessions.len() >= MAX_SESSIONS
@@ -38,20 +69,109 @@ impl WebSessions {
         {
             sessions.remove(&oldest);
         }
-        sessions.insert(
-            token.clone(),
-            WebSession { project_id, node_id, expires: now + SESSION_TTL },
-        );
-        token
+        sessions.insert(token.clone(), WebSession { node, expires: now + SESSION_TTL });
+        Ok(token)
     }
 
-    fn lookup(&self, token: &str) -> Option<(String, String)> {
-        let sessions = self.0.lock().unwrap_or_else(|e| e.into_inner());
+    fn lookup(&self, token: &str) -> Option<NodeKey> {
+        let sessions = self.sessions.lock().unwrap_or_else(|e| e.into_inner());
         sessions
             .get(token)
             .filter(|session| session.expires > Instant::now())
-            .map(|session| (session.project_id.clone(), session.node_id.clone()))
+            .map(|session| session.node.clone())
     }
+
+    fn in_use(&self, node: &NodeKey) -> bool {
+        let now = Instant::now();
+        let sessions = self.sessions.lock().unwrap_or_else(|e| e.into_inner());
+        sessions.values().any(|session| session.expires > now && &session.node == node)
+    }
+}
+
+pub(crate) fn web_console_ports(value: Option<&str>) -> Result<RangeInclusive<u16>, String> {
+    let Some(value) = value.map(str::trim).filter(|value| !value.is_empty()) else {
+        return Ok(DEFAULT_PORTS);
+    };
+    value
+        .split_once('-')
+        .and_then(|(first, last)| Some(first.trim().parse().ok()?..=last.trim().parse().ok()?))
+        .filter(|range: &RangeInclusive<u16>| *range.start() > 0 && !range.is_empty())
+        .ok_or_else(|| format!("{PORTS_VARIABLE} must be a port range such as 7000-7999, not '{value}'"))
+}
+
+/// The ports to try for a node. Each node starts at its own place in the range, so it usually
+/// keeps its port, and with it the browser storage of its web interface, across restarts.
+fn candidate_ports(range: &RangeInclusive<u16>, node_id: &str) -> impl Iterator<Item = u16> {
+    // FNV-1a, which unlike the standard hasher is stable between builds.
+    let hash = node_id.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+    });
+    let first = u64::from(*range.start());
+    let length = u64::from(*range.end()) - first + 1;
+    (0..length).map(move |step| (first + (hash % length + step) % length) as u16)
+}
+
+async fn bind_node_port(
+    address: IpAddr,
+    range: &RangeInclusive<u16>,
+    node_id: &str,
+) -> Option<(tokio::net::TcpListener, u16)> {
+    for port in candidate_ports(range, node_id) {
+        if let Ok(listener) = tokio::net::TcpListener::bind((address, port)).await {
+            return Some((listener, port));
+        }
+    }
+    None
+}
+
+fn node_router(state: AppState, owner: NodeKey) -> Router {
+    Router::new()
+        .route("/proxy/{token}", any(proxy_root))
+        .route("/proxy/{token}/", any(proxy_root))
+        .route("/proxy/{token}/{*rest}", any(proxy_path))
+        .fallback(|| async { (StatusCode::NOT_FOUND, axum::response::Html(RETURN_PAGE)) })
+        .layer(Extension(PortOwner(owner)))
+        .with_state(state)
+}
+
+/// Opens the node's web console port, or returns the one already open, and creates a session.
+async fn open_session(state: &AppState, node: NodeKey) -> Result<(u16, String), ApiError> {
+    let range = web_console_ports(std::env::var(PORTS_VARIABLE).ok().as_deref())
+        .map_err(|message| ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, message))?;
+    let mut listeners = state.web_sessions.listeners.lock().await;
+    if let Some(open) = listeners.get(&node).filter(|open| !open.task.is_finished()) {
+        let port = open.port;
+        return Ok((port, state.web_sessions.create(node)?));
+    }
+    let address = state.bind_address.ip();
+    let mut bound = bind_node_port(address, &range, &node.1).await;
+    if bound.is_none() {
+        // Free the ports of nodes nobody holds a session for any more, then try again.
+        listeners.retain(|owner, open| {
+            let keep = state.web_sessions.in_use(owner);
+            if !keep {
+                open.task.abort();
+            }
+            keep
+        });
+        tokio::task::yield_now().await;
+        bound = bind_node_port(address, &range, &node.1).await;
+    }
+    let Some((listener, port)) = bound else {
+        return Err(ApiError::conflict(format!(
+            "No web console port is free in {}-{} (set {PORTS_VARIABLE} to change the range)",
+            range.start(),
+            range.end()
+        )));
+    };
+    let router = node_router(state.clone(), node.clone());
+    let task = tokio::spawn(async move {
+        if let Err(error) = axum::serve(listener, router).await {
+            tracing::warn!(%error, port, "web console port stopped");
+        }
+    });
+    listeners.insert(node.clone(), NodeListener { port, task });
+    Ok((port, state.web_sessions.create(node)?))
 }
 
 pub(crate) async fn create_web_session(
@@ -68,32 +188,35 @@ pub(crate) async fn create_web_session(
         ));
     }
     let path = node["console_http_path"].as_str().filter(|p| p.starts_with('/')).unwrap_or("/");
-    let token = state.web_sessions.create(project_id, node_id);
-    Ok(Json(json!({ "url": format!("/proxy/{token}{path}"), "expires_in": SESSION_TTL.as_secs() })))
+    let (port, token) = open_session(&state, (project_id, node_id)).await?;
+    Ok(Json(json!({ "url": format!("/proxy/{token}{path}"), "port": port, "expires_in": SESSION_TTL.as_secs() })))
 }
 
-pub(crate) async fn proxy_root(
+async fn proxy_root(
     State(state): State<AppState>,
+    Extension(owner): Extension<PortOwner>,
     Path(token): Path<String>,
     request: Request,
 ) -> Response {
-    proxy(state, token, String::new(), request).await
+    proxy(state, owner, token, String::new(), request).await
 }
 
-pub(crate) async fn proxy_path(
+async fn proxy_path(
     State(state): State<AppState>,
+    Extension(owner): Extension<PortOwner>,
     Path((token, rest)): Path<(String, String)>,
     request: Request,
 ) -> Response {
-    proxy(state, token, rest, request).await
+    proxy(state, owner, token, rest, request).await
 }
 
 fn plain(status: StatusCode, message: &str) -> Response {
     (status, message.to_owned()).into_response()
 }
 
-async fn proxy(state: AppState, token: String, rest: String, mut request: Request) -> Response {
-    let Some((project_id, node_id)) = state.web_sessions.lookup(&token) else {
+async fn proxy(state: AppState, owner: PortOwner, token: String, rest: String, mut request: Request) -> Response {
+    // A session works only on the port of the node it was created for.
+    let Some((project_id, node_id)) = state.web_sessions.lookup(&token).filter(|node| *node == owner.0) else {
         return plain(StatusCode::UNAUTHORIZED, "This web console link has expired. Open the console again.");
     };
     if rest.is_empty() && request.uri().path().ends_with(&token) {
@@ -176,6 +299,8 @@ async fn proxy(state: AppState, token: String, rest: String, mut request: Reques
 
     let (mut parts, incoming) = response.into_parts();
     rewrite_response_headers(&mut parts.headers, &prefix, &upstream_host);
+    // The token is part of the URL, so other sites must not receive it as a referrer.
+    parts.headers.insert(header::REFERRER_POLICY, axum::http::HeaderValue::from_static("same-origin"));
     let content_type = parts
         .headers
         .get(header::CONTENT_TYPE)
@@ -311,6 +436,68 @@ try{{sessionStorage.setItem('ns_proxy',P);if(location.pathname.indexOf(P)===0)hi
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tower::ServiceExt;
+
+    #[test]
+    fn web_console_port_range_is_validated() {
+        assert_eq!(web_console_ports(None).unwrap(), DEFAULT_PORTS);
+        assert_eq!(web_console_ports(Some(" 8100 - 8110 ")).unwrap(), 8100..=8110);
+        for bad in ["8100", "0-10", "9-8", "a-b", "1-70000"] {
+            assert!(web_console_ports(Some(bad)).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_node_tries_every_port_once_starting_at_a_stable_place() {
+        let ports: Vec<u16> = candidate_ports(&(8100..=8104), "node-a").collect();
+        assert_eq!(ports, candidate_ports(&(8100..=8104), "node-a").collect::<Vec<_>>());
+        let mut sorted = ports.clone();
+        sorted.sort_unstable();
+        assert_eq!(sorted, [8100, 8101, 8102, 8103, 8104]);
+        assert_eq!(candidate_ports(&(65535..=65535), "x").collect::<Vec<_>>(), [65535]);
+    }
+
+    async fn get(url: &str) -> (u16, String) {
+        let response = reqwest::get(url).await.unwrap();
+        (response.status().as_u16(), response.text().await.unwrap())
+    }
+
+    #[tokio::test]
+    async fn every_web_console_has_its_own_port_and_sessions_do_not_cross_them() {
+        let directory = tempfile::TempDir::new().unwrap();
+        let store = crate::storage::Store::connect(directory.path().join("t.sqlite").to_str().unwrap())
+            .await
+            .unwrap();
+        let state = AppState::new(store);
+        let first = ("p".to_owned(), Uuid::new_v4().to_string());
+        let second = ("p".to_owned(), Uuid::new_v4().to_string());
+        let (first_port, first_token) = open_session(&state, first.clone()).await.unwrap();
+        let (second_port, second_token) = open_session(&state, second).await.unwrap();
+        assert_ne!(first_port, second_port);
+        assert!(DEFAULT_PORTS.contains(&first_port));
+        // Opening the same console again reuses its port with a new session.
+        let (again, new_token) = open_session(&state, first).await.unwrap();
+        assert_eq!(again, first_port);
+        assert_ne!(new_token, first_token);
+
+        let base = format!("http://127.0.0.1:{first_port}");
+        // The node does not exist, so a valid session gets as far as the node lookup.
+        assert_eq!(get(&format!("{base}/proxy/{first_token}/")).await.0, 404);
+        assert_eq!(get(&format!("{base}/proxy/{second_token}/")).await.0, 401);
+        assert_eq!(get(&format!("{base}/proxy/unknown/")).await.0, 401);
+        let (status, page) = get(&format!("{base}/some/page")).await;
+        assert_eq!(status, 404);
+        assert!(page.contains("ns_proxy"));
+        // The simulator's own origin no longer serves container content.
+        let response = router(state)
+            .oneshot(Request::builder().uri(format!("/proxy/{first_token}/")).body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_ne!(response.status(), StatusCode::UNAUTHORIZED);
+        let bytes = response.into_body().collect().await.unwrap().to_bytes();
+        assert!(!String::from_utf8_lossy(&bytes).contains("Node no longer exists"));
+    }
+
 
     #[test]
     fn rewrites_root_relative_urls_only() {

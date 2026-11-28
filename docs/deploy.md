@@ -63,6 +63,13 @@ fail-closed rule and require auth unless the operator explicitly enables the
 unsafe `NETWORK_SIMULATOR_TRUST_PROXY_HEADERS_UNAUTH` override. Do not use that
 override for a shared classroom server.
 
+Docker web consoles are plain HTTP on separate ports of the controller's bind
+address (`NETWORK_SIMULATOR_WEB_CONSOLE_PORTS`, default `7000-7999`). The
+browser opens them with the scheme and host name of the simulator page, so behind
+a TLS proxy the proxy must also terminate TLS on that port range and forward each
+port to the same port on the controller. The sample files do not do this; without
+it, web consoles do not open through the proxy.
+
 The proxy only handles the controller UI/API and WebSockets. Runtime console
 TCP ports and the UDP ports used by links are allocated by runtimes and are
 not reverse-proxied. Keep the backend bound to loopback and firewall those
@@ -103,6 +110,8 @@ entries are commented out in the template.
 | `NETWORK_SIMULATOR_APPLIANCES` | Directory for appliance definition JSON files; defaults below the application data directory. |
 | `NETWORK_SIMULATOR_AUTH_ENABLED` | Explicit auth setting override. For a shared server, use `true`. |
 | `NETWORK_SIMULATOR_BIND` | Controller listen address, default `127.0.0.1:3080`. |
+| `NETWORK_SIMULATOR_CONSOLE_BIND` | Address of the raw Docker HTTP and VNC console listeners, default `127.0.0.1`. |
+| `NETWORK_SIMULATOR_WEB_CONSOLE_PORTS` | Port range for Docker web consoles, default `7000-7999`. |
 | `NETWORK_SIMULATOR_CAPTURE_HOME` | Directory for link capture files. |
 | `NETWORK_SIMULATOR_CPULIMIT` | Optional `cpulimit` executable used for Dynamips process throttling. |
 | `NETWORK_SIMULATOR_DATA_HOME` | Application data directory for local binaries and default appliance/runtime data. |
