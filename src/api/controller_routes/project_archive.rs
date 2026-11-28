@@ -88,16 +88,17 @@ pub(super) async fn export_project(
             "Project files and images exceed the 128 MiB export size limit",
         ));
     }
-    let symbols: std::collections::HashMap<String, String> = super::super::templates::available_templates(&state)
-        .await?
-        .into_iter()
-        .filter_map(|template| {
-            Some((
-                template["template_id"].as_str()?.to_owned(),
-                template["symbol"].as_str()?.to_owned(),
-            ))
-        })
-        .collect();
+    let symbols: std::collections::HashMap<String, String> =
+        super::super::templates::available_templates(&state)
+            .await?
+            .into_iter()
+            .filter_map(|template| {
+                Some((
+                    template["template_id"].as_str()?.to_owned(),
+                    template["symbol"].as_str()?.to_owned(),
+                ))
+            })
+            .collect();
     super::gns3_export::convert(&mut project, &pid, target, &symbols);
     let topology = serde_json::to_vec(&project).map_err(internal_json_error)?;
     if topology.len() as u64 > MAX_PROJECT_FILE_BYTES {
@@ -135,14 +136,22 @@ pub(super) async fn import_project(
     principal: Option<axum::Extension<auth::Principal>>,
     request: Request,
 ) -> Result<Response, ApiError> {
-    let bytes = to_bytes(request.into_body(), MAX_PROJECT_ARCHIVE_FILES_BYTES as usize)
-        .await
-        .map_err(|e| ApiError::bad_request(e.to_string()))?;
+    let bytes = to_bytes(
+        request.into_body(),
+        MAX_PROJECT_ARCHIVE_FILES_BYTES as usize,
+    )
+    .await
+    .map_err(|e| ApiError::bad_request(e.to_string()))?;
     let ImportedProjectArchive {
         project: mut project_data,
         project_files,
         images,
     } = read_project_archive(&bytes)?;
+    if !project_data.is_object() {
+        return Err(ApiError::bad_request(
+            "Imported project topology must be a JSON object",
+        ));
+    }
     let name = query
         .get("name")
         .cloned()
@@ -155,10 +164,11 @@ pub(super) async fn import_project(
     project["status"] = json!("opened");
     project["locked"] = json!(false);
     if let Some(axum::Extension(principal)) = principal {
-        let username: String = sqlx::query_scalar("SELECT username FROM auth_users WHERE user_id=?")
-            .bind(principal.user_id)
-            .fetch_one(state.store.pool())
-            .await?;
+        let username: String =
+            sqlx::query_scalar("SELECT username FROM auth_users WHERE user_id=?")
+                .bind(principal.user_id)
+                .fetch_one(state.store.pool())
+                .await?;
         project["created_by"] = json!(username);
     }
     let image_map = install_imported_project_images(&images)?;
@@ -167,7 +177,15 @@ pub(super) async fn import_project(
     let (project_files, node_files) = split_imported_node_files(project_files, &node_id_map);
     strip_project_runtime_fields(&mut project);
     project_data = project.clone();
-    save_imported_project(state, project_id, &project_data, &project, &project_files, &node_files).await?;
+    save_imported_project(
+        state,
+        project_id,
+        &project_data,
+        &project,
+        &project_files,
+        &node_files,
+    )
+    .await?;
     Ok((StatusCode::CREATED, Json(project)).into_response())
 }
 
@@ -175,10 +193,25 @@ pub(super) async fn load_project(
     State(state): State<AppState>,
     Json(body): Json<Value>,
 ) -> Result<Response, ApiError> {
+    if !crate::api::auth::caller_is_superadmin() {
+        return Err(ApiError::new(
+            StatusCode::FORBIDDEN,
+            "Only a super administrator may load a project from a server path",
+        ));
+    }
     let path = body
         .get("path")
         .and_then(Value::as_str)
         .ok_or_else(|| ApiError::bad_request("path is required"))?;
+    let extension = Path::new(path)
+        .extension()
+        .and_then(|value| value.to_str())
+        .unwrap_or_default();
+    if !extension.eq_ignore_ascii_case("gns3") && !extension.eq_ignore_ascii_case("gns3project") {
+        return Err(ApiError::bad_request(
+            "Project path must end in .gns3 or .gns3project",
+        ));
+    }
     let path_metadata = tokio::fs::symlink_metadata(path)
         .await
         .map_err(|e| ApiError::not_found(format!("Could not read project file: {e}")))?;
@@ -222,6 +255,11 @@ pub(super) async fn load_project(
         project_files,
         images,
     } = read_project_archive(&data)?;
+    if !project.is_object() {
+        return Err(ApiError::bad_request(
+            "Project topology must be a JSON object",
+        ));
+    }
     let project_id = Uuid::new_v4();
     let mut saved = project.clone();
     saved["project_id"] = json!(project_id);
@@ -234,7 +272,15 @@ pub(super) async fn load_project(
     let (project_files, node_files) = split_imported_node_files(project_files, &node_id_map);
     strip_project_runtime_fields(&mut saved);
     project = saved.clone();
-    save_imported_project(state, project_id, &project, &saved, &project_files, &node_files).await?;
+    save_imported_project(
+        state,
+        project_id,
+        &project,
+        &saved,
+        &project_files,
+        &node_files,
+    )
+    .await?;
     Ok((StatusCode::CREATED, Json(saved)).into_response())
 }
 
@@ -265,10 +311,16 @@ pub(super) async fn save_imported_project(
         .await?;
     tx.commit().await?;
 
-    let builtin_ids: std::collections::HashMap<String, String> = crate::builtin::BuiltinRuntime::templates()
-        .into_iter()
-        .filter_map(|t| Some((t["template_type"].as_str()?.to_owned(), t["template_id"].as_str()?.to_owned())))
-        .collect();
+    let builtin_ids: std::collections::HashMap<String, String> =
+        crate::builtin::BuiltinRuntime::templates()
+            .into_iter()
+            .filter_map(|t| {
+                Some((
+                    t["template_type"].as_str()?.to_owned(),
+                    t["template_id"].as_str()?.to_owned(),
+                ))
+            })
+            .collect();
     // Use the same node constructors as the HTTP create route. They allocate
     // QEMU overlays, Docker containers, and Dynamips runtime manifests that a
     // raw database insert would leave missing when a student opens the lab.
@@ -435,7 +487,10 @@ pub(super) async fn duplicate_project(
     Json(body): Json<Value>,
 ) -> Result<Response, ApiError> {
     let pid = project_id.to_string();
-    if !snapshots::existing_runtime_kinds_for_duplicate(&pid).await.is_empty() {
+    if !snapshots::existing_runtime_kinds_for_duplicate(&pid)
+        .await
+        .is_empty()
+    {
         snapshots::ensure_nodes_stopped_for_runtime_data(&state, &pid).await?;
     }
     let old = fetch_project(state.store.pool(), &pid).await?;
@@ -544,7 +599,10 @@ async fn copy_project_node_runtime_data(
     let data = crate::image_paths::instance_data_directory();
     for kind in snapshots::RUNTIME_KINDS {
         let source = data.join(kind).join(source_project).join(source_node);
-        if !tokio::fs::metadata(&source).await.is_ok_and(|meta| meta.is_dir()) {
+        if !tokio::fs::metadata(&source)
+            .await
+            .is_ok_and(|meta| meta.is_dir())
+        {
             continue;
         }
         let target = data.join(kind).join(new_project).join(new_node);
@@ -569,7 +627,9 @@ fn split_imported_node_files(
         let mut parts = path.splitn(3, '/');
         let (kind, old_id, rest) = (parts.next(), parts.next(), parts.next());
         match (kind, old_id.and_then(|id| node_id_map.get(id)), rest) {
-            (Some("docker" | "qemu" | "vpcs" | "dynamips"), Some(new_id), Some(rest)) if !rest.is_empty() => {
+            (Some("docker" | "qemu" | "vpcs" | "dynamips"), Some(new_id), Some(rest))
+                if !rest.is_empty() =>
+            {
                 per_node.push((new_id.clone(), rest.to_owned(), contents));
             }
             _ => plain.push((path, contents)),

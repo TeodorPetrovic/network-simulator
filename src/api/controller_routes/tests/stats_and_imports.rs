@@ -1,3 +1,5 @@
+use std::io::{Cursor, Write};
+
 use axum::{
     body::Body,
     http::{Method, Request, StatusCode},
@@ -12,6 +14,7 @@ use tokio::{
 };
 use tower::ServiceExt;
 use uuid::Uuid;
+use zip::{ZipWriter, write::SimpleFileOptions};
 
 use super::super::{AppState, router};
 use crate::storage::Store;
@@ -321,9 +324,13 @@ async fn imported_and_duplicated_runtime_nodes_cannot_remove_source_files() {
             .await
             .unwrap();
     sqlx::query("INSERT INTO node_files(project_id,node_id,file_path,contents) VALUES(?,?,?,?)")
-        .bind(source_project_id.to_string()).bind(source_node_id.to_string())
-        .bind("nvram.bin").bind(b"persistent disk state".as_slice())
-        .execute(store.pool()).await.unwrap();
+        .bind(source_project_id.to_string())
+        .bind(source_node_id.to_string())
+        .bind("nvram.bin")
+        .bind(b"persistent disk state".as_slice())
+        .execute(store.pool())
+        .await
+        .unwrap();
 
     let duplicate_project = json_body(
         send(
@@ -351,8 +358,13 @@ async fn imported_and_duplicated_runtime_nodes_cannot_remove_source_files() {
     )
     .unwrap();
     assert_node_has_no_runtime_state(&duplicate_project_node);
-    let project_copy_file: Vec<u8> = sqlx::query_scalar("SELECT contents FROM node_files WHERE project_id=? AND file_path='nvram.bin'")
-        .bind(duplicate_project_id).fetch_one(store.pool()).await.unwrap();
+    let project_copy_file: Vec<u8> = sqlx::query_scalar(
+        "SELECT contents FROM node_files WHERE project_id=? AND file_path='nvram.bin'",
+    )
+    .bind(duplicate_project_id)
+    .fetch_one(store.pool())
+    .await
+    .unwrap();
     assert_eq!(project_copy_file, b"persistent disk state");
     assert_eq!(
         send(
@@ -496,11 +508,13 @@ async fn imported_and_duplicated_runtime_nodes_cannot_remove_source_files() {
 #[tokio::test]
 async fn load_project_rejects_non_regular_and_oversized_files() {
     let (app, directory, _store) = app().await;
+    let non_regular_path = directory.path().join("directory.gns3");
+    std::fs::create_dir_all(&non_regular_path).unwrap();
     let non_regular = send(
         &app,
         Method::POST,
         "/v3/projects/load",
-        Body::from(json!({"path":directory.path().to_string_lossy()}).to_string()),
+        Body::from(json!({"path":non_regular_path.to_string_lossy()}).to_string()),
         Some("application/json"),
     )
     .await;
@@ -524,6 +538,50 @@ async fn load_project_rejects_non_regular_and_oversized_files() {
     )
     .await;
     assert_eq!(too_large.status(), StatusCode::PAYLOAD_TOO_LARGE);
+}
+
+#[tokio::test]
+async fn load_rejects_other_extensions_and_non_object_topologies() {
+    let (app, directory, _store) = app().await;
+    let text_path = directory.path().join("project.txt");
+    tokio::fs::write(&text_path, "[]").await.unwrap();
+    let wrong_extension = send(
+        &app,
+        Method::POST,
+        "/v3/projects/load",
+        Body::from(json!({"path":text_path}).to_string()),
+        Some("application/json"),
+    )
+    .await;
+    assert_eq!(wrong_extension.status(), StatusCode::UNPROCESSABLE_ENTITY);
+
+    let topology_path = directory.path().join("array.gns3");
+    tokio::fs::write(&topology_path, "[]").await.unwrap();
+    let non_object = send(
+        &app,
+        Method::POST,
+        "/v3/projects/load",
+        Body::from(json!({"path":topology_path}).to_string()),
+        Some("application/json"),
+    )
+    .await;
+    assert_eq!(non_object.status(), StatusCode::UNPROCESSABLE_ENTITY);
+
+    let mut writer = ZipWriter::new(Cursor::new(Vec::new()));
+    writer
+        .start_file("project.gns3", SimpleFileOptions::default())
+        .unwrap();
+    writer.write_all(b"[]").unwrap();
+    let archive = writer.finish().unwrap().into_inner();
+    let imported = send(
+        &app,
+        Method::POST,
+        &format!("/v3/projects/{}/import", Uuid::new_v4()),
+        Body::from(archive),
+        Some("application/gns3project"),
+    )
+    .await;
+    assert_eq!(imported.status(), StatusCode::UNPROCESSABLE_ENTITY);
 }
 
 #[tokio::test]
