@@ -86,12 +86,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         appliance_definitions = %image_paths::appliance_definitions().display(),
         "network simulator controller listening"
     );
-    axum::serve(
+    let (shutdown_tx, shutdown_rx) = tokio::sync::oneshot::channel();
+    let signal = async move {
+        shutdown_signal().await;
+        let _ = shutdown_tx.send(());
+    };
+    let server = axum::serve(
         listener,
         app.into_make_service_with_connect_info::<SocketAddr>(),
     )
-    .with_graceful_shutdown(shutdown_signal())
-    .await?;
+    .with_graceful_shutdown(signal);
+    wait_for_server_shutdown(server, shutdown_rx, std::time::Duration::from_secs(10)).await?;
     shutdown_state.shutdown_runtimes().await;
 
     Ok(())
@@ -114,5 +119,31 @@ async fn shutdown_signal() {
             }
         }
         _ = terminate.recv() => {}
+    }
+}
+
+async fn wait_for_server_shutdown<F>(server: F, shutdown: tokio::sync::oneshot::Receiver<()>, timeout: std::time::Duration) -> Result<(), std::io::Error>
+where F: std::future::Future<Output = Result<(), std::io::Error>> {
+    tokio::pin!(server);
+    tokio::select! {
+        result = &mut server => result,
+        _ = async { let _ = shutdown.await; } => {
+            tokio::select! {
+                result = &mut server => result,
+                _ = tokio::time::sleep(timeout) => Ok(()),
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod shutdown_tests {
+    #[tokio::test]
+    async fn bounds_shutdown_wait_for_stuck_server() {
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        let server = std::future::pending::<Result<(), std::io::Error>>();
+        let task = tokio::spawn(super::wait_for_server_shutdown(server, rx, std::time::Duration::from_millis(5)));
+        let _ = tx.send(());
+        assert!(task.await.unwrap().is_ok());
     }
 }
