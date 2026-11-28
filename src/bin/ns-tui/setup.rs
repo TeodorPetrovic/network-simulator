@@ -3,7 +3,7 @@
 use crate::sys::{self, Scope};
 use crate::{Action, App, Field, Form, FormKind, Modal};
 use ratatui::DefaultTerminal;
-use std::path::{Path, PathBuf};
+use std::{fs::OpenOptions, io::Write, os::unix::fs::DirBuilderExt, path::{Path, PathBuf}};
 
 pub const MENU: [(&str, &str); 10] = [
     ("Install / reconfigure the service", "Write the unit and env file, enable and start it"),
@@ -143,6 +143,18 @@ fn valid_unit(unit: &str) -> bool {
     !unit.is_empty() && unit.chars().all(|c| c.is_ascii_alphanumeric() || "_.@-".contains(c))
 }
 
+fn create_secure_temp_dir() -> std::io::Result<PathBuf> {
+    let path = std::env::temp_dir().join(format!("ns-tui-{}", uuid::Uuid::new_v4()));
+    let mut builder = std::fs::DirBuilder::new();
+    builder.mode(0o700).create(&path)?;
+    Ok(path)
+}
+
+fn write_new_file(path: &Path, contents: &str) -> std::io::Result<()> {
+    let mut file = OpenOptions::new().write(true).create_new(true).open(path)?;
+    file.write_all(contents.as_bytes())
+}
+
 fn project_root_for(binary: &Path) -> Option<PathBuf> {
     binary.ancestors().find(|dir| dir.join("frontend/dist/client").is_dir()).map(Path::to_path_buf)
 }
@@ -255,11 +267,13 @@ pub async fn install(app: &mut App, form: &Form, terminal: &mut DefaultTerminal)
             }
         }
         Scope::System => {
-            let tmp = std::env::temp_dir().join(format!("ns-tui-{}", std::process::id()));
-            if std::fs::create_dir_all(&tmp).is_err()
-                || std::fs::write(tmp.join("unit"), &plan.unit_file).is_err()
-                || std::fs::write(tmp.join("env"), &plan.env_file).is_err()
-            {
+            let tmp = match create_secure_temp_dir() {
+                Ok(path) => path,
+                Err(error) => { app.toast(format!("Cannot create secure temporary directory: {error}")); return; }
+            };
+            if write_new_file(&tmp.join("unit"), &plan.unit_file).is_err()
+                || write_new_file(&tmp.join("env"), &plan.env_file).is_err() {
+                let _ = std::fs::remove_dir_all(&tmp);
                 app.toast("Cannot write temporary files");
                 return;
             }
@@ -293,6 +307,10 @@ pub async fn install(app: &mut App, form: &Form, terminal: &mut DefaultTerminal)
 
 pub async fn uninstall(app: &mut App, terminal: &mut DefaultTerminal) {
     let unit = app.unit.clone();
+    if !valid_unit(&unit) {
+        app.toast("Invalid unit name");
+        return;
+    }
     if app.scope == Scope::System {
         let script = format!(
             "systemctl disable --now '{unit}'; rm -f '/etc/systemd/system/{unit}.service' '/etc/network-simulator/{unit}.env'; systemctl daemon-reload"
@@ -307,4 +325,20 @@ pub async fn uninstall(app: &mut App, terminal: &mut DefaultTerminal) {
     let _ = sys::run("systemctl", &["--user", "daemon-reload"], 30).await;
     app.toast("Service removed (data directory kept)");
     app.refresh.notify_one();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn secure_temp_directory_is_new_and_private() {
+        let path = create_secure_temp_dir().unwrap();
+        let mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o700);
+        assert!(write_new_file(&path.join("unit"), "unit").is_ok());
+        assert!(write_new_file(&path.join("unit"), "overwrite").is_err());
+        std::fs::remove_dir_all(path).unwrap();
+    }
 }
