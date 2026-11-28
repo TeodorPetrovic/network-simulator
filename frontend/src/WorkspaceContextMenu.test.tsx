@@ -46,8 +46,8 @@ describe("Startup config actions", () => {
     expect(screen.getByText("Edit config")).toBeInTheDocument();
   });
 
-  it("hides config actions for Docker nodes", () => {
+  it("offers config actions for Docker nodes", () => {
     showFor("stopped", "docker");
-    expect(screen.queryByText("Edit config")).not.toBeInTheDocument();
+    expect(screen.getByText("Edit config")).toBeInTheDocument();
   });
 });
