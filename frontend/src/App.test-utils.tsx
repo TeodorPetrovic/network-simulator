@@ -54,6 +54,7 @@ vi.mock("./api", () => ({
     topology: vi.fn(),
     runtimes: vi.fn(),
     resourceMonitor: vi.fn(),
+    computes: vi.fn(),
     templates: vi.fn(),
     updateTemplate: vi.fn(),
     listSymbols: vi.fn(),
@@ -166,6 +167,7 @@ beforeEach(() => {
     sampled_at_unix_ms: 1_797_000_000_000,
   });
   vi.mocked(api.templates).mockResolvedValue([]);
+  vi.mocked(api.computes).mockResolvedValue([]);
   vi.mocked(api.listSymbols).mockResolvedValue([]);
   vi.mocked(api.defaultSymbols).mockResolvedValue({ default_symbol: ":/symbols/router.svg", symbols: { router: "router.svg", pc: "pc.svg", switch: "switch.svg", cloud: "cloud.svg" } });
   vi.mocked(api.closeProject).mockResolvedValue(project);
