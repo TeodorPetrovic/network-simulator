@@ -45,9 +45,10 @@ pub(super) async fn create_user(
 pub(super) async fn update_user(
     State(state): State<AppState>,
     Path(user_id): Path<String>,
+    axum::Extension(principal): axum::Extension<Principal>,
     Json(body): Json<Value>,
 ) -> Result<Json<Value>, AuthError> {
-    update_user_row(state.store.pool(), &user_id, &body, false).await?;
+    update_user_row(state.store.pool(), &user_id, &body, false, principal.is_superadmin).await?;
     get_user_value(state.store.pool(), &user_id).await.map(Json)
 }
 
@@ -56,15 +57,16 @@ pub(super) async fn update_user_row(
     user_id: &str,
     body: &Value,
     self_update: bool,
+    caller_is_superadmin: bool,
 ) -> Result<(), AuthError> {
-    if sqlx::query_scalar::<_, String>("SELECT user_id FROM auth_users WHERE user_id = ?")
+    let target_is_superadmin = sqlx::query_scalar::<_, bool>("SELECT is_superadmin FROM auth_users WHERE user_id = ?")
         .bind(user_id)
         .fetch_optional(pool)
         .await
         .map_err(db_error)?
-        .is_none()
-    {
-        return Err(AuthError::not_found(format!("User '{user_id}' not found")));
+        .ok_or_else(|| AuthError::not_found(format!("User '{user_id}' not found")))?;
+    if target_is_superadmin && !caller_is_superadmin {
+        return Err(AuthError::forbidden("Only a super administrator may modify a super administrator account."));
     }
     if let Some(username) = optional_string(body, "username") {
         if self_update {

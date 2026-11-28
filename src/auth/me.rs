@@ -14,7 +14,7 @@ pub(super) async fn update_me(
     axum::Extension(principal): axum::Extension<Principal>,
     Json(body): Json<Value>,
 ) -> Result<Json<Value>, AuthError> {
-    update_user_row(state.store.pool(), &principal.user_id, &body, true).await?;
+    update_user_row(state.store.pool(), &principal.user_id, &body, true, principal.is_superadmin).await?;
     get_user_value(state.store.pool(), &principal.user_id)
         .await
         .map(Json)

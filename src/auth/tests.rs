@@ -76,6 +76,23 @@ async fn acl_endpoint_catalog_includes_project_nodes_and_links() {
     );
 }
 
+#[tokio::test]
+async fn user_manager_cannot_modify_superadmin_but_superadmin_can() {
+    let (_directory, app, pool) = fixture().await;
+    let admin_id: String = sqlx::query_scalar("SELECT user_id FROM auth_users WHERE username = 'admin'")
+        .fetch_one(&pool).await.unwrap();
+    let manager_id = sqlx::query_scalar::<_, String>("SELECT role_id FROM auth_roles WHERE name = 'User manager'")
+        .fetch_one(&pool).await.unwrap();
+    sqlx::query("INSERT INTO auth_acl (ace_id, ace_type, path, propagate, allowed, user_id, role_id) VALUES ('manager-test', 'user', '/', 1, 1, (SELECT user_id FROM auth_users WHERE username = 'alice'), ?)")
+        .bind(manager_id).execute(&pool).await.unwrap();
+    let alice = token(&pool, "alice", 0).await;
+    let (status, _) = json_route(&app, "PUT", &format!("/v3/access/users/{admin_id}"), &alice, json!({"password":"changed-password"})).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let admin = token(&pool, "admin", 0).await;
+    let (status, _) = json_route(&app, "PUT", &format!("/v3/access/users/{admin_id}"), &admin, json!({"email":"admin@example.test"})).await;
+    assert_eq!(status, StatusCode::OK);
+}
+
 async fn create_test_user(
     pool: &SqlitePool,
     username: &str,
