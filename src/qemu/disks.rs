@@ -35,6 +35,17 @@ impl QemuRuntime {
                 "QEMU image upload is empty".to_owned(),
             ));
         }
+        let mut header = Vec::new();
+        fs::File::open(temporary_path)
+            .and_then(|file| std::io::Read::read_to_end(&mut std::io::Read::take(file, 80), &mut header))
+            .map_err(|error| {
+                RuntimeError::Failed(format!("Could not read uploaded QEMU image: {error}"))
+            })?;
+        if image_references_other_files(&header) {
+            return Err(RuntimeError::Failed(
+                "Uploaded QEMU images cannot contain backing files or external data files".to_owned(),
+            ));
+        }
         let output = self
             .command(
                 &self.qemu_img,
@@ -310,5 +321,52 @@ impl QemuRuntime {
         }
         remove_disk_and_checksum(&canonical)?;
         Ok(canonical)
+    }
+}
+
+/// True when a disk image makes QEMU open further host files: a qcow2 backing or
+/// external data file, or a text VMDK descriptor that lists its extents. Only the
+/// first 80 bytes are needed.
+pub(crate) fn image_references_other_files(header: &[u8]) -> bool {
+    if header.starts_with(b"# Disk DescriptorFile") {
+        return true;
+    }
+    if !header.starts_with(b"QFI\xfb") {
+        return false;
+    }
+    let word = |start: usize| {
+        header
+            .get(start..start + 8)
+            .and_then(|bytes| bytes.try_into().ok())
+            .map(u64::from_be_bytes)
+    };
+    let version = header
+        .get(4..8)
+        .and_then(|bytes| bytes.try_into().ok())
+        .map(u32::from_be_bytes)
+        .unwrap_or_default();
+    // Bytes 8..16 hold the backing file offset; version 3 flags an external data
+    // file with incompatible feature bit 2.
+    word(8) != Some(0) || (version >= 3 && word(72).is_none_or(|features| features & 4 != 0))
+}
+
+#[cfg(test)]
+mod image_reference_tests {
+    use super::image_references_other_files;
+
+    #[test]
+    fn detects_images_that_point_at_other_files() {
+        let mut qcow2 = vec![0u8; 80];
+        qcow2[..4].copy_from_slice(b"QFI\xfb");
+        qcow2[7] = 3;
+        assert!(!image_references_other_files(&qcow2));
+        let mut backed = qcow2.clone();
+        backed[15] = 104;
+        assert!(image_references_other_files(&backed));
+        let mut external = qcow2.clone();
+        external[79] = 4;
+        assert!(image_references_other_files(&external));
+        assert!(image_references_other_files(b"# Disk DescriptorFile\nversion=1\n"));
+        assert!(!image_references_other_files(b"raw disk bytes"));
     }
 }

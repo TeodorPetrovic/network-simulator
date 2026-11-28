@@ -196,6 +196,13 @@ pub(super) fn install_imported_project_images(
                 format!("Could not create imported image directory: {error}"),
             )
         })?;
+        if image.image_type == "qemu"
+            && crate::qemu::image_references_other_files(&image.contents)
+        {
+            return Err(archive_bad_request(
+                "Imported QEMU images cannot contain backing files or external data files",
+            ));
+        }
         let destination_name =
             imported_image_destination_name(&directory, &image.file_name, &image.contents)?;
         let destination = directory.join(&destination_name);

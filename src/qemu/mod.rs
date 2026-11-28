@@ -482,6 +482,7 @@ impl QemuRuntime {
 mod node;
 
 mod disks;
+pub(crate) use disks::image_references_other_files;
 
 mod images;
 
