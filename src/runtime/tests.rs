@@ -5,7 +5,7 @@ use super::{
     docker_aux_exec_command, docker_hostname, docker_vnc_tools_error, node_network_name,
     normalize_docker_state, parse_environment, parse_extra_hosts, parse_start_command,
     proxy_docker_http, validate_container_volume, validate_docker_extra_configs,
-    validate_docker_runtime_options,
+    validate_docker_image_reference, validate_docker_runtime_options,
 };
 use std::{
     fs,
@@ -20,8 +20,8 @@ use tokio::{
 
 #[test]
 fn docker_console_bind_defaults_to_loopback_and_validates_override() {
-    assert_eq!(super::console::console_bind_address(None).unwrap(), "127.0.0.1".parse().unwrap());
-    assert_eq!(super::console::console_bind_address(Some("::1")).unwrap(), "::1".parse().unwrap());
+    assert_eq!(super::console::console_bind_address(None).unwrap(), "127.0.0.1".parse::<std::net::IpAddr>().unwrap());
+    assert_eq!(super::console::console_bind_address(Some("::1")).unwrap(), "::1".parse::<std::net::IpAddr>().unwrap());
     assert!(super::console::console_bind_address(Some("not-an-ip")).is_err());
 }
 
@@ -617,6 +617,6 @@ async fn late_nic_is_brought_up_inside_the_container() {
 
 #[test]
 fn rejects_option_like_docker_image_references() {
-    assert!(super::super::helpers::validate_docker_image_reference("-malicious").is_err());
-    assert!(super::super::helpers::validate_docker_image_reference("alpine:latest").is_ok());
+    assert!(validate_docker_image_reference("-malicious").is_err());
+    assert!(validate_docker_image_reference("alpine:latest").is_ok());
 }

@@ -13,6 +13,8 @@ pub(super) async fn create_snapshot(
     )?
     .to_owned();
     ensure_project_exists_pool(state.store.pool(), &pid).await?;
+    // A node must not start while its disks are being copied.
+    let _project_lock = state.lock_project_operations(&pid).await;
     let project = fetch_project(state.store.pool(), &pid).await?;
     let mut objects = Vec::new();
     for kind in ["node", "link", "drawing"] {
@@ -77,6 +79,7 @@ pub(super) async fn restore_snapshot(
     AxumPath((project_id, snapshot_id)): AxumPath<(Uuid, Uuid)>,
 ) -> Result<Json<Value>, ApiError> {
     let pid = project_id.to_string();
+    let _project_lock = state.lock_project_operations(&pid).await;
     let row = sqlx::query(
         "SELECT topology_json FROM project_snapshots WHERE project_id=? AND snapshot_id=?",
     )

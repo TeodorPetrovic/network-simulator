@@ -1,6 +1,6 @@
 use super::*;
 
-fn console_bind_address(value: Option<&str>) -> Result<std::net::IpAddr, RuntimeError> {
+pub(super) fn console_bind_address(value: Option<&str>) -> Result<std::net::IpAddr, RuntimeError> {
     match value {
         None => Ok(std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST)),
         Some(value) => value.parse().map_err(|error| {
