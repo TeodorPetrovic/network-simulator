@@ -77,5 +77,8 @@ SU_SHELL_ARG=""
 if [ -n "${GNS3_USER:-}" ]; then
     user_shell=$(awk -F: -v u="$GNS3_USER" '$1 == u { print $7; exit }' /etc/passwd)
     case "$user_shell" in */nologin|*/false|*/true) SU_SHELL_ARG="-s /bin/sh" ;; "") ;; *) [ -x "$user_shell" ] || SU_SHELL_ARG="-s /bin/sh" ;; esac
+    # `su -p` keeps root's environment, so point HOME at the account's own home.
+    user_home=$(awk -F: -v u="$GNS3_USER" '$1 == u { print $6; exit }' /etc/passwd)
+    [ -n "$user_home" ] && export HOME="$user_home"
 fi
 exec su ${GNS3_USER-root} ${SU_SHELL_ARG} -p -- /gns3/run-cmd.sh "$OLD_PATH" "$@"

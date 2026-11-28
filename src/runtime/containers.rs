@@ -147,7 +147,17 @@ impl DockerRuntime {
         for variable in parse_environment(&options.environment)? {
             if !shim_enabled || !variable.starts_with("GNS3_USER=") { args.extend(["--env".to_owned(), variable]); }
         }
-        if shim_enabled && !image_user.is_empty() && image_user != "root" && image_user != "0" { args.extend(["--env".to_owned(), format!("GNS3_USER={image_user}")]); }
+        let account = image_user.split(':').next().unwrap_or_default();
+        if shim_enabled && !matches!(account, "" | "root" | "0") {
+            // Persistent host directories belong to the service account and nothing
+            // re-owns them yet (upstream uses .gns3_perms), so a node that has them
+            // keeps running as root instead of losing write access.
+            if options.extra_volumes.is_empty() {
+                args.extend(["--env".to_owned(), format!("GNS3_USER={image_user}")]);
+            } else {
+                tracing::warn!(%image_user, "Docker node has persistent volumes; running as root instead of the image user");
+            }
+        }
         for host in parse_extra_hosts(&options.extra_hosts)? {
             args.extend(["--add-host".to_owned(), host]);
         }
