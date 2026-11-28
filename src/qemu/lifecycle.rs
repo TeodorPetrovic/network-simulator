@@ -93,10 +93,7 @@ impl QemuRuntime {
         let _ = fs::remove_file(&vm.log_file);
         let runtime_arguments = qemu_runtime_arguments(vm)?;
         let binary = match vm.qemu_path.as_ref() {
-            Some(path) if validate_qemu_path(path, &self.binary).is_ok() => path.canonicalize().map_err(|error| RuntimeError::Failed(format!("Could not resolve qemu_path '{}': {error}", path.display())))?,
-            Some(path) => {
-                return Err(validate_qemu_path(path, &self.binary).unwrap_err());
-            }
+            Some(path) => validate_qemu_path(path, &self.binary)?,
             None => self.binary.clone(),
         };
         let mut command = Command::new(&binary);
