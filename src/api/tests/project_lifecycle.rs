@@ -112,3 +112,47 @@ async fn auto_close_closes_project_after_last_notification_disconnects() {
         .expect("project status loads");
     assert_eq!(status, "closed");
 }
+
+#[tokio::test]
+async fn project_opens_even_when_an_auto_started_node_fails() {
+    let directory = TempDir::new().expect("temporary directory");
+    let store = Store::connect(directory.path().join("degraded.sqlite").to_str().unwrap())
+        .await
+        .expect("database connects");
+    let project_id = uuid::Uuid::new_v4();
+    let node_id = uuid::Uuid::new_v4();
+    let project = serde_json::json!({"project_id":project_id,"name":"Degraded","status":"closed","auto_start":true});
+    sqlx::query("INSERT INTO projects(project_id,name,status,project_json) VALUES(?,?,'closed',?)")
+        .bind(project_id.to_string())
+        .bind("Degraded")
+        .bind(project.to_string())
+        .execute(store.pool())
+        .await
+        .expect("project inserted");
+    // A QEMU node without any runtime data cannot start.
+    let node = serde_json::json!({"node_id":node_id,"project_id":project_id,"name":"Broken","node_type":"qemu","status":"stopped"});
+    sqlx::query("INSERT INTO topology_objects(project_id,kind,object_id,object_json) VALUES(?,'node',?,?)")
+        .bind(project_id.to_string())
+        .bind(node_id.to_string())
+        .bind(node.to_string())
+        .execute(store.pool())
+        .await
+        .expect("node inserted");
+    let response = router(AppState::new(store.clone()))
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri(format!("/v3/projects/{project_id}/open"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let status: String = sqlx::query_scalar("SELECT status FROM projects WHERE project_id=?")
+        .bind(project_id.to_string())
+        .fetch_one(store.pool())
+        .await
+        .expect("project status loads");
+    assert_eq!(status, "opened");
+}

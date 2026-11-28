@@ -59,6 +59,35 @@ pub(super) async fn list_snapshots(
 fn date_time(timestamp: String) -> String {
     if timestamp.ends_with('Z') || timestamp.contains('+') { timestamp } else { format!("{}Z", timestamp.replace(' ', "T")) }
 }
+/// GNS3 `PUT /projects/{id}/snapshots/{id}`: edits the description.
+pub(super) async fn update_snapshot(
+    State(state): State<AppState>,
+    AxumPath((project_id, snapshot_id)): AxumPath<(Uuid, Uuid)>,
+    Json(body): Json<Value>,
+) -> Result<Json<Value>, ApiError> {
+    let description = match body.get("description") {
+        Some(Value::String(text)) => text.as_str(),
+        Some(Value::Null) | None => "",
+        Some(_) => return Err(ApiError::bad_request("description must be text")),
+    };
+    let pid = project_id.to_string();
+    let result = sqlx::query("UPDATE project_snapshots SET description=? WHERE project_id=? AND snapshot_id=?")
+        .bind(description)
+        .bind(&pid)
+        .bind(snapshot_id.to_string())
+        .execute(state.store.pool())
+        .await?;
+    if result.rows_affected() == 0 {
+        return Err(ApiError::not_found("Snapshot does not exist"));
+    }
+    let snapshots = list_snapshots(State(state), AxumPath(project_id)).await?.0;
+    let id = snapshot_id.to_string();
+    snapshots
+        .into_iter()
+        .find(|snapshot| snapshot["snapshot_id"] == id.as_str())
+        .map(Json)
+        .ok_or_else(|| ApiError::not_found("Snapshot does not exist"))
+}
 pub(super) async fn delete_snapshot(
     State(state): State<AppState>,
     AxumPath((project_id, snapshot_id)): AxumPath<(Uuid, Uuid)>,
@@ -273,7 +302,7 @@ pub(super) async fn existing_runtime_kinds_for_duplicate(project_id: &str) -> Ve
 pub(super) async fn ensure_nodes_stopped_for_runtime_data(state: &AppState, project_id: &str) -> Result<(), ApiError> {
     let running: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM topology_objects WHERE project_id=? AND kind='node' AND COALESCE(json_extract(object_json,'$.node_type'),'') NOT IN ('ethernet_switch','ethernet_hub','cloud','nat') AND COALESCE(json_extract(object_json,'$.status'),'stopped') != 'stopped'")
         .bind(project_id).fetch_one(state.store.pool()).await?;
-    if running > 0 { return Err(ApiError::conflict("Stop all nodes of the project before restoring a snapshot")); }
+    if running > 0 { return Err(ApiError::conflict("Stop all nodes of the project before creating or restoring a snapshot or duplicating it")); }
     Ok(())
 }
 
@@ -284,10 +313,8 @@ async fn restore_runtime_data_from_snapshot(
 ) -> Result<RuntimeRestore, ApiError> {
     let data = crate::image_paths::instance_data_directory();
     let root = snapshot_runtime_root(project_id, snapshot_id);
-    let id = Uuid::new_v4().to_string();
-    let mut staged = Vec::new();
+    let mut directories = Vec::new();
     for kind in kinds.iter().filter(|kind| RUNTIME_KINDS.contains(&kind.as_str())) {
-        let live = data.join(kind).join(project_id);
         let saved = root.join(kind);
         if tokio::fs::metadata(&saved).await.is_err() {
             return Err(ApiError::new(
@@ -295,26 +322,111 @@ async fn restore_runtime_data_from_snapshot(
                 format!("snapshot data for {kind} is missing on disk"),
             ));
         }
-        let temporary = runtime_sibling(&live, "restore", &id);
-        if let Err(error) = copy_tree(&saved, &temporary).await {
+        directories.push((saved, data.join(kind).join(project_id)));
+    }
+    replace_directories(&directories).await
+}
+
+/// Replaces each live directory with a copy of its saved one. Every copy is made
+/// before any live directory is touched, and the returned guard keeps the old
+/// ones until it is committed.
+async fn replace_directories(
+    directories: &[(std::path::PathBuf, std::path::PathBuf)],
+) -> Result<RuntimeRestore, ApiError> {
+    let id = Uuid::new_v4().to_string();
+    let mut staged = Vec::new();
+    for (saved, live) in directories {
+        let temporary = runtime_sibling(live, "restore", &id);
+        if let Err(error) = copy_tree(saved, &temporary).await {
+            staged.push(temporary);
             for path in &staged { let _ = tokio::fs::remove_dir_all(path).await; }
             return Err(error);
         }
         staged.push(temporary);
     }
     let mut pairs = Vec::new();
-    for (kind, temporary) in kinds.iter().filter(|kind| RUNTIME_KINDS.contains(&kind.as_str())).zip(staged.iter()) {
-        let live = data.join(kind).join(project_id);
-        let backup = runtime_sibling(&live, "backup", &id);
-        let had_live = tokio::fs::metadata(&live).await.is_ok();
-        if had_live { if let Err(error) = tokio::fs::rename(&live, &backup).await { RuntimeRestore { pairs }.rollback().await; for path in &staged { let _ = tokio::fs::remove_dir_all(path).await; } return Err(snapshot_io_error(error)); } }
-        if let Err(error) = tokio::fs::rename(temporary, &live).await {
-            if had_live { let _ = tokio::fs::rename(&backup, &live).await; }
+    for ((_, live), temporary) in directories.iter().zip(&staged) {
+        let backup = runtime_sibling(live, "backup", &id);
+        let had_live = tokio::fs::metadata(live).await.is_ok();
+        let moved = async {
+            if had_live {
+                tokio::fs::rename(live, &backup).await?;
+            }
+            if let Err(error) = tokio::fs::rename(temporary, live).await {
+                if had_live {
+                    let _ = tokio::fs::rename(&backup, live).await;
+                }
+                return Err(error);
+            }
+            Ok::<(), std::io::Error>(())
+        }
+        .await;
+        if let Err(error) = moved {
             RuntimeRestore { pairs }.rollback().await;
             for path in &staged { let _ = tokio::fs::remove_dir_all(path).await; }
             return Err(snapshot_io_error(error));
         }
-        pairs.push((live, if had_live { Some(backup) } else { None }));
+        pairs.push((live.clone(), had_live.then_some(backup)));
     }
     Ok(RuntimeRestore { pairs })
+}
+
+#[cfg(test)]
+mod restore_tests {
+    use super::*;
+
+    async fn directory(root: &std::path::Path, name: &str, contents: &str) -> std::path::PathBuf {
+        let path = root.join(name);
+        tokio::fs::create_dir_all(&path).await.unwrap();
+        tokio::fs::write(path.join("disk"), contents).await.unwrap();
+        path
+    }
+
+    async fn disk(path: &std::path::Path) -> String {
+        tokio::fs::read_to_string(path.join("disk")).await.unwrap()
+    }
+
+    #[tokio::test]
+    async fn failed_copy_leaves_every_live_directory_untouched() {
+        let root = tempfile::TempDir::new().unwrap();
+        let live_a = directory(root.path(), "live-a", "current a").await;
+        let live_b = directory(root.path(), "live-b", "current b").await;
+        let saved_a = directory(root.path(), "saved-a", "saved a").await;
+        let missing = root.path().join("saved-b-missing");
+        let result = replace_directories(&[(saved_a, live_a.clone()), (missing, live_b.clone())]).await;
+        assert!(result.is_err());
+        assert_eq!(disk(&live_a).await, "current a");
+        assert_eq!(disk(&live_b).await, "current b");
+        assert_eq!(std::fs::read_dir(root.path()).unwrap().count(), 3);
+    }
+
+    #[tokio::test]
+    async fn restored_directory_can_be_rolled_back_or_committed() {
+        let root = tempfile::TempDir::new().unwrap();
+        let live = directory(root.path(), "live", "current").await;
+        let saved = directory(root.path(), "saved", "saved").await;
+        let guard = replace_directories(&[(saved.clone(), live.clone())]).await.unwrap();
+        assert_eq!(disk(&live).await, "saved");
+        guard.rollback().await;
+        assert_eq!(disk(&live).await, "current");
+        replace_directories(&[(saved, live.clone())]).await.unwrap().commit().await;
+        assert_eq!(disk(&live).await, "saved");
+        assert_eq!(std::fs::read_dir(root.path()).unwrap().count(), 2);
+    }
+
+    #[tokio::test]
+    async fn running_nodes_block_disk_copies_but_builtin_nodes_do_not() {
+        let root = tempfile::TempDir::new().unwrap();
+        let store = Store::connect(root.path().join("t.sqlite").to_str().unwrap()).await.unwrap();
+        let state = AppState::new(store.clone());
+        sqlx::query("INSERT INTO projects(project_id,name,status,project_json) VALUES('p','p','opened','{}')")
+            .execute(store.pool()).await.unwrap();
+        for (id, node_type, expected_ok) in [("a", "cloud", true), ("b", "qemu", false)] {
+            let node = json!({"node_type":node_type,"status":"started"});
+            sqlx::query("INSERT INTO topology_objects(project_id,kind,object_id,object_json) VALUES('p','node',?,?)")
+                .bind(id).bind(node.to_string()).execute(store.pool()).await.unwrap();
+            let result = ensure_nodes_stopped_for_runtime_data(&state, "p").await;
+            assert_eq!(result.is_ok(), expected_ok, "{node_type}");
+        }
+    }
 }

@@ -199,6 +199,9 @@ pub(super) fn validate_node_configuration_patch(
                     .ok_or_else(|| {
                         ApiError::bad_request(format!("{key} must be text under 64 KiB"))
                     })?;
+                if key == "extra_hosts" {
+                    crate::runtime::check_extra_hosts(text).map_err(ApiError::bad_request)?;
+                }
                 json!(text)
             }
             "startup_config_content" => {

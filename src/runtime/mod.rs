@@ -158,7 +158,7 @@ impl Default for DockerRuntime {
 mod helpers;
 pub use self::helpers::validate_docker_extra_configs;
 use self::helpers::*;
-pub(crate) use self::helpers::valid_mac_address;
+pub(crate) use self::helpers::{check_extra_hosts, valid_mac_address};
 
 #[derive(Serialize)]
 pub struct RuntimeInfo {

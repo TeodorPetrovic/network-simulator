@@ -116,7 +116,7 @@ pub(super) fn router() -> Router<AppState> {
         )
         .route(
             "/v3/projects/{project_id}/snapshots/{snapshot_id}",
-            delete(delete_snapshot),
+            delete(delete_snapshot).put(update_snapshot),
         )
         .route(
             "/v3/projects/{project_id}/snapshots/{snapshot_id}/restore",

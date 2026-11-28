@@ -277,6 +277,9 @@ pub(super) fn validate_template_profile_patch(
                     .as_str()
                     .filter(|text| text.len() <= max)
                     .ok_or_else(|| ApiError::bad_request(format!("{key} is too long")))?;
+                if key == "extra_hosts" {
+                    crate::runtime::check_extra_hosts(text).map_err(ApiError::bad_request)?;
+                }
                 validated.insert(key.clone(), json!(text));
             }
             "console_type" | "aux_type" if kind == "qemu" => {

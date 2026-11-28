@@ -460,3 +460,31 @@ async fn project_stats_lock_snapshots_files_export_import_and_duplicate_work_ove
     assert_eq!(response.status(), StatusCode::CREATED);
     assert_eq!(json_body(response).await["name"], "Cloned lab");
 }
+
+#[tokio::test]
+async fn snapshot_description_can_be_edited_and_extra_hosts_are_checked_on_save() {
+    let (app, _dir, _) = app().await;
+    let json_body_of = |value: Value| Body::from(value.to_string());
+    let send_json = |method: Method, uri: String, value: Value| {
+        let app = app.clone();
+        async move { send(&app, method, &uri, json_body_of(value), Some("application/json")).await }
+    };
+    let project = json_body(send_json(Method::POST, "/v3/projects".into(), json!({"name":"snap"})).await).await;
+    let base = format!("/v3/projects/{}/snapshots", project["project_id"].as_str().unwrap());
+    let snapshot = json_body(send_json(Method::POST, base.clone(), json!({"name":"first","description":"before"})).await).await;
+    let uri = format!("{base}/{}", snapshot["snapshot_id"].as_str().unwrap());
+    let updated = send_json(Method::PUT, uri.clone(), json!({"description":"after"})).await;
+    assert_eq!(updated.status(), StatusCode::OK);
+    assert_eq!(json_body(updated).await["description"], "after");
+    assert_eq!(send_json(Method::PUT, uri, json!({"description":5})).await.status(), StatusCode::UNPROCESSABLE_ENTITY);
+
+    let template = json!({"name":"host","template_type":"docker","image":"alpine","extra_hosts":"gw:host-gateway"});
+    assert_eq!(send_json(Method::POST, "/v3/templates".into(), template.clone()).await.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    let mut valid = template;
+    valid["extra_hosts"] = json!("gw:192.0.2.1");
+    let created = send_json(Method::POST, "/v3/templates".into(), valid).await;
+    assert_eq!(created.status(), StatusCode::CREATED);
+    let id = json_body(created).await["template_id"].as_str().unwrap().to_owned();
+    let response = send_json(Method::PUT, format!("/v3/templates/{id}"), json!({"extra_hosts":"broken"})).await;
+    assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+}

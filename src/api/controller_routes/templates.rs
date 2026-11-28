@@ -42,6 +42,15 @@ pub(crate) async fn check_version(Json(body): Json<Value>) -> Result<Json<Value>
     Ok(Json(json!({"version":"3.1.0.dev7"})))
 }
 
+fn check_template_extra_hosts(template: &Value) -> Result<(), ApiError> {
+    match template["extra_hosts"].as_str() {
+        Some(text) if template["template_type"] == "docker" => {
+            crate::runtime::check_extra_hosts(text).map_err(ApiError::bad_request)
+        }
+        _ => Ok(()),
+    }
+}
+
 pub(super) async fn create_template(
     State(state): State<AppState>,
     Json(mut template): Json<Value>,
@@ -56,6 +65,7 @@ pub(super) async fn create_template(
     obj.remove("image_missing");
     obj.entry("compute_id").or_insert(json!("local"));
     obj.entry("builtin").or_insert(json!(false));
+    check_template_extra_hosts(&template)?;
     sqlx::query("INSERT INTO controller_templates (template_id, template_json) VALUES (?, ?)")
         .bind(&template_id)
         .bind(serde_json::to_string(&template).map_err(internal_json_error)?)
@@ -119,6 +129,9 @@ pub(super) async fn update_template(
         }
     }
     target.remove("image_missing");
+    if patch.contains_key("extra_hosts") {
+        check_template_extra_hosts(&template)?;
+    }
     let serialized = serde_json::to_string(&template).map_err(internal_json_error)?;
     sqlx::query("UPDATE controller_templates SET template_json = ?, updated_at = CURRENT_TIMESTAMP WHERE template_id = ?")
         .bind(serialized)

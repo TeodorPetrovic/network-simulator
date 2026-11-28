@@ -131,6 +131,11 @@ pub const ROUTE_RULES_EXTRA: &[RouteRule] = rules![
         RouteClass::Privilege("Snapshot.Allocate")
     ),
     (
+        "PUT",
+        "/projects/{project_id}/snapshots/{snapshot_id}",
+        RouteClass::Privilege("Snapshot.Allocate")
+    ),
+    (
         "DELETE",
         "/projects/{project_id}/snapshots/{snapshot_id}",
         RouteClass::Privilege("Snapshot.Allocate")

@@ -620,3 +620,31 @@ fn rejects_option_like_docker_image_references() {
     assert!(validate_docker_image_reference("-malicious").is_err());
     assert!(validate_docker_image_reference("alpine:latest").is_ok());
 }
+
+#[tokio::test]
+async fn docker_image_user_is_used_only_without_persistent_volumes() {
+    if super::runtime_program("NETWORK_SIMULATOR_BUSYBOX", "busybox").is_none() {
+        return; // The init shim, and therefore the user switch, needs a static BusyBox.
+    }
+    for (volumes, expect_user) in [(Vec::new(), true), (vec!["/var/lib/app".to_owned()], false)] {
+        let directory = tempfile::tempdir().unwrap();
+        let binary = directory.path().join("docker-user-double");
+        let log = directory.path().join("docker-args.log");
+        fs::write(&binary, format!("#!/bin/sh\nprintf '%s\\n' \"$*\" >> '{}'\ncase \"$*\" in *Config.User*) echo app:staff;; image*) echo sha256:0123456789abcdef;; create*) echo 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef;; esac\n", log.display())).unwrap();
+        fs::set_permissions(&binary, fs::Permissions::from_mode(0o755)).unwrap();
+        let runtime = DockerRuntime::with_paths_and_socket(binary, directory.path().join("state"), directory.path().join("docker.sock"));
+        let options = DockerTemplateOptions {
+            adapters: 1,
+            environment: "GNS3_USER=root".to_owned(),
+            extra_volumes: volumes,
+            ..DockerTemplateOptions::default()
+        };
+        runtime
+            .create_container_with_options("00000000-0000-0000-0000-000000000001", "00000000-0000-0000-0000-000000000002", "app:latest", "App", None, None, None, &options)
+            .await
+            .unwrap();
+        let calls = fs::read_to_string(log).unwrap();
+        assert_eq!(calls.contains("--env GNS3_USER=app:staff"), expect_user, "{calls}");
+        assert!(!calls.contains("--env GNS3_USER=root"), "{calls}");
+    }
+}

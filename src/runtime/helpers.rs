@@ -31,6 +31,14 @@ pub(super) fn parse_environment(environment: &str) -> Result<Vec<String>, Runtim
     Ok(parsed)
 }
 
+/// Why an `extra_hosts` setting cannot be used, so that it is refused when it is
+/// saved rather than when the container is built.
+pub(crate) fn check_extra_hosts(extra_hosts: &str) -> Result<(), String> {
+    parse_extra_hosts(extra_hosts)
+        .map(|_| ())
+        .map_err(|error| error.message().to_owned())
+}
+
 pub(super) fn parse_extra_hosts(extra_hosts: &str) -> Result<Vec<String>, RuntimeError> {
     let mut parsed = Vec::new();
     for line in extra_hosts
