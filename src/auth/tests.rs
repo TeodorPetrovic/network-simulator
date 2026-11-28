@@ -134,6 +134,71 @@ async fn project_deny_acl_covers_compute_vnc_and_web_session_routes() {
     }
 }
 
+async fn role_id(pool: &SqlitePool, name: &str) -> String {
+    sqlx::query_scalar("SELECT role_id FROM auth_roles WHERE name = ?")
+        .bind(name)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+async fn user_id(pool: &SqlitePool, name: &str) -> String {
+    sqlx::query_scalar("SELECT user_id FROM auth_users WHERE username = ?")
+        .bind(name)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn delegated_administrators_cannot_escalate_through_groups_users_or_entries() {
+    let (_directory, app, pool) = fixture().await;
+    let (alice_id, admin_id) = (user_id(&pool, "alice").await, user_id(&pool, "admin").await);
+    for (ace, role) in [("manager", "User manager"), ("acl", "ACL manager")] {
+        sqlx::query("INSERT INTO auth_acl (ace_id, ace_type, path, propagate, allowed, user_id, role_id) VALUES (?, 'user', '/', 1, 1, ?, ?)")
+            .bind(ace).bind(&alice_id).bind(role_id(&pool, role).await).execute(&pool).await.unwrap();
+    }
+    let admin = token(&pool, "admin", 0).await;
+    let alice = token(&pool, "alice", 0).await;
+
+    // A group that grants Administrator cannot be joined by the user manager.
+    let (_, group) = json_route(&app, "POST", "/v3/access/groups", &admin, json!({"name":"operators"})).await;
+    let group_id = group["user_group_id"].as_str().unwrap().to_owned();
+    let (status, _) = json_route(&app, "POST", "/v3/access/acl", &admin, json!({"ace_type":"group","path":"/","group_id":group_id,"role_id":role_id(&pool, "Administrator").await})).await;
+    assert_eq!(status, StatusCode::CREATED);
+    for member in [&alice_id, &admin_id] {
+        let (status, _) = json_route(&app, "PUT", &format!("/v3/access/groups/{group_id}/members/{member}"), &alice, json!({})).await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+    }
+    let (status, _) = json_route(&app, "DELETE", &format!("/v3/access/groups/{group_id}"), &alice, json!({})).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    // A delegated administrator's password cannot be reset, an ordinary user's can.
+    let (_, delegate) = json_route(&app, "POST", "/v3/access/users", &admin, json!({"username":"delegate","password":"delegate-password"})).await;
+    let delegate_id = delegate["user_id"].as_str().unwrap().to_owned();
+    let (status, _) = json_route(&app, "PUT", &format!("/v3/access/users/{delegate_id}"), &alice, json!({"password":"taken-over-password"})).await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = json_route(&app, "PUT", &format!("/v3/access/groups/{group_id}/members/{delegate_id}"), &admin, json!({})).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, _) = json_route(&app, "PUT", &format!("/v3/access/users/{delegate_id}"), &alice, json!({"password":"taken-over-password"})).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, _) = json_route(&app, "DELETE", &format!("/v3/access/users/{delegate_id}"), &alice, json!({})).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    // Removing a deny entry grants access, so it needs the privileges too.
+    let (_, entry) = json_route(&app, "POST", "/v3/access/acl", &admin, json!({"ace_type":"user","path":"/projects","user_id":alice_id,"role_id":role_id(&pool, "User").await,"allowed":false})).await;
+    let entry_id = entry["ace_id"].as_str().unwrap().to_owned();
+    let (status, _) = json_route(&app, "DELETE", &format!("/v3/access/acl/{entry_id}"), &alice, json!({})).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    // A custom role cannot be filled with privileges its editor lacks.
+    let (_, role) = json_route(&app, "POST", "/v3/access/roles", &admin, json!({"name":"Custom"})).await;
+    let privilege: String = sqlx::query_scalar("SELECT privilege_id FROM auth_privileges WHERE name = 'Project.Allocate'")
+        .fetch_one(&pool).await.unwrap();
+    let (status, _) = json_route(&app, "PUT", &format!("/v3/access/roles/{}/privileges/{privilege}", role["role_id"].as_str().unwrap()), &alice, json!({})).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+}
+
 #[tokio::test]
 async fn only_superadmin_may_allow_protected_host_interfaces() {
     let (_directory, app, pool) = fixture().await;

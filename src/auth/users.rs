@@ -48,6 +48,7 @@ pub(super) async fn update_user(
     axum::Extension(principal): axum::Extension<Principal>,
     Json(body): Json<Value>,
 ) -> Result<Json<Value>, AuthError> {
+    ensure_may_manage_user(state.store.pool(), &principal, &user_id).await?;
     update_user_row(state.store.pool(), &user_id, &body, false, principal.is_superadmin).await?;
     get_user_value(state.store.pool(), &user_id).await.map(Json)
 }
@@ -152,6 +153,7 @@ pub(super) async fn delete_user(
             "You cannot delete your own account.",
         ));
     }
+    ensure_may_manage_user(state.store.pool(), &principal, &user_id).await?;
     let result = sqlx::query("DELETE FROM auth_users WHERE user_id = ? AND is_superadmin = 0")
         .bind(user_id)
         .execute(state.store.pool())

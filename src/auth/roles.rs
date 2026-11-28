@@ -52,7 +52,9 @@ pub(super) async fn update_role(
 pub(super) async fn delete_role(
     State(state): State<AppState>,
     Path(role_id): Path<String>,
+    axum::Extension(principal): axum::Extension<Principal>,
 ) -> Result<StatusCode, AuthError> {
+    ensure_grantable_role(state.store.pool(), &principal, &role_id, "/").await?;
     let result = sqlx::query("DELETE FROM auth_roles WHERE role_id = ? AND is_builtin = 0")
         .bind(role_id)
         .execute(state.store.pool())
@@ -75,8 +77,10 @@ pub(super) async fn role_privileges(
 pub(super) async fn add_role_privilege(
     State(state): State<AppState>,
     Path((role_id, privilege_id)): Path<(String, String)>,
+    axum::Extension(principal): axum::Extension<Principal>,
 ) -> Result<StatusCode, AuthError> {
     ensure_role_mutable(state.store.pool(), &role_id).await?;
+    ensure_holds_privilege(state.store.pool(), &principal, &privilege_id).await?;
     sqlx::query("INSERT OR IGNORE INTO auth_role_privileges (role_id, privilege_id) VALUES (?, ?)")
         .bind(role_id)
         .bind(privilege_id)
@@ -88,8 +92,10 @@ pub(super) async fn add_role_privilege(
 pub(super) async fn remove_role_privilege(
     State(state): State<AppState>,
     Path((role_id, privilege_id)): Path<(String, String)>,
+    axum::Extension(principal): axum::Extension<Principal>,
 ) -> Result<StatusCode, AuthError> {
     ensure_role_mutable(state.store.pool(), &role_id).await?;
+    ensure_holds_privilege(state.store.pool(), &principal, &privilege_id).await?;
     sqlx::query("DELETE FROM auth_role_privileges WHERE role_id = ? AND privilege_id = ?")
         .bind(role_id)
         .bind(privilege_id)
@@ -215,6 +221,9 @@ pub(super) async fn update_acl(
     let path = optional_string(&body, "path")
         .map(|path| normalize_acl_path(&path))
         .unwrap_or_else(|| current.get("path"));
+    let current_role: String = current.get("role_id");
+    let current_path: String = current.get("path");
+    ensure_grantable_role(state.store.pool(), &principal, &current_role, &current_path).await?;
     let role_id = optional_string(&body, "role_id").unwrap_or_else(|| current.get("role_id"));
     ensure_grantable_role(state.store.pool(), &principal, &role_id, &path).await?;
     let propagate = body
@@ -231,21 +240,21 @@ pub(super) async fn update_acl(
     acl_value(state.store.pool(), &ace_id).await.map(Json)
 }
 
-async fn ensure_grantable_role(pool: &SqlitePool, principal: &Principal, role_id: &str, path: &str) -> Result<(), AuthError> {
-    if principal.is_superadmin { return Ok(()); }
-    let privileges = sqlx::query_scalar::<_, String>("SELECT p.name FROM auth_privileges p JOIN auth_role_privileges rp ON rp.privilege_id = p.privilege_id WHERE rp.role_id = ?")
-        .bind(role_id).fetch_all(pool).await.map_err(db_error)?;
-    for privilege in privileges {
-        if !super::gate::has_privilege(pool, principal, path, &privilege).await {
-            return Err(AuthError::forbidden("You can only grant privileges you hold on that path."));
-        }
-    }
-    Ok(())
-}
 pub(super) async fn delete_acl(
     State(state): State<AppState>,
     Path(ace_id): Path<String>,
+    axum::Extension(principal): axum::Extension<Principal>,
 ) -> Result<StatusCode, AuthError> {
+    if let Some(entry) = sqlx::query("SELECT role_id, path FROM auth_acl WHERE ace_id = ?")
+        .bind(&ace_id)
+        .fetch_optional(state.store.pool())
+        .await
+        .map_err(db_error)?
+    {
+        let role_id: String = entry.get("role_id");
+        let path: String = entry.get("path");
+        ensure_grantable_role(state.store.pool(), &principal, &role_id, &path).await?;
+    }
     let result = sqlx::query("DELETE FROM auth_acl WHERE ace_id = ?")
         .bind(ace_id)
         .execute(state.store.pool())

@@ -78,6 +78,8 @@ mod route_rules;
 mod session;
 mod tokens;
 mod users;
+mod escalation;
+use escalation::*;
 
 const ACCESS_TTL: u64 = 60 * 60;
 const REFRESH_TTL: u64 = 7 * 24 * 60 * 60;

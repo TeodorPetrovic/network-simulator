@@ -52,7 +52,9 @@ pub(super) async fn update_group(
 pub(super) async fn delete_group(
     State(state): State<AppState>,
     Path(group_id): Path<String>,
+    axum::Extension(principal): axum::Extension<Principal>,
 ) -> Result<StatusCode, AuthError> {
+    ensure_may_delete_group(state.store.pool(), &principal, &group_id).await?;
     let result = sqlx::query("DELETE FROM auth_groups WHERE user_group_id = ? AND is_builtin = 0")
         .bind(group_id)
         .execute(state.store.pool())
@@ -87,7 +89,9 @@ pub(super) async fn group_members(
 pub(super) async fn add_group_member(
     State(state): State<AppState>,
     Path((group_id, user_id)): Path<(String, String)>,
+    axum::Extension(principal): axum::Extension<Principal>,
 ) -> Result<StatusCode, AuthError> {
+    ensure_may_change_membership(state.store.pool(), &principal, &group_id, &user_id).await?;
     sqlx::query("INSERT OR IGNORE INTO auth_user_groups (user_id, user_group_id) VALUES (?, ?)")
         .bind(user_id)
         .bind(group_id)
@@ -99,7 +103,9 @@ pub(super) async fn add_group_member(
 pub(super) async fn remove_group_member(
     State(state): State<AppState>,
     Path((group_id, user_id)): Path<(String, String)>,
+    axum::Extension(principal): axum::Extension<Principal>,
 ) -> Result<StatusCode, AuthError> {
+    ensure_may_change_membership(state.store.pool(), &principal, &group_id, &user_id).await?;
     sqlx::query("DELETE FROM auth_user_groups WHERE user_id = ? AND user_group_id = ?")
         .bind(user_id)
         .bind(group_id)
