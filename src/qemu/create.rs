@@ -1,26 +1,6 @@
 use super::*;
 
 impl QemuRuntime {
-    pub async fn create_vm(
-        &self,
-        project_id: &str,
-        node_id: &str,
-        image: &str,
-        memory_mb: u64,
-        cpus: u32,
-        adapters: u32,
-    ) -> Result<QemuVm, RuntimeError> {
-        self.create_vm_with_options(
-            project_id,
-            node_id,
-            image,
-            memory_mb,
-            cpus,
-            adapters,
-            &QemuTemplateOptions::default(),
-        )
-        .await
-    }
 
     pub async fn create_vm_with_options(
         &self,

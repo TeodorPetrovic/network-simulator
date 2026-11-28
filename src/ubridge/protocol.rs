@@ -122,6 +122,7 @@ impl UbridgeRuntime {
         Ok(())
     }
 
+    #[cfg(test)]
     pub async fn reserve_udp_port(&self) -> Result<u16, RuntimeError> {
         self.reserve_udp_port_for(&uuid::Uuid::new_v4().to_string())
             .await

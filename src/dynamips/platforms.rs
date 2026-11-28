@@ -489,6 +489,7 @@ pub(super) fn router_start_settings_commands(vm: &DynamipsVm) -> Vec<String> {
     commands
 }
 
+#[cfg(test)]
 pub(super) fn router_start_idlepc_command(vm: &DynamipsVm) -> Option<String> {
     vm.idle_pc
         .as_deref()

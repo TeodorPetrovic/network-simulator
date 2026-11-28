@@ -31,6 +31,7 @@ pub(super) fn mac_address(node_id: &str, adapter_number: u32) -> String {
     )
 }
 
+#[cfg(test)]
 pub(super) fn qemu_netdev_argument(link: &QemuLink, net_id: &str) -> String {
     format!(
         "socket,id={net_id},udp=127.0.0.1:{},localaddr=127.0.0.1:{}",
@@ -52,13 +53,6 @@ pub(super) fn qemu_set_link_command(adapter_number: u32, up: bool) -> String {
 
 pub(super) fn qemu_adapter_device_id(adapter_number: u32) -> String {
     format!("nsdev_boot{adapter_number}")
-}
-
-pub(super) fn qmp_reports_missing_id(error: &RuntimeError) -> bool {
-    let message = error.message().to_ascii_lowercase();
-    message.contains("not found")
-        || message.contains("does not exist")
-        || message.contains("not a valid")
 }
 
 #[cfg(test)]

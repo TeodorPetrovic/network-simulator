@@ -21,6 +21,7 @@ fn sample_interfaces(adapters: u32) -> String {
 }
 
 impl DockerRuntime {
+    #[cfg(test)]
     pub async fn create_container(
         &self,
         project_id: &str,

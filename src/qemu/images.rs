@@ -45,24 +45,6 @@ impl QemuRuntime {
         Ok(files)
     }
 
-    pub(super) fn resolve_image(&self, image: &str) -> Result<PathBuf, RuntimeError> {
-        let root = self.image_dir.canonicalize().map_err(|error| {
-            RuntimeError::Unavailable(format!(
-                "QEMU image directory '{}' is unavailable: {error}",
-                self.image_dir.display()
-            ))
-        })?;
-        let path = Path::new(image).canonicalize().map_err(|error| {
-            RuntimeError::NotFound(format!("QEMU disk image '{image}' is unavailable: {error}"))
-        })?;
-        if !path.starts_with(&root) || !path.is_file() || !is_disk_image(&path) {
-            return Err(RuntimeError::Failed(
-                "QEMU disk images must be supported image files inside the configured image directory".to_owned(),
-            ));
-        }
-        Ok(path)
-    }
-
     pub(super) fn resolve_node_image(
         &self,
         image: &str,

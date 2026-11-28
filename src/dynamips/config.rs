@@ -173,6 +173,7 @@ impl DynamipsRuntime {
         })
     }
 
+    #[cfg(test)]
     pub async fn create_router(
         &self,
         project_id: &str,

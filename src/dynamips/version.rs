@@ -46,6 +46,7 @@ pub(super) fn dynamips_version_warning(version: &str) -> Option<String> {
         })
 }
 
+#[cfg(test)]
 pub(super) fn supported_dynamips_version(version: &str) -> bool {
     dynamips_version_error(version).is_none()
 }

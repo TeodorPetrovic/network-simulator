@@ -85,6 +85,7 @@ impl QemuRuntime {
         })
     }
 
+    #[cfg(test)]
     pub async fn create_disk_image(
         &self,
         project_id: &str,
@@ -183,6 +184,7 @@ impl QemuRuntime {
         Ok(target)
     }
 
+    #[cfg(test)]
     pub async fn resize_disk_image(
         &self,
         project_id: &str,

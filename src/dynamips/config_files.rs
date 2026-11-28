@@ -221,6 +221,7 @@ pub(super) async fn available_tcp_port() -> Result<u16, RuntimeError> {
         })
 }
 
+#[cfg(test)]
 pub(super) async fn available_udp_port() -> Result<u16, RuntimeError> {
     let socket = tokio::net::UdpSocket::bind(SocketAddrV4::new(Ipv4Addr::LOCALHOST, 0))
         .await

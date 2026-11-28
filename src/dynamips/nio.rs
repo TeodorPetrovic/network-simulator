@@ -9,6 +9,7 @@ fn nio_name(vm: &DynamipsVm, adapter: u32, port: u32) -> String {
 }
 
 impl DynamipsRuntime {
+    #[cfg(test)]
     pub async fn switch_endpoint(&self, vm: &DynamipsVm, adapter_number: u32, port_number: u32, switch_port: u16) -> Result<u16, RuntimeError> {
         let _guard = self.operation_lock.lock().await;
         self.ensure_hypervisor(vm).await?;
@@ -57,6 +58,7 @@ impl DynamipsRuntime {
         Ok(())
     }
 
+    #[cfg(test)]
     pub async fn remove_switch_endpoint(&self, vm: &DynamipsVm) -> Result<(), RuntimeError> {
         let _guard = self.operation_lock.lock().await;
         let bindings: Vec<_> = {

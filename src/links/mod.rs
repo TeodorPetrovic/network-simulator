@@ -295,18 +295,6 @@ impl LinkEngine {
             .await
     }
 
-    pub async fn update_endpoint(
-        &self,
-        endpoint: &Value,
-        filters: &Value,
-        suspended: bool,
-    ) -> Result<(), RuntimeError> {
-        let endpoint_id = required_text(endpoint, "runtime_endpoint_id")?;
-        self.ubridge
-            .update_link_endpoint(&endpoint_id, filters, suspended)
-            .await
-    }
-
     pub async fn start_capture(
         &self,
         endpoint: &Value,

@@ -2,6 +2,7 @@ use super::*;
 use crate::ubridge::bridge_forwarding;
 
 impl UbridgeRuntime {
+    #[cfg(test)]
     /// Attach one endpoint of a point-to-point link to a runtime adapter.
     /// Each endpoint owns a uBridge bridge joining the runtime NIO to the
     /// reciprocal link UDP tunnel NIO. Docker adapters use an Ethernet NIO;

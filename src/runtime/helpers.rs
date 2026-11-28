@@ -138,6 +138,7 @@ pub(super) fn docker_aux_exec_command(
     ))
 }
 
+#[cfg(test)]
 pub(super) async fn proxy_docker_http(
     client: TcpStream,
     docker: &Path,
