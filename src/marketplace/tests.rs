@@ -496,3 +496,20 @@ async fn searches_live_ishare2_and_gns3_appliance_catalogs() {
     assert!(!imported.required_files.is_empty());
     assert!(directory.path().join("cisco-7200.gns3a").is_file());
 }
+
+#[test]
+fn appliance_notes_come_from_default_settings_then_the_top_level() {
+    use super::parsing::appliance_note;
+    let appliance = serde_json::json!({
+        "usage": "old usage",
+        "default_username": "admin",
+        "settings": [
+            {"template_properties": {"usage": "other"}},
+            {"default": true, "template_properties": {"usage": " new usage ", "default_password": "secret"}},
+        ],
+    });
+    assert_eq!(appliance_note(&appliance, "usage").as_deref(), Some("new usage"));
+    assert_eq!(appliance_note(&appliance, "default_username").as_deref(), Some("admin"));
+    assert_eq!(appliance_note(&appliance, "default_password").as_deref(), Some("secret"));
+    assert_eq!(appliance_note(&appliance, "missing"), None);
+}

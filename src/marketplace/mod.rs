@@ -121,6 +121,9 @@ pub struct ApplianceRecord {
     pub source_url: String,
     pub required_files: Vec<ApplianceFile>,
     pub versions: Vec<ApplianceVersion>,
+    pub usage: Option<String>,
+    pub default_username: Option<String>,
+    pub default_password: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize)]

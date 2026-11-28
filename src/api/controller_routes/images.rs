@@ -450,6 +450,9 @@ mod image_path_tests {
             template_type: None,
             imported: true,
             source_url: String::new(),
+            usage: None,
+            default_username: None,
+            default_password: None,
             required_files: vec![ApplianceFile {
                 filename: "disk.qcow2".into(),
                 version: None,

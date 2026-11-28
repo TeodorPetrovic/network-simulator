@@ -178,6 +178,20 @@ pub(super) fn appliance_runtime_templates(
         if let Some(cpus) = settings_properties["cpus"].as_u64() {
             template["cpus"] = json!(cpus);
         }
+        if let Some(usage) = settings_properties["usage"]
+            .as_str()
+            .or_else(|| version["usage"].as_str())
+            .or_else(|| appliance["usage"].as_str())
+        {
+            template["usage"] = json!(usage);
+        }
+        // Registry versions before 8 call the QEMU platform `arch`.
+        if runtime == "qemu"
+            && settings_properties.get("platform").is_none()
+            && let Some(arch) = settings_properties["arch"].as_str()
+        {
+            template["platform"] = json!(arch);
+        }
         if runtime == "qemu" {
             for key in [
                 "platform",

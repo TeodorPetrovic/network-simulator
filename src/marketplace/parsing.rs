@@ -172,6 +172,9 @@ pub(super) fn summarize_appliance(
     }
     let versions = appliance_versions(appliance, &required_files);
     Ok(ApplianceRecord {
+        usage: appliance_note(appliance, "usage"),
+        default_username: appliance_note(appliance, "default_username"),
+        default_password: appliance_note(appliance, "default_password"),
         file_name: file_name.to_owned(),
         appliance_id: appliance_id.to_owned(),
         name: name.to_owned(),
@@ -211,4 +214,22 @@ pub(super) fn summarize_appliance(
         required_files,
         versions,
     })
+}
+
+/// A text an appliance publishes for its user. Registry version 8 keeps it in the
+/// default settings' template properties, older versions at the top level.
+pub(super) fn appliance_note(appliance: &Value, key: &str) -> Option<String> {
+    let settings = appliance["settings"].as_array();
+    settings
+        .and_then(|settings| {
+            settings
+                .iter()
+                .find(|setting| setting["default"] == true)
+                .or_else(|| settings.first())
+        })
+        .and_then(|setting| setting["template_properties"][key].as_str())
+        .or_else(|| appliance[key].as_str())
+        .map(str::trim)
+        .filter(|text| !text.is_empty())
+        .map(str::to_owned)
 }

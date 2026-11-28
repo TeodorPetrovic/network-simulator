@@ -30,6 +30,9 @@ export type Gns3Appliance = {
   imported: boolean;
   source_url: string;
   required_files: Gns3ApplianceFile[];
+  usage?: string | null;
+  default_username?: string | null;
+  default_password?: string | null;
   versions?: ApplianceVersion[];
 };
 
