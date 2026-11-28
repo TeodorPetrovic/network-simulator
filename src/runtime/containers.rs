@@ -88,6 +88,11 @@ impl DockerRuntime {
         let node_id = validate_docker_topology_id(node_id, "node")?;
         let mut console_host = self.prepare_console_host(options).await?;
         let image_id = self.image_id(image).await?;
+        let shim_enabled = options.adapters > 0 && runtime_program("NETWORK_SIMULATOR_BUSYBOX", "busybox").is_some();
+        let image_user = if shim_enabled { self.image_configured_user(&image_id).await } else { String::new() };
+        if !image_user.is_empty() && !image_user.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-' | b':')) {
+            return Err(RuntimeError::Failed("Docker image USER contains unsupported characters".to_owned()));
+        }
         let mut args = vec![
             "create".to_owned(),
             "--name".to_owned(),
@@ -140,8 +145,9 @@ impl DockerRuntime {
             args.extend(["--cpus".to_owned(), cpus.to_string()]);
         }
         for variable in parse_environment(&options.environment)? {
-            args.extend(["--env".to_owned(), variable]);
+            if !shim_enabled || !variable.starts_with("GNS3_USER=") { args.extend(["--env".to_owned(), variable]); }
         }
+        if shim_enabled && !image_user.is_empty() && image_user != "root" && image_user != "0" { args.extend(["--env".to_owned(), format!("GNS3_USER={image_user}")]); }
         for host in parse_extra_hosts(&options.extra_hosts)? {
             args.extend(["--add-host".to_owned(), host]);
         }
@@ -543,6 +549,10 @@ impl DockerRuntime {
         let dir = self.state_dir.join(project_id).join(node_id).join("etc").join("network");
         fs::create_dir_all(&dir).map_err(|error| RuntimeError::Failed(format!("Could not create network config directory: {error}")))?;
         fs::write(dir.join("interfaces"), content).map_err(|error| RuntimeError::Failed(format!("Could not write network config: {error}")))
+    }
+
+    async fn image_configured_user(&self, image_id: &str) -> String {
+        self.command(["image", "inspect", "--format", "{{.Config.User}}", image_id], DOCKER_TIMEOUT).await.unwrap_or_default().trim().to_owned()
     }
 
     /// (image entrypoint, (entrypoint args to keep, image CMD)) -- both empty if inspection fails.

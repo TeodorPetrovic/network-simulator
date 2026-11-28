@@ -62,4 +62,20 @@ if [ -z "$(ip -4 route show default 2>/dev/null)" ]; then
 	done
 fi
 
-exec su ${GNS3_USER-root} -p -- /gns3/run-cmd.sh "$OLD_PATH" "$@"
+if [ -n "${GNS3_USER:-}" ]; then
+    GNS3_USER=${GNS3_USER%%:*}
+fi
+case "$GNS3_USER" in
+  [0-9]*)
+    mapped=$(awk -F: -v u="$GNS3_USER" '$3 == u { print $1; exit }' /etc/passwd)
+    if [ -n "$mapped" ]; then export GNS3_USER="$mapped"; else
+      echo "gns3uid${GNS3_USER}:x:${GNS3_USER}:${GNS3_USER}::/tmp:/bin/sh" >> /etc/passwd
+      export GNS3_USER="gns3uid${GNS3_USER}"
+    fi ;;
+esac
+SU_SHELL_ARG=""
+if [ -n "${GNS3_USER:-}" ]; then
+    user_shell=$(awk -F: -v u="$GNS3_USER" '$1 == u { print $7; exit }' /etc/passwd)
+    case "$user_shell" in */nologin|*/false|*/true) SU_SHELL_ARG="-s /bin/sh" ;; "") ;; *) [ -x "$user_shell" ] || SU_SHELL_ARG="-s /bin/sh" ;; esac
+fi
+exec su ${GNS3_USER-root} ${SU_SHELL_ARG} -p -- /gns3/run-cmd.sh "$OLD_PATH" "$@"
