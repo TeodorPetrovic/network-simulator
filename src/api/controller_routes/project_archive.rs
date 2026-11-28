@@ -435,6 +435,9 @@ pub(super) async fn duplicate_project(
     Json(body): Json<Value>,
 ) -> Result<Response, ApiError> {
     let pid = project_id.to_string();
+    if !snapshots::existing_runtime_kinds_for_duplicate(&pid).await.is_empty() {
+        snapshots::ensure_nodes_stopped_for_runtime_data(&state, &pid).await?;
+    }
     let old = fetch_project(state.store.pool(), &pid).await?;
     let mut new_project = old.clone();
     let new_id = Uuid::new_v4().to_string();
