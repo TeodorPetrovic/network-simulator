@@ -174,18 +174,28 @@ pub(super) async fn prune_images(State(state): State<AppState>) -> Result<Status
         haystack.push_str(&row.get::<String, _>("object_json"));
         haystack.push('\n');
     }
+    let snapshots = sqlx::query("SELECT topology_json FROM project_snapshots")
+        .fetch_all(state.store.pool())
+        .await?;
+    for row in snapshots {
+        haystack.push_str(&row.get::<String, _>("topology_json"));
+        haystack.push('\n');
+    }
     let roots = [
         PathBuf::from(state.qemu.info().await.image_directory),
         PathBuf::from(state.dynamips.info().await.image_directory),
     ];
     let mut removed = 0usize;
-    for root in roots {
+    for (index, root) in roots.into_iter().enumerate() {
         let mut files = Vec::new();
         collect_files(&root, &mut files);
         for file in files {
             let Some(name) = file.file_name().and_then(|n| n.to_str()) else {
                 continue;
             };
+            if !is_prunable_image(name, index == 0) {
+                continue;
+            }
             if name.starts_with('.') || name.ends_with(".md5sum") || name.ends_with(".tmp") {
                 continue;
             }
@@ -205,6 +215,27 @@ pub(super) async fn prune_images(State(state): State<AppState>) -> Result<Status
     tracing::info!(removed, "pruned unreferenced images");
     super::super::templates::sync_templates_from_images(&state).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+fn is_prunable_image(name: &str, qemu: bool) -> bool {
+    let extension = Path::new(name).extension().and_then(|value| value.to_str())
+        .unwrap_or_default().to_ascii_lowercase();
+    if qemu {
+        matches!(extension.as_str(), "qcow2" | "qcow" | "img" | "raw" | "vmdk" | "vdi")
+    } else {
+        matches!(extension.as_str(), "bin" | "image" | "img" | "rom")
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn prune_image_allowlist_preserves_non_image_files() {
+    assert!(is_prunable_image("router.qcow2", true));
+    assert!(is_prunable_image("c7200.bin", false));
+    for name in ["startup-config.txt", "private.key", "router.pem", "script.sh", "unknown.foo"] {
+        assert!(!is_prunable_image(name, true));
+        assert!(!is_prunable_image(name, false));
+    }
 }
 
 // ------------------------------------------------------------- base configs
