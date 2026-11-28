@@ -96,6 +96,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         app.into_make_service_with_connect_info::<SocketAddr>(),
     )
     .with_graceful_shutdown(signal);
+    let server = std::future::IntoFuture::into_future(server);
     wait_for_server_shutdown(server, shutdown_rx, std::time::Duration::from_secs(10)).await?;
     shutdown_state.shutdown_runtimes().await;
 
