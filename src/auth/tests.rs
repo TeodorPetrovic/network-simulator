@@ -98,9 +98,10 @@ async fn acl_manager_cannot_grant_administrator_role() {
     let (_directory, app, pool) = fixture().await;
     let alice_id: String = sqlx::query_scalar("SELECT user_id FROM auth_users WHERE username = 'alice'")
         .fetch_one(&pool).await.unwrap();
-    let role_id = |name: &'static str| async { sqlx::query_scalar::<_, String>("SELECT role_id FROM auth_roles WHERE name = ?").bind(name).fetch_one(&pool).await.unwrap() };
-    let acl_manager = role_id("ACL manager").await;
-    let administrator = role_id("Administrator").await;
+    let acl_manager: String = sqlx::query_scalar("SELECT role_id FROM auth_roles WHERE name = 'ACL manager'")
+        .fetch_one(&pool).await.unwrap();
+    let administrator: String = sqlx::query_scalar("SELECT role_id FROM auth_roles WHERE name = 'Administrator'")
+        .fetch_one(&pool).await.unwrap();
     sqlx::query("INSERT INTO auth_acl (ace_id, ace_type, path, propagate, allowed, user_id, role_id) VALUES ('acl-manager-test', 'user', '/', 1, 1, ?, ?)")
         .bind(&alice_id).bind(acl_manager).execute(&pool).await.unwrap();
     let body = json!({"ace_type":"user","path":"/","user_id":alice_id,"role_id":administrator,"allowed":true});
