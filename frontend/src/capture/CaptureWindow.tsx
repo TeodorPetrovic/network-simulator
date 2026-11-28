@@ -36,7 +36,9 @@ export function CaptureWindow({ url, downloadUrl, title, onClose, onPopOut }: Ca
       <Button size="icon-xs" variant="ghost" aria-label={minimized ? "Restore capture viewer" : "Minimize capture viewer"} onClick={() => setMinimized((value) => !value)}>{minimized ? <ChevronUp /> : <ChevronDown />}</Button>
       <Button size="icon-xs" variant="ghost" aria-label="Close capture viewer" onClick={onClose}><X /></Button>
     </header>
-    {!minimized && <CaptureViewer streamUrl={url} downloadUrl={downloadUrl} title={title} />}
+    <div className={minimized ? "hidden" : "flex min-h-0 flex-1"} aria-hidden={minimized}>
+      <CaptureViewer streamUrl={url} downloadUrl={downloadUrl} title={title} />
+    </div>
     {!minimized && <div className="absolute bottom-0 right-0 z-[3] h-[22px] w-[22px] cursor-nwse-resize touch-none opacity-70 hover:opacity-100 bg-[linear-gradient(135deg,transparent_0_55%,var(--muted-foreground)_55%_62%,transparent_62%_72%,var(--muted-foreground)_72%_79%,transparent_79%)]" onPointerDown={(event) => {
       event.preventDefault();
       const start = { x: event.clientX, y: event.clientY, width: position.width, height: position.height };

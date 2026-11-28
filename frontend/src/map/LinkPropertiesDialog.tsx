@@ -63,7 +63,7 @@ export function LinkPropertiesDialog({ projectId, link, nodes, open, onOpenChang
       setDockerAvailable(runtimes.status === "fulfilled" && runtimes.value.docker.available);
     });
     void api.availableLinkFilters(projectId, link.link_id).then(setFilterDescriptions).catch((reason) => setError(`Link filters are not available: ${errorMessage(reason)}`));
-  }, [open, link?.link_id, projectId, nodes]);
+  }, [open, link?.link_id, projectId]);
   if (!link) return null;
   const activeLink = link;
   const unavailableFilterError = error.toLowerCase().includes("link filters are not available");
