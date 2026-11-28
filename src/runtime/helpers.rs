@@ -46,11 +46,7 @@ pub(super) fn parse_extra_hosts(extra_hosts: &str) -> Result<Vec<String>, Runtim
             && host
                 .bytes()
                 .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'-' | b'_'));
-        let address_valid = !address.is_empty()
-            && address.len() <= 128
-            && address.bytes().all(|byte| {
-                byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b':' | b'-' | b'_')
-            });
+        let address_valid = address.parse::<std::net::IpAddr>().is_ok();
         if !host_valid || !address_valid {
             return Err(RuntimeError::Failed(format!(
                 "Docker extra host '{line}' contains an invalid host or address"
@@ -449,6 +445,7 @@ pub(crate) fn valid_mac_address(value: &str) -> bool {
 
 pub(super) fn validate_docker_image_reference(image: &str) -> Result<(), RuntimeError> {
     if image.trim().is_empty()
+        || image.starts_with('-')
         || image.len() > 512
         || image.bytes().any(|byte| {
             byte.is_ascii_whitespace()

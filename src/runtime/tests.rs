@@ -77,6 +77,8 @@ fn validates_docker_template_environment_hosts_and_persistent_paths() {
         ["gateway:192.0.2.1"]
     );
     assert!(parse_extra_hosts("bad host:192.0.2.1").is_err());
+    assert!(parse_extra_hosts("gw:host-gateway").is_err());
+    assert_eq!(parse_extra_hosts("gw:2001:db8::1").unwrap(), ["gw:2001:db8::1"]);
     assert!(validate_container_volume("/var/lib/router").is_ok());
     assert!(validate_container_volume("/var/../etc").is_err());
 }
@@ -604,4 +606,10 @@ async fn late_nic_is_brought_up_inside_the_container() {
     let calls = fs::read_to_string(&log).unwrap();
     assert!(calls.contains(&format!("exec {container_id} /gns3/bin/busybox ip link set dev eth5 up")), "{calls}");
     assert!(runtime.set_container_interface_up(container_id, "eth5;reboot").await.is_err());
+}
+
+#[test]
+fn rejects_option_like_docker_image_references() {
+    assert!(super::super::helpers::validate_docker_image_reference("-malicious").is_err());
+    assert!(super::super::helpers::validate_docker_image_reference("alpine:latest").is_ok());
 }
