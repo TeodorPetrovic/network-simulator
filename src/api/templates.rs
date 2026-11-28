@@ -1,18 +1,5 @@
 use super::*;
 
-pub(super) async fn list_templates(
-    State(state): State<AppState>,
-    Query(query): Query<HashMap<String, String>>,
-) -> Result<Json<Vec<Value>>, ApiError> {
-    sync_templates_from_images(&state).await?;
-    let mut templates = available_templates(&state).await?;
-    mark_missing_images(&mut templates);
-    if let Some(name) = query.get("name") {
-        templates.retain(|template| template.get("name").and_then(Value::as_str) == Some(name));
-    }
-    Ok(Json(templates))
-}
-
 pub(super) async fn available_templates(state: &AppState) -> Result<Vec<Value>, ApiError> {
     // Discovered runtime images are only inputs to appliances, never palette entries;
     // the palette is the built-in nodes plus imported/custom appliances.
