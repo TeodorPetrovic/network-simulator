@@ -76,6 +76,7 @@ pub(super) async fn add_role_privilege(
     State(state): State<AppState>,
     Path((role_id, privilege_id)): Path<(String, String)>,
 ) -> Result<StatusCode, AuthError> {
+    ensure_role_mutable(state.store.pool(), &role_id).await?;
     sqlx::query("INSERT OR IGNORE INTO auth_role_privileges (role_id, privilege_id) VALUES (?, ?)")
         .bind(role_id)
         .bind(privilege_id)
@@ -88,6 +89,7 @@ pub(super) async fn remove_role_privilege(
     State(state): State<AppState>,
     Path((role_id, privilege_id)): Path<(String, String)>,
 ) -> Result<StatusCode, AuthError> {
+    ensure_role_mutable(state.store.pool(), &role_id).await?;
     sqlx::query("DELETE FROM auth_role_privileges WHERE role_id = ? AND privilege_id = ?")
         .bind(role_id)
         .bind(privilege_id)
@@ -95,6 +97,14 @@ pub(super) async fn remove_role_privilege(
         .await
         .map_err(db_error)?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+async fn ensure_role_mutable(pool: &SqlitePool, role_id: &str) -> Result<(), AuthError> {
+    let is_builtin = sqlx::query_scalar::<_, bool>("SELECT is_builtin FROM auth_roles WHERE role_id = ?")
+        .bind(role_id).fetch_optional(pool).await.map_err(db_error)?
+        .ok_or_else(|| AuthError::not_found("Role not found"))?;
+    if is_builtin { return Err(AuthError::forbidden("Built-in roles cannot be changed.")); }
+    Ok(())
 }
 pub(super) async fn role_value(pool: &SqlitePool, role_id: &str) -> Result<Value, AuthError> {
     let row = sqlx::query("SELECT * FROM auth_roles WHERE role_id = ?")
@@ -138,6 +148,7 @@ pub(super) async fn get_acl(
 }
 pub(super) async fn create_acl(
     State(state): State<AppState>,
+    axum::Extension(principal): axum::Extension<Principal>,
     Json(body): Json<Value>,
 ) -> Result<(StatusCode, Json<Value>), AuthError> {
     let ace_type = required_string(&body, "ace_type")?;
@@ -148,6 +159,7 @@ pub(super) async fn create_acl(
     }
     let role_id = required_string(&body, "role_id")?;
     let path = normalize_acl_path(&required_string(&body, "path")?);
+    ensure_grantable_role(state.store.pool(), &principal, &role_id, &path).await?;
     let user_id = optional_string(&body, "user_id");
     let group_id = optional_string(&body, "group_id");
     if (ace_type == "user" && (user_id.is_none() || group_id.is_some()))
@@ -170,6 +182,7 @@ pub(super) async fn create_acl(
 pub(super) async fn update_acl(
     State(state): State<AppState>,
     Path(ace_id): Path<String>,
+    axum::Extension(principal): axum::Extension<Principal>,
     Json(body): Json<Value>,
 ) -> Result<Json<Value>, AuthError> {
     let current = sqlx::query("SELECT * FROM auth_acl WHERE ace_id = ?")
@@ -203,6 +216,7 @@ pub(super) async fn update_acl(
         .map(|path| normalize_acl_path(&path))
         .unwrap_or_else(|| current.get("path"));
     let role_id = optional_string(&body, "role_id").unwrap_or_else(|| current.get("role_id"));
+    ensure_grantable_role(state.store.pool(), &principal, &role_id, &path).await?;
     let propagate = body
         .get("propagate")
         .and_then(Value::as_bool)
@@ -215,6 +229,18 @@ pub(super) async fn update_acl(
         .bind(ace_type).bind(path).bind(propagate).bind(allowed).bind(user_id).bind(group_id).bind(role_id).bind(&ace_id)
         .execute(state.store.pool()).await.map_err(db_error)?;
     acl_value(state.store.pool(), &ace_id).await.map(Json)
+}
+
+async fn ensure_grantable_role(pool: &SqlitePool, principal: &Principal, role_id: &str, path: &str) -> Result<(), AuthError> {
+    if principal.is_superadmin { return Ok(()); }
+    let privileges = sqlx::query_scalar::<_, String>("SELECT p.name FROM auth_privileges p JOIN auth_role_privileges rp ON rp.privilege_id = p.privilege_id WHERE rp.role_id = ?")
+        .bind(role_id).fetch_all(pool).await.map_err(db_error)?;
+    for privilege in privileges {
+        if !super::gate::has_privilege(pool, principal, path, &privilege).await {
+            return Err(AuthError::forbidden("You can only grant privileges you hold on that path."));
+        }
+    }
+    Ok(())
 }
 pub(super) async fn delete_acl(
     State(state): State<AppState>,
