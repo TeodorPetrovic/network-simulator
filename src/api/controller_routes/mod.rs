@@ -391,10 +391,7 @@ async fn update_settings(
             )));
         }
         let section_target = target.entry(section.clone()).or_insert(json!({}));
-        for (key, value) in value.as_object().expect("validated settings section") {
-            if value == "***" { continue; }
-            section_target[key] = value.clone();
-        }
+        merge_settings_preserving_masked(section_target, value);
     }
     sqlx::query("UPDATE controller_settings SET settings_json = ? WHERE singleton = 1")
         .bind(serde_json::to_string(&settings).map_err(internal_json_error)?)
@@ -403,6 +400,20 @@ async fn update_settings(
     let mut response = settings.clone();
     mask_setting_secrets(&mut response);
     Ok(Json(response))
+}
+
+fn merge_settings_preserving_masked(stored: &mut Value, incoming: &Value) {
+    if incoming == "***" { return; }
+    if let (Some(stored), Some(incoming)) = (stored.as_object_mut(), incoming.as_object()) {
+        for (key, value) in incoming {
+            match stored.get_mut(key) {
+                Some(current) => merge_settings_preserving_masked(current, value),
+                None => { stored.insert(key.clone(), value.clone()); }
+            }
+        }
+    } else {
+        *stored = incoming.clone();
+    }
 }
 
 async fn local_compute(state: &AppState) -> Result<Value, ApiError> {

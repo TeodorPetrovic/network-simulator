@@ -633,6 +633,21 @@ async fn settings_masks_secrets_and_masked_put_preserves_them() {
 }
 
 #[tokio::test]
+async fn settings_nested_masked_put_preserves_secret_and_merges_object() {
+    let (app, _dir, store) = app().await;
+    sqlx::query("UPDATE controller_settings SET settings_json = ? WHERE singleton = 1")
+        .bind(r#"{"computes":{"c1":{"password":"secret","host":"old","extra":true}}}"#)
+        .execute(store.pool()).await.unwrap();
+    let put = send(&app, Method::PUT, "/v3/settings", Body::from(r#"{"computes":{"c1":{"password":"***","host":"new"}}}"#), Some("application/json")).await;
+    assert_eq!(put.status(), StatusCode::OK);
+    let stored: String = sqlx::query_scalar("SELECT settings_json FROM controller_settings WHERE singleton = 1").fetch_one(store.pool()).await.unwrap();
+    let value: Value = serde_json::from_str(&stored).unwrap();
+    assert_eq!(value["computes"]["c1"]["password"], "secret");
+    assert_eq!(value["computes"]["c1"]["host"], "new");
+    assert_eq!(value["computes"]["c1"]["extra"], true);
+}
+
+#[tokio::test]
 async fn settings_rejects_deprecated_sections() {
     let (app, _dir, _) = app().await;
     for body in [r#"{"VirtualBox":{}}"#, r#"{"VMware":{}}"#] {
