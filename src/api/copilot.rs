@@ -8,7 +8,10 @@ use super::*;
 use axum::response::sse::{Event, KeepAlive, Sse};
 use std::convert::Infallible;
 
-const MAX_AGENT_STEPS: usize = 14;
+const DEFAULT_MAX_STEPS: i64 = 14;
+const MAX_STEPS_LIMIT: i64 = 100;
+const STEP_LIMIT_PROMPT: &str = "You have used all tool steps for this turn. Do not call any \
+tool. Summarise what you did, what you found and what is left to do.";
 const MAX_MESSAGE_CHARS: usize = 20_000;
 const PROVIDERS: [&str; 3] = ["openai", "anthropic", "ollama"];
 
@@ -34,7 +37,19 @@ fn redact(row: &sqlx::sqlite::SqliteRow) -> Value {
         "model": row.get::<String, _>("model"),
         "has_api_key": !row.get::<String, _>("api_key").is_empty(),
         "is_default": row.get::<i64, _>("is_default") != 0,
+        "max_steps": row.get::<i64, _>("max_steps"),
     })
+}
+
+fn max_steps_field(body: &Value) -> Result<Option<i64>> {
+    match body.get("max_steps") {
+        None | Some(Value::Null) => Ok(None),
+        Some(value) => value
+            .as_i64()
+            .filter(|steps| (1..=MAX_STEPS_LIMIT).contains(steps))
+            .map(Some)
+            .ok_or_else(|| ApiError::bad_request(format!("max_steps must be from 1 to {MAX_STEPS_LIMIT}"))),
+    }
 }
 
 fn text_field(body: &Value, key: &str, max: usize) -> Result<Option<String>> {
@@ -82,6 +97,7 @@ pub(super) async fn create_config(
     let base_url = text_field(&body, "base_url", 300)?.unwrap_or_default();
     validate_base_url(&base_url)?;
     let api_key = text_field(&body, "api_key", 500)?.unwrap_or_default();
+    let max_steps = max_steps_field(&body)?.unwrap_or(DEFAULT_MAX_STEPS);
     let config_id = Uuid::new_v4().to_string();
     let existing: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM llm_model_configs WHERE user_id = ?")
         .bind(user_id(&principal))
@@ -93,9 +109,9 @@ pub(super) async fn create_config(
         sqlx::query("UPDATE llm_model_configs SET is_default = 0 WHERE user_id = ?")
             .bind(user_id(&principal)).execute(state.store.pool()).await.map_err(db_error)?;
     }
-    sqlx::query("INSERT INTO llm_model_configs (config_id, user_id, name, provider, base_url, model, api_key, is_default) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+    sqlx::query("INSERT INTO llm_model_configs (config_id, user_id, name, provider, base_url, model, api_key, is_default, max_steps) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
         .bind(&config_id).bind(user_id(&principal)).bind(&name).bind(&provider).bind(&base_url)
-        .bind(&model).bind(&api_key).bind(make_default)
+        .bind(&model).bind(&api_key).bind(make_default).bind(max_steps)
         .execute(state.store.pool()).await.map_err(db_error)?;
     let row = sqlx::query("SELECT * FROM llm_model_configs WHERE config_id = ?")
         .bind(&config_id).fetch_one(state.store.pool()).await.map_err(db_error)?;
@@ -122,14 +138,15 @@ pub(super) async fn update_config(
     validate_base_url(&base_url)?;
     // An omitted or empty api_key keeps the stored one; the key is never returned to clients.
     let api_key = text_field(&body, "api_key", 500)?.filter(|v| !v.is_empty()).unwrap_or_else(|| row.get("api_key"));
+    let max_steps = max_steps_field(&body)?.unwrap_or_else(|| row.get("max_steps"));
     if body["is_default"].as_bool() == Some(true) {
         sqlx::query("UPDATE llm_model_configs SET is_default = 0 WHERE user_id = ?")
             .bind(user_id(&principal)).execute(state.store.pool()).await.map_err(db_error)?;
         sqlx::query("UPDATE llm_model_configs SET is_default = 1 WHERE config_id = ?")
             .bind(&id).execute(state.store.pool()).await.map_err(db_error)?;
     }
-    sqlx::query("UPDATE llm_model_configs SET name=?, provider=?, base_url=?, model=?, api_key=? WHERE config_id=?")
-        .bind(&name).bind(&provider).bind(&base_url).bind(&model).bind(&api_key).bind(&id)
+    sqlx::query("UPDATE llm_model_configs SET name=?, provider=?, base_url=?, model=?, api_key=?, max_steps=? WHERE config_id=?")
+        .bind(&name).bind(&provider).bind(&base_url).bind(&model).bind(&api_key).bind(max_steps).bind(&id)
         .execute(state.store.pool()).await.map_err(db_error)?;
     let row = sqlx::query("SELECT * FROM llm_model_configs WHERE config_id = ?")
         .bind(&id).fetch_one(state.store.pool()).await.map_err(db_error)?;
@@ -241,6 +258,7 @@ pub(super) async fn chat_stream(
     .map_err(db_error)?
     .ok_or_else(|| ApiError::bad_request("No AI model is configured. Add one in the copilot settings first."))?;
     let provider: String = row.get("provider");
+    let max_steps: i64 = row.get("max_steps");
     let config = ModelConfig {
         base_url: row.get("base_url"),
         model: row.get("model"),
@@ -280,7 +298,8 @@ pub(super) async fn chat_stream(
         let client = reqwest::Client::builder().timeout(Duration::from_secs(120)).build().unwrap_or_default();
         let _ = tx.send(event("session", json!({"session_id": task_session}))).await;
         let mut failure: Option<String> = None;
-        for _ in 0..MAX_AGENT_STEPS {
+        let mut finished = false;
+        for _ in 0..max_steps {
             let reply = match complete(&client, &config, &system, &messages, &tool_defs).await {
                 Ok(reply) => reply,
                 Err(error) => { failure = Some(error); break; }
@@ -298,6 +317,7 @@ pub(super) async fn chat_stream(
             }
             messages.push(json!({"role": "assistant", "content": blocks}));
             if reply.tool_calls.is_empty() {
+                finished = true;
                 break;
             }
             let mut results = Vec::new();
@@ -312,6 +332,23 @@ pub(super) async fn chat_stream(
                 results.push(json!({"type": "tool_result", "tool_use_id": id, "content": text, "is_error": is_error}));
             }
             messages.push(json!({"role": "user", "content": results}));
+        }
+        // Out of steps: ask for a closing summary instead of stopping on a tool result.
+        // The tool list is still sent because the history contains tool calls.
+        if !finished && failure.is_none() {
+            let closing = format!("{system}\n\n{STEP_LIMIT_PROMPT}");
+            match complete(&client, &config, &closing, &messages, &tool_defs).await {
+                Ok(reply) => {
+                    let text = if reply.text.is_empty() {
+                        format!("Stopped after {max_steps} tool steps. Send another message to continue.")
+                    } else {
+                        reply.text
+                    };
+                    let _ = tx.send(event("text", json!({"text": text}))).await;
+                    messages.push(json!({"role": "assistant", "content": [{"type": "text", "text": text}]}));
+                }
+                Err(error) => failure = Some(error),
+            }
         }
         let _ = sqlx::query("UPDATE copilot_sessions SET messages = ?, updated_at = CURRENT_TIMESTAMP WHERE session_id = ?")
             .bind(Value::Array(messages).to_string()).bind(&task_session)

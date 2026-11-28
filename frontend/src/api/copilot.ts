@@ -1,8 +1,8 @@
 import { fetchWithAuth, handleUnauthorized, request, jsonBody } from "./client";
 
 export type LlmProvider = "openai" | "anthropic" | "ollama";
-export type LlmConfig = { config_id: string; name: string; provider: LlmProvider; base_url: string; model: string; has_api_key: boolean; is_default: boolean };
-export type LlmConfigInput = { name?: string; provider: LlmProvider; base_url?: string; model: string; api_key?: string; is_default?: boolean };
+export type LlmConfig = { config_id: string; name: string; provider: LlmProvider; base_url: string; model: string; has_api_key: boolean; is_default: boolean; max_steps: number };
+export type LlmConfigInput = { name?: string; provider: LlmProvider; base_url?: string; model: string; api_key?: string; is_default?: boolean; max_steps?: number };
 export type ChatSession = { session_id: string; title: string; pinned: boolean; updated_at: string };
 export type ContentBlock =
   | { type: "text"; text: string }

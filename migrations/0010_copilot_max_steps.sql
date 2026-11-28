@@ -1,0 +1,1 @@
+ALTER TABLE llm_model_configs ADD COLUMN max_steps INTEGER NOT NULL DEFAULT 14;
