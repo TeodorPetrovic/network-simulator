@@ -455,7 +455,7 @@ mod activity;
 mod state;
 mod system;
 use activity::{
-    ProjectActivityTracker, configured_idle_stop_minutes, project_id_from_path,
+    ProjectActivityTracker, configured_idle_stop_minutes,
     track_project_activity,
 };
 
@@ -489,28 +489,37 @@ mod topology_listing;
 mod vpcs_node;
 mod wg_links;
 mod web_proxy;
-use consoles::parse_docker_resize_control;
-use dynamips_node::dynamips_options_from_template;
 use link_capture::{
-    canonical_capture_file_path, canonical_capture_file_path_in, safe_capture_file_name,
+    canonical_capture_file_path, safe_capture_file_name,
 };
 use link_details::validate_link_filters;
 use link_runtime::{
-    attach_node_links, attach_runtime_link_endpoint, attach_runtime_nio_with_rollback,
-    detach_node_links, detach_runtime_link_endpoint, link_filters_for_endpoint,
-    link_runtime_endpoints, load_topology_node, node_link_entries, qemu_link_from_endpoint,
+    attach_node_links, attach_runtime_link_endpoint,
+    detach_node_links, detach_runtime_link_endpoint,
+    link_runtime_endpoints, node_link_entries, qemu_link_from_endpoint,
     runtime_endpoint_status,
 };
 use node_configuration::{
     persist_node_configuration, validate_adapter_count_against_links,
     validate_builtin_configuration_links, validate_node_configuration_patch,
 };
-use node_lifecycle::{change_node_runtime_state, suspend_node};
+use node_lifecycle::change_node_runtime_state;
 use node_runtime::{
-    apply_node_lifecycle, cleanup_link_runtime, cleanup_node_runtime, docker_interface_mac,
-    stop_runtime_node, vpcs_startup_script,
+    apply_node_lifecycle, cleanup_link_runtime, cleanup_node_runtime,
+    stop_runtime_node,
 };
 use node_templates::create_node;
+// Used only by the tests in `api::tests`.
+#[cfg(test)]
+use {
+    activity::project_id_from_path,
+    consoles::parse_docker_resize_control,
+    dynamips_node::dynamips_options_from_template,
+    link_capture::canonical_capture_file_path_in,
+    link_runtime::{attach_runtime_nio_with_rollback, link_filters_for_endpoint},
+    node_lifecycle::suspend_node,
+    node_runtime::{docker_interface_mac, vpcs_startup_script},
+};
 use objects::{list_objects, list_objects_in_tx, refresh_node_statuses};
 use project_store::{ensure_project_exists, ensure_project_exists_pool, fetch_project};
 use runtime_templates::{

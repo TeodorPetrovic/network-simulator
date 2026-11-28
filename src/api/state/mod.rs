@@ -147,4 +147,3 @@ impl super::AppState {
 mod lifecycle;
 mod recovery;
 pub(crate) use recovery::*;
-pub(crate) use lifecycle::*;

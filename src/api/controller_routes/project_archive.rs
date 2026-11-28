@@ -251,7 +251,7 @@ pub(super) async fn load_project(
         ));
     }
     let ImportedProjectArchive {
-        project: mut project,
+        mut project,
         project_files,
         images,
     } = read_project_archive(&data)?;

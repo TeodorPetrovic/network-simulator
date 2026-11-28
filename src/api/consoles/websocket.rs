@@ -1,5 +1,4 @@
 use super::*;
-use axum::extract::ws::CloseFrame;
 
 pub(crate) async fn qemu_vnc(
     State(state): State<AppState>,

@@ -2,7 +2,7 @@ use super::START_TIMEOUT;
 use crate::runtime::RuntimeError;
 use std::{
     fs,
-    os::unix::ffi::{OsStrExt, OsStringExt},
+    os::unix::ffi::OsStrExt,
     net::{Ipv4Addr, SocketAddrV4},
     path::PathBuf,
     time::Duration,
