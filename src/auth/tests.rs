@@ -112,6 +112,27 @@ async fn acl_manager_cannot_grant_administrator_role() {
     assert_eq!(status, StatusCode::CREATED);
 }
 
+#[tokio::test]
+async fn project_deny_acl_covers_compute_vnc_and_web_session_routes() {
+    let (_directory, app, pool) = fixture().await;
+    let alice_id: String = sqlx::query_scalar("SELECT user_id FROM auth_users WHERE username = 'alice'")
+        .fetch_one(&pool).await.unwrap();
+    let administrator: String = sqlx::query_scalar("SELECT role_id FROM auth_roles WHERE name = 'Administrator'")
+        .fetch_one(&pool).await.unwrap();
+    let project_id = Uuid::new_v4().to_string();
+    sqlx::query("INSERT INTO auth_acl (ace_id, ace_type, path, propagate, allowed, user_id, role_id) VALUES ('compute-root-allow', 'user', '/', 1, 1, ?, ?), ('compute-project-deny', 'user', ?, 1, 0, ?, ?)")
+        .bind(&alice_id).bind(&administrator).bind(format!("/projects/{project_id}")).bind(&alice_id).bind(&administrator)
+        .execute(&pool).await.unwrap();
+    let alice = token(&pool, "alice", 0).await;
+    for (method, path) in [
+        ("GET", format!("/v3/compute/projects/{project_id}/qemu/nodes/n1/vnc/ws")),
+        ("POST", format!("/v3/compute/projects/{project_id}/docker/nodes/n1/web_session")),
+    ] {
+        let (status, _) = json_route(&app, method, &path, &alice, json!({})).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{method} {path}");
+    }
+}
+
 async fn create_test_user(
     pool: &SqlitePool,
     username: &str,

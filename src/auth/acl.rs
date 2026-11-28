@@ -20,16 +20,20 @@ pub(super) async fn privilege_decision(
         .unwrap_or(false))
 }
 
-/// Console routes use a different URL prefix from their project's resources.
+/// Compute node routes use a different URL prefix from their project resources.
 pub(super) fn canonical_resource_path(path: &str) -> String {
     let parts = path.trim_matches('/').split('/').collect::<Vec<_>>();
     if parts.len() >= 7
         && parts[0] == "compute"
         && parts[1] == "projects"
         && parts[4] == "nodes"
-        && matches!(parts[6], "console" | "aux_console")
     {
-        return format!("/projects/{}/nodes/{}/console", parts[2], parts[5]);
+        let suffix = if matches!(parts[6], "console" | "aux_console" | "vnc" | "web_session") {
+            "/console"
+        } else {
+            ""
+        };
+        return format!("/projects/{}/nodes/{}{suffix}", parts[2], parts[5]);
     }
     path.to_owned()
 }
