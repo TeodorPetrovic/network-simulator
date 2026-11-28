@@ -18,6 +18,13 @@ use tokio::{
     net::{TcpStream, UnixListener},
 };
 
+#[test]
+fn docker_console_bind_defaults_to_loopback_and_validates_override() {
+    assert_eq!(super::console::console_bind_address(None).unwrap(), "127.0.0.1".parse().unwrap());
+    assert_eq!(super::console::console_bind_address(Some("::1")).unwrap(), "::1".parse().unwrap());
+    assert!(super::console::console_bind_address(Some("not-an-ip")).is_err());
+}
+
 fn docker_test_double(directory: &std::path::Path) -> (PathBuf, PathBuf) {
     let binary = directory.join("docker-test-double");
     let log = directory.join("docker-args.log");

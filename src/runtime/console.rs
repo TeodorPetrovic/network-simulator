@@ -1,5 +1,14 @@
 use super::*;
 
+fn console_bind_address(value: Option<&str>) -> Result<std::net::IpAddr, RuntimeError> {
+    match value {
+        None => Ok(std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST)),
+        Some(value) => value.parse().map_err(|error| {
+            RuntimeError::Failed(format!("Invalid NETWORK_SIMULATOR_CONSOLE_BIND IP address '{value}': {error}"))
+        }),
+    }
+}
+
 impl DockerRuntime {
     pub(super) async fn prepare_console_host(
         &self,
@@ -351,7 +360,8 @@ impl DockerRuntime {
         {
             return Ok(());
         }
-        let listener = TcpListener::bind((std::net::Ipv4Addr::UNSPECIFIED, host.console_port))
+        let bind_address = console_bind_address(std::env::var("NETWORK_SIMULATOR_CONSOLE_BIND").ok().as_deref())?;
+        let listener = TcpListener::bind((bind_address, host.console_port))
             .await
             .map_err(|error| {
                 RuntimeError::Unavailable(format!(
