@@ -17,6 +17,18 @@ describe("canvas node symbols", () => {
     expect(resolveCanvasSymbol("unknown", undefined, defaults, [])).toEqual({ kind: "type" });
   });
 
+  it("keeps an explicit computer.svg icon instead of a guest icon", () => {
+    for (const nodeType of ["cloud", "ethernet_switch"]) {
+      expect(resolveCanvasSymbol(nodeType, ":/symbols/computer.svg", defaults, [])).toEqual({ kind: "default", name: "pc" });
+      expect(defaultCanvasSymbolAsset(nodeType, "pc", ":/symbols/computer.svg")).toBe("computer.svg");
+    }
+    expect(defaultCanvasSymbolAsset("vpcs", "pc")).toBe("vpcs_guest.svg");
+    expect(resolveCanvasSymbol("cloud", ":/symbols/computer.svg", defaults, ["computer.svg"])).toEqual({
+      kind: "custom",
+      symbolId: "computer.svg",
+    });
+  });
+
   it("uses GNS3 artwork for the built-in node categories", () => {
     expect(defaultCanvasSymbolAsset("qemu", "pc")).toBe("qemu_guest.svg");
     expect(defaultCanvasSymbolAsset("vpcs", "pc")).toBe("vpcs_guest.svg");

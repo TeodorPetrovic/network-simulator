@@ -7,6 +7,7 @@ import { moveSelectionDelta, selectionBoxIds } from "./helpers";
 import { useCanvasKeyboardShortcuts } from "./useCanvasKeyboardShortcuts";
 import { defaultCanvasSymbolAsset, resolveCanvasSymbol } from "./symbols";
 import cloudSymbolUrl from "./gns3-symbols/cloud.svg?url";
+import computerSymbolUrl from "./gns3-symbols/computer.svg?url";
 import dockerSymbolUrl from "./gns3-symbols/docker_guest.svg?url";
 import switchSymbolUrl from "./gns3-symbols/ethernet_switch.svg?url";
 import hubSymbolUrl from "./gns3-symbols/hub.svg?url";
@@ -23,7 +24,7 @@ import { AuthenticatedSymbolImage, resizeSvgMarkup } from "./AuthenticatedSymbol
 
 export const scene = { width: 1440, height: 920 };
 export const maxZoom = 4;
-const defaultSymbolUrls: Record<string, string> = { "cloud.svg": cloudSymbolUrl, "docker_guest.svg": dockerSymbolUrl, "ethernet_switch.svg": switchSymbolUrl, "hub.svg": hubSymbolUrl, "nat.svg": natSymbolUrl, "qemu_guest.svg": qemuSymbolUrl, "router.svg": routerSymbolUrl, "vpcs_guest.svg": vpcsSymbolUrl };
+const defaultSymbolUrls: Record<string, string> = { "cloud.svg": cloudSymbolUrl, "computer.svg": computerSymbolUrl, "docker_guest.svg": dockerSymbolUrl, "ethernet_switch.svg": switchSymbolUrl, "hub.svg": hubSymbolUrl, "nat.svg": natSymbolUrl, "qemu_guest.svg": qemuSymbolUrl, "router.svg": routerSymbolUrl, "vpcs_guest.svg": vpcsSymbolUrl };
 
 export type Selection = { kind: "node" | "link"; id: string } | null;
 type CanvasProps = {
@@ -481,7 +482,7 @@ export function TopologyCanvas(props: CanvasProps) {
         const y = Number(node.y ?? 0);
         const selected = (props.selection?.kind === "node" && props.selection.id === node.node_id) || props.selectedNodeIds.includes(node.node_id);
         const symbol = resolveCanvasSymbol(node.node_type ?? "", node.symbol, props.symbolDefaults, props.customSymbolIds);
-        const symbolAsset = symbol.kind === "default" ? defaultCanvasSymbolAsset(node.node_type ?? "", symbol.name) : null;
+        const symbolAsset = symbol.kind === "default" ? defaultCanvasSymbolAsset(node.node_type ?? "", symbol.name, node.symbol) : null;
         const Icon = symbol.kind === "default" ? iconForSymbolName(symbol.name, node.node_type ?? "") : iconForType(node.node_type ?? "");
         const label = node.label && typeof node.label === "object" ? node.label as Record<string, unknown> : {};
         const labelPosition = labelPositions[node.node_id] ?? { x: Number(label.x ?? 0), y: Number(label.y ?? 56) };
