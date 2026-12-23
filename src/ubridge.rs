@@ -96,6 +96,24 @@ impl UbridgeRuntime {
             allocated_udp_ports: Arc::new(Mutex::new(HashMap::new())),
         }
     }
+
+    /// Test double constructor that marks `daemon` as controller-owned while
+    /// commands are served by an in-test Unix socket responder.
+    #[cfg(test)]
+    pub(crate) fn with_test_daemon(
+        binary: impl Into<PathBuf>,
+        socket: impl Into<PathBuf>,
+        daemon: Child,
+    ) -> Self {
+        Self {
+            binary: binary.into(),
+            socket: socket.into(),
+            daemon: Arc::new(Mutex::new(Some(daemon))),
+            link_bridges: Arc::new(Mutex::new(HashMap::new())),
+            host_bridge_taps: Arc::new(Mutex::new(HashMap::new())),
+            allocated_udp_ports: Arc::new(Mutex::new(HashMap::new())),
+        }
+    }
 }
 
 impl Default for UbridgeRuntime {

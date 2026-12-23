@@ -18,6 +18,63 @@ fn remote_error(message: impl Into<String>) -> ApiError {
     ApiError::new(StatusCode::BAD_GATEWAY, message)
 }
 
+/// Appends a cleanup/rollback failure to the primary error without changing its
+/// status, so callers see the original failure and the orphaned mirror state.
+pub(crate) fn with_rollback_failure(
+    mut error: ApiError,
+    rollback: Result<(), String>,
+    context: &str,
+) -> ApiError {
+    if let Err(detail) = rollback {
+        error.message = format!("{}; {context} failed: {detail}", error.message);
+    }
+    error
+}
+
+async fn delete_remote_node_for_client(
+    client: &RemoteClient,
+    project_id: &str,
+    node_id: &str,
+) -> Result<(), String> {
+    let (status, value) = client
+        .request(
+            reqwest::Method::DELETE,
+            &format!("/v3/projects/{project_id}/nodes/{node_id}"),
+            None,
+        )
+        .await
+        .map_err(|error| error.message)?;
+    if status.is_success() || status == StatusCode::NOT_FOUND {
+        Ok(())
+    } else {
+        Err(format!(
+            "Compute {}: could not roll back node {node_id}: {}",
+            client.compute_id,
+            value["message"].as_str().unwrap_or("request failed")
+        ))
+    }
+}
+
+async fn delete_remote_project(client: &RemoteClient, project_id: &str) -> Result<(), String> {
+    let (status, value) = client
+        .request(
+            reqwest::Method::DELETE,
+            &format!("/v3/projects/{project_id}"),
+            None,
+        )
+        .await
+        .map_err(|error| error.message)?;
+    if status.is_success() || status == StatusCode::NOT_FOUND {
+        Ok(())
+    } else {
+        Err(format!(
+            "Compute {}: could not delete mirror project {project_id}: {}",
+            client.compute_id,
+            value["message"].as_str().unwrap_or("request failed")
+        ))
+    }
+}
+
 pub(crate) struct RemoteClient {
     pub compute_id: String,
     pub host: String,
@@ -155,14 +212,62 @@ impl RemoteClient {
 
     /// Makes sure the mirror project exists and is open on the remote instance.
     pub(crate) async fn ensure_project(&self, state: &AppState, project_id: &str) -> Result<(), ApiError> {
+        self.ensure_project_named(state, project_id, None).await.map(|_| ())
+    }
+
+    /// Checks that the mirror project still exists and opens it without
+    /// recreating it. Compensation paths must not recreate a mirror project
+    /// that was deleted concurrently, only to orphan it when the restoring
+    /// request fails.
+    pub(crate) async fn require_project(&self, project_id: &str) -> Result<(), ApiError> {
+        let (status, value) = self
+            .request(
+                reqwest::Method::GET,
+                &format!("/v3/projects/{project_id}"),
+                None,
+            )
+            .await?;
+        if !status.is_success() {
+            let detail = value["message"]
+                .as_str()
+                .or_else(|| value["detail"].as_str())
+                .unwrap_or("request failed");
+            return Err(ApiError::new(
+                if status.is_client_error() {
+                    status
+                } else {
+                    StatusCode::BAD_GATEWAY
+                },
+                format!("Compute {}: {detail}", self.compute_id),
+            ));
+        }
+        self.call(
+            reqwest::Method::POST,
+            &format!("/v3/projects/{project_id}/open"),
+            Some(&json!({})),
+        )
+        .await?;
+        Ok(())
+    }
+
+    /// Makes sure the mirror project exists and is open, reporting whether this
+    /// call created the remote project.
+    pub(crate) async fn ensure_project_named(
+        &self,
+        state: &AppState,
+        project_id: &str,
+        fallback_name: Option<&str>,
+    ) -> Result<bool, ApiError> {
         let (status, _) = self
             .request(reqwest::Method::GET, &format!("/v3/projects/{project_id}"), None)
             .await?;
+        let mut created = false;
         if status == StatusCode::NOT_FOUND {
             let name: String = sqlx::query_scalar("SELECT name FROM projects WHERE project_id = ?")
                 .bind(project_id)
                 .fetch_optional(state.store.pool())
                 .await?
+                .or_else(|| fallback_name.map(str::to_owned))
                 .unwrap_or_else(|| project_id.to_owned());
             self.call(
                 reqwest::Method::POST,
@@ -170,10 +275,24 @@ impl RemoteClient {
                 Some(&json!({"project_id": project_id, "name": format!("{name} ({project_id})")})),
             )
             .await?;
+            created = true;
         }
-        self.call(reqwest::Method::POST, &format!("/v3/projects/{project_id}/open"), Some(&json!({})))
-            .await?;
-        Ok(())
+        if let Err(error) = self
+            .call(reqwest::Method::POST, &format!("/v3/projects/{project_id}/open"), Some(&json!({})))
+            .await
+        {
+            if created
+                && let Err(cleanup) = delete_remote_project(self, project_id).await
+            {
+                return Err(with_rollback_failure(
+                    error,
+                    Err(cleanup),
+                    &format!("could not remove newly created remote mirror project {project_id}"),
+                ));
+            }
+            return Err(error);
+        }
+        Ok(created)
     }
 
     /// Probes the remote instance and returns its version and local compute details.
@@ -183,6 +302,105 @@ impl RemoteClient {
     }
 }
 
+/// Creates a node mirror on the remote compute without touching controller
+/// storage, returning the remote-confirmed node with controller-side identity.
+pub(crate) async fn create_remote_node_mirror(
+    state: &AppState,
+    project_id: &str,
+    compute_id: &str,
+    node: Value,
+    project_name_hint: Option<&str>,
+) -> Result<(Value, String, bool), ApiError> {
+    let mut body = node;
+    if !body.is_object() {
+        return Err(ApiError::bad_request("node body must be an object"));
+    }
+    let requested_node_id = body
+        .get("node_id")
+        .and_then(Value::as_str)
+        .filter(|id| !id.is_empty())
+        .map(str::to_owned);
+    let client = RemoteClient::for_compute(state, compute_id).await?;
+    let created_project = client
+        .ensure_project_named(state, project_id, project_name_hint)
+        .await?;
+    body["compute_id"] = json!("local");
+    if let Some(object) = body.as_object_mut() {
+        object.remove("project_id");
+    }
+    let mut created = match client
+        .call(reqwest::Method::POST, &format!("/v3/projects/{project_id}/nodes"), Some(&body))
+        .await
+    {
+        Ok(created) => created,
+        Err(error) => {
+            if created_project {
+                match delete_remote_project(&client, project_id).await {
+                    Ok(()) => {}
+                    Err(detail) => {
+                        tracing::warn!(error = %detail, %compute_id, %project_id, "could not remove newly created remote mirror project after node creation failed");
+                        return Err(with_rollback_failure(
+                            error,
+                            Err(detail),
+                            "remote mirror project cleanup",
+                        ));
+                    }
+                }
+            }
+            return Err(error);
+        }
+    };
+    let returned_node_id = created
+        .as_object()
+        .and_then(|object| object.get("node_id"))
+        .and_then(Value::as_str)
+        .filter(|id| !id.is_empty())
+        .map(str::to_owned);
+    let Some(returned_node_id) = returned_node_id else {
+        let error = remote_error("Remote compute did not return a node object");
+        if created_project {
+            return Err(with_rollback_failure(
+                error,
+                delete_remote_project(&client, project_id).await,
+                "remote mirror project cleanup",
+            ));
+        }
+        return Err(error);
+    };
+    if let Some(requested_node_id) = requested_node_id.as_deref()
+        && returned_node_id != requested_node_id
+    {
+        let error = remote_error(format!(
+            "Remote compute created node {returned_node_id} instead of requested node_id {requested_node_id}"
+        ));
+        let node_cleanup =
+            delete_remote_node_for_client(&client, project_id, &returned_node_id).await;
+        let cleanup = if created_project {
+            // Removing the mirror project created by this call also removes the
+            // mismatched node, so a successful project delete resolves a failed
+            // node delete.
+            match delete_remote_project(&client, project_id).await {
+                Ok(()) => Ok(()),
+                Err(project_error) => match node_cleanup {
+                    Ok(()) => Err(project_error),
+                    Err(node_error) => Err(format!("{node_error}; {project_error}")),
+                },
+            }
+        } else {
+            node_cleanup
+        };
+        return Err(with_rollback_failure(
+            error,
+            cleanup,
+            "remote node mirror cleanup",
+        ));
+    }
+    created["compute_id"] = json!(compute_id);
+    created["project_id"] = json!(project_id);
+    created["console_host"] = json!(client.host);
+    Ok((created, client.host, created_project))
+}
+
 /// Creates the node on the remote compute and returns the controller-side node record.
 pub(crate) async fn create_remote_node(
     state: &AppState,
@@ -190,37 +408,416 @@ pub(crate) async fn create_remote_node(
     compute_id: &str,
     mut node: Value,
 ) -> Result<Response, ApiError> {
+    // Remote creation must not bypass Cloud/NAT grant authorization or
+    // normalization, but host-interface validation belongs to the remote host:
+    // the remote create route validates interface existence and protection
+    // against its own host policy. Applying the controller host's interfaces or
+    // routes here would reject valid remote-only interfaces and check the wrong
+    // machine's protected set.
+    if matches!(node["node_type"].as_str(), Some("cloud" | "nat")) {
+        super::node_templates::ensure_may_set_host_interfaces(
+            node.get("allow_host_interfaces"),
+            None,
+        )?;
+        let candidate = BuiltinRuntime::normalize_remote_node(node.clone())
+            .map_err(ApiError::bad_request)?;
+        super::node_templates::ensure_may_set_host_interfaces(
+            candidate.get("allow_host_interfaces"),
+            None,
+        )?;
+        // The remote compute sees its own node as local. Host-dependent
+        // defaults were left unresolved by normalize_remote_node so that the
+        // remote create route fills them from its own host, not the controller.
+        node = candidate;
+    }
     ensure_project_exists_pool(state.store.pool(), project_id).await?;
-    let client = RemoteClient::for_compute(state, compute_id).await?;
-    client.ensure_project(state, project_id).await?;
-    node["compute_id"] = json!("local");
-    node.as_object_mut().map(|object| {
-        object.remove("project_id");
-    });
-    let mut created = client
-        .call(reqwest::Method::POST, &format!("/v3/projects/{project_id}/nodes"), Some(&node))
-        .await?;
-    created["compute_id"] = json!(compute_id);
-    created["project_id"] = json!(project_id);
-    created["console_host"] = json!(client.host);
+    // Hold the per-project+compute mirror lock through the local insert (and
+    // any rollback) so cleanup of a project created by this request cannot
+    // delete a sibling node created concurrently.
+    let _mirror_project_lock = state
+        .lock_mirror_project_operations(project_id, compute_id)
+        .await;
+    let (created, _, created_project) =
+        create_remote_node_mirror(state, project_id, compute_id, node, None).await?;
     let node_id = created["node_id"]
         .as_str()
         .ok_or_else(|| remote_error("Remote compute did not return a node_id"))?
         .to_owned();
     let name = created["name"].as_str().map(str::to_owned);
-    let mut tx = state.store.begin_write().await?;
-    sqlx::query("INSERT OR REPLACE INTO topology_objects(project_id,kind,object_id,name,object_json) VALUES(?,?,?,?,?)")
-        .bind(project_id)
-        .bind("node")
-        .bind(&node_id)
-        .bind(name)
-        .bind(serde_json::to_string(&created).map_err(internal_json_error)?)
-        .execute(&mut *tx)
-        .await?;
-    let event = Store::append_event(&mut tx, project_id, "node.created", &created).await?;
-    tx.commit().await?;
+    let inserted = async {
+        let mut tx = state.store.begin_write().await?;
+        sqlx::query("INSERT OR REPLACE INTO topology_objects(project_id,kind,object_id,name,object_json) VALUES(?,?,?,?,?)")
+            .bind(project_id)
+            .bind("node")
+            .bind(&node_id)
+            .bind(name)
+            .bind(serde_json::to_string(&created).map_err(internal_json_error)?)
+            .execute(&mut *tx)
+            .await?;
+        let event = Store::append_event(&mut tx, project_id, "node.created", &created).await?;
+        tx.commit().await?;
+        Ok::<_, ApiError>(event)
+    }
+    .await;
+    let event = match inserted {
+        Ok(event) => event,
+        Err(error) => {
+            let rollback =
+                rollback_remote_mirror(state, project_id, compute_id, &node_id, created_project)
+                    .await;
+            return Err(with_rollback_failure(
+                error,
+                rollback,
+                "remote node mirror rollback",
+            ));
+        }
+    };
     state.store.publish(event);
     Ok((StatusCode::CREATED, Json(created)).into_response())
+}
+
+/// Forwards a node update to the remote compute and returns the confirmed node
+/// with controller-side identity restored.
+pub(crate) async fn update_remote_node_mirror(
+    state: &AppState,
+    project_id: &str,
+    compute_id: &str,
+    node_id: &str,
+    patch: &Value,
+    config_endpoint: bool,
+) -> Result<Value, ApiError> {
+    let client = RemoteClient::for_compute(state, compute_id).await?;
+    client.ensure_project(state, project_id).await?;
+    let path = if config_endpoint {
+        format!("/v3/projects/{project_id}/nodes/{node_id}/config")
+    } else {
+        format!("/v3/projects/{project_id}/nodes/{node_id}")
+    };
+    let mut confirmed = client
+        .call(reqwest::Method::PUT, &path, Some(patch))
+        .await?;
+    // A 2xx response means the PUT/config mutation may already have been
+    // applied on the remote compute. Mark validation failures as
+    // remote-applied so callers compensate the attempted change instead of
+    // discarding the response with a bare gateway error.
+    if !confirmed.is_object() {
+        let mut error = remote_error("Remote compute did not return a node object");
+        error.remote_applied = true;
+        return Err(error);
+    }
+    match confirmed.get("node_id").and_then(Value::as_str) {
+        Some(returned_id) if returned_id == node_id => {}
+        Some(returned_id) => {
+            let mut error = remote_error(format!(
+                "Remote compute returned node {returned_id} for update of {node_id}"
+            ));
+            error.remote_applied = true;
+            return Err(error);
+        }
+        None => {
+            let mut error =
+                remote_error("Remote compute confirmation omitted node_id");
+            error.remote_applied = true;
+            return Err(error);
+        }
+    }
+    confirmed["node_id"] = json!(node_id);
+    confirmed["project_id"] = json!(project_id);
+    confirmed["compute_id"] = json!(compute_id);
+    confirmed["console_host"] = json!(client.host);
+    Ok(confirmed)
+}
+
+/// Persists a remote-confirmed node update over the stored controller row.
+/// The stored row must still match `expected`; a concurrent local writer (for
+/// example a snapshot restore or lifecycle action) makes this confirmation
+/// stale, so it is rejected instead of overwriting newer controller state.
+pub(crate) async fn persist_remote_node_confirmation(
+    state: &AppState,
+    project_id: &str,
+    node_id: &str,
+    expected: &Value,
+    confirmed: Value,
+) -> Result<Value, ApiError> {
+    let confirmed_object = confirmed
+        .as_object()
+        .ok_or_else(|| remote_error("Remote compute did not return a node object"))?;
+    let _project_lock = state.lock_project_operations(project_id).await;
+    let mut tx = state.store.begin_write().await?;
+    let row = sqlx::query(
+        "SELECT object_json FROM topology_objects
+         WHERE project_id = ? AND kind = 'node' AND object_id = ?",
+    )
+    .bind(project_id)
+    .bind(node_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some(row) = row else {
+        return Err(ApiError::remote_applied_conflict(format!(
+            "Node {node_id} was removed while the remote update was in flight; the remote update was applied but not stored"
+        )));
+    };
+    let mut node = decode_json(row.get::<String, _>("object_json"))?;
+    if &node != expected {
+        return Err(ApiError::remote_applied_conflict(
+            "Node changed while the remote update was in flight; the remote update was applied but the stale confirmation was not stored",
+        ));
+    }
+    {
+        let object = as_object_mut(&mut node, "stored node is invalid")?;
+        for (key, value) in confirmed_object {
+            object.insert(key.clone(), value.clone());
+        }
+        object.insert("node_id".into(), json!(node_id));
+        object.insert("project_id".into(), json!(project_id));
+        object.remove("runtime_missing");
+    }
+    let name = required_string(
+        node.as_object()
+            .ok_or_else(|| ApiError::bad_request("stored node is invalid"))?,
+        "name",
+    )?
+    .to_owned();
+    state
+        .validate_host_interfaces(&node)
+        .map_err(ApiError::bad_request)?;
+    sqlx::query(
+        "UPDATE topology_objects SET name = ?, object_json = ?
+         WHERE project_id = ? AND kind = 'node' AND object_id = ?",
+    )
+    .bind(name)
+    .bind(serde_json::to_string(&node).map_err(internal_json_error)?)
+    .bind(project_id)
+    .bind(node_id)
+    .execute(&mut *tx)
+    .await?;
+    let event = Store::append_event(&mut tx, project_id, "node.updated", &node).await?;
+    tx.commit().await?;
+    state.store.publish(event);
+    Ok(node)
+}
+
+/// Restores the previous values of an update already applied on a remote
+/// compute, when the controller could not accept or persist the confirmation.
+pub(crate) async fn compensate_remote_node_update(
+    state: &AppState,
+    project_id: &str,
+    compute_id: &str,
+    node_id: &str,
+    config_endpoint: bool,
+    attempted_patch: &Value,
+    confirmed: Option<&Value>,
+    previous_node: &Value,
+) -> Result<(), String> {
+    let mut keys: std::collections::BTreeSet<String> = attempted_patch
+        .as_object()
+        .map(|patch| patch.keys().cloned().collect())
+        .unwrap_or_default();
+    if let Some(confirmed) = confirmed.and_then(Value::as_object) {
+        for (key, value) in confirmed {
+            if previous_node.get(key) != Some(value) {
+                keys.insert(key.clone());
+            }
+        }
+    }
+    let mut body = Map::new();
+    for key in keys {
+        // Derived, runtime and identity fields are not writable through the
+        // remote node/config routes; include them only as a side effect of the
+        // previous mapping and let the remote recompute them.
+        if matches!(
+            key.as_str(),
+            "node_id"
+                | "project_id"
+                | "compute_id"
+                | "console_host"
+                | "runtime_missing"
+                | "status"
+                | "console"
+                | "console_type"
+                | "aux"
+                | "console_port"
+                | "aux_port"
+                | "ports_count"
+                | "nat_interface"
+        ) || key.starts_with("runtime_")
+        {
+            continue;
+        }
+        if let Some(value) = previous_node.get(&key) {
+            body.insert(key, value.clone());
+        } else if matches!(key.as_str(), "ports_mapping" | "allow_host_interfaces") {
+            body.insert(key, json!([]));
+        }
+    }
+    if body.is_empty() {
+        return Ok(());
+    }
+    let client = RemoteClient::for_compute(state, compute_id)
+        .await
+        .map_err(|error| error.message)?;
+    client
+        .require_project(project_id)
+        .await
+        .map_err(|error| error.message)?;
+    let path = if config_endpoint {
+        format!("/v3/projects/{project_id}/nodes/{node_id}/config")
+    } else {
+        format!("/v3/projects/{project_id}/nodes/{node_id}")
+    };
+    let confirmed = client
+        .call(reqwest::Method::PUT, &path, Some(&Value::Object(body)))
+        .await
+        .map_err(|error| {
+            format!(
+                "Compute {compute_id}: could not restore node {node_id} after a failed controller update: {}",
+                error.message
+            )
+        })?;
+    if !confirmed.is_object()
+        || confirmed.get("node_id").and_then(Value::as_str) != Some(node_id)
+    {
+        return Err(format!(
+            "Compute {compute_id}: node {node_id} restoration was not confirmed by the remote compute"
+        ));
+    }
+    Ok(())
+}
+
+/// Best-effort removal of a mirror node created during a failed duplication
+/// or a failed local insert.
+pub(crate) async fn rollback_remote_node(
+    state: &AppState,
+    project_id: &str,
+    compute_id: &str,
+    node_id: &str,
+) -> Result<(), String> {
+    let result = async {
+        let client = RemoteClient::for_compute(state, compute_id).await?;
+        let (status, value) = client
+            .request(
+                reqwest::Method::DELETE,
+                &format!("/v3/projects/{project_id}/nodes/{node_id}"),
+                None,
+            )
+            .await?;
+        if status.is_success() || status == StatusCode::NOT_FOUND {
+            Ok(())
+        } else {
+            Err(remote_error(format!(
+                "Compute {compute_id}: could not roll back node {node_id}: {}",
+                value["message"].as_str().unwrap_or("request failed")
+            )))
+        }
+    }
+    .await;
+    result.map_err(|error| {
+        tracing::warn!(error = %error.message, %compute_id, %project_id, %node_id, "could not roll back remote node mirror");
+        error.message
+    })
+}
+
+/// Removes a newly created mirror node and, when this call created it, the
+/// mirror project as well. Reports every cleanup failure.
+pub(crate) async fn rollback_remote_mirror(
+    state: &AppState,
+    project_id: &str,
+    compute_id: &str,
+    node_id: &str,
+    created_project: bool,
+) -> Result<(), String> {
+    let node_failure = rollback_remote_node(state, project_id, compute_id, node_id)
+        .await
+        .err();
+    if created_project {
+        match rollback_remote_projects(state, project_id, &[compute_id.to_owned()]).await {
+            // Deleting the project created by this call also removes the node.
+            Ok(()) => return Ok(()),
+            Err(project_failure) => {
+                return Err(match node_failure {
+                    Some(node_failure) => format!("{node_failure}; {project_failure}"),
+                    None => project_failure,
+                });
+            }
+        }
+    }
+    match node_failure {
+        Some(failure) => Err(failure),
+        None => Ok(()),
+    }
+}
+
+/// Best-effort removal of mirror projects created during a failed duplication.
+/// Reports every compute that could not be cleaned up so callers can include
+/// the orphaned mirror state in the returned error.
+pub(crate) async fn rollback_remote_projects(
+    state: &AppState,
+    project_id: &str,
+    compute_ids: &[String],
+) -> Result<(), String> {
+    let mut computes = compute_ids.to_vec();
+    computes.sort();
+    computes.dedup();
+    let mut failures = Vec::new();
+    for compute_id in computes {
+        let result = async {
+            let client = RemoteClient::for_compute(state, &compute_id).await?;
+            delete_remote_project(&client, project_id)
+                .await
+                .map_err(|detail| remote_error(detail))
+        }
+        .await;
+        if let Err(error) = result {
+            tracing::warn!(error = %error.message, %compute_id, %project_id, "could not roll back remote mirror project");
+            failures.push(error.message);
+        }
+    }
+    if failures.is_empty() {
+        Ok(())
+    } else {
+        Err(failures.join("; "))
+    }
+}
+
+/// Mirrors a cross-compute-safe link on the remote compute hosting both endpoints.
+pub(crate) async fn create_remote_link_mirror(
+    state: &AppState,
+    project_id: &str,
+    compute_id: &str,
+    link_id: &str,
+    nodes: &[Value],
+    project_name_hint: Option<&str>,
+) -> Result<(), ApiError> {
+    let client = RemoteClient::for_compute(state, compute_id).await?;
+    client
+        .ensure_project_named(state, project_id, project_name_hint)
+        .await?;
+    let body = json!({
+        "link_id": link_id,
+        "nodes": nodes.iter().map(|endpoint| json!({
+            "node_id": endpoint["node_id"],
+            "adapter_number": endpoint["adapter_number"],
+            "port_number": endpoint["port_number"],
+        })).collect::<Vec<_>>(),
+    });
+    let (status, value) = client
+        .request(
+            reqwest::Method::POST,
+            &format!("/v3/projects/{project_id}/links"),
+            Some(&body),
+        )
+        .await?;
+    if status.is_success() {
+        Ok(())
+    } else {
+        Err(ApiError::new(
+            if status.is_client_error() { status } else { StatusCode::BAD_GATEWAY },
+            format!(
+                "Compute {compute_id}: {}",
+                value["message"].as_str().unwrap_or("could not mirror link")
+            ),
+        ))
+    }
 }
 
 /// Forwards a lifecycle action to the remote compute and returns the resulting status.

@@ -250,19 +250,28 @@ fn startup_reaper_only_kills_hypervisors_inside_its_state_directory() {
     fs::create_dir_all(&binary_dir).unwrap();
     fs::create_dir_all(&node_dir).unwrap();
     let binary = binary_dir.join("dynamips");
-    fs::copy("/bin/dash", &binary).unwrap();
-    let mut inside = std::process::Command::new(&binary)
-        .args(["-c", "sleep 300 & wait"])
-        .current_dir(&node_dir)
-        .process_group(0)
-        .spawn()
-        .unwrap();
-    let mut outside = std::process::Command::new(&binary)
-        .args(["-c", "sleep 300 & wait"])
-        .current_dir(directory.path())
-        .process_group(0)
-        .spawn()
-        .unwrap();
+    fs::copy("/bin/sh", &binary).unwrap();
+    let spawn = |cwd: &std::path::Path| {
+        for _ in 0..100 {
+            match std::process::Command::new(&binary)
+                .args(["-c", "sleep 300 & wait"])
+                .current_dir(cwd)
+                .process_group(0)
+                .spawn()
+            {
+                Ok(child) => return child,
+                // Other parallel tests may fork while the copy's write handle is
+                // briefly inherited, which makes exec report ETXTBSY until it closes.
+                Err(error) if error.raw_os_error() == Some(libc::ETXTBSY) => {
+                    std::thread::sleep(std::time::Duration::from_millis(10));
+                }
+                Err(error) => panic!("spawn copied shell: {error}"),
+            }
+        }
+        panic!("spawn copied shell remained busy");
+    };
+    let mut inside = spawn(&node_dir);
+    let mut outside = spawn(directory.path());
 
     assert_eq!(reap_orphaned_dynamips_processes(&binary, &state_dir), 1);
     let inside_status = inside.wait().unwrap();

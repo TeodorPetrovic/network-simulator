@@ -31,16 +31,19 @@ mod hub;
 mod nat;
 mod switch;
 use hub::{default_hub_ports, normalize_hub_ports};
-use nat::{default_nat_interface, normalize_nat_ports};
+use nat::{default_nat_interface, normalize_explicit_nat_ports, normalize_nat_ports};
 use switch::{default_switch_ports, normalize_switch_ports};
 #[path = "types.rs"]
 mod types;
 #[cfg(test)]
 use cloud::validate_host_interface_policy;
 pub use cloud::validate_host_interfaces;
+pub(crate) use cloud::HostInterfaceValidation;
+#[cfg(test)]
+pub(crate) use cloud::HostInterfaceValidationInputs;
 use cloud::{
-    host_ethernet_tap_name, normalize_cloud_console, normalize_cloud_ports,
-    normalize_host_interface_allowlist, port_from_endpoint, port_from_mapping,
+    canonical_host_interface_allowlist, host_ethernet_tap_name, normalize_cloud_console,
+    normalize_cloud_ports, normalize_explicit_cloud_ports, port_from_endpoint, port_from_mapping,
     required_mapping_text, safe_interface_name, safe_remote_host, validate_port_count,
 };
 #[cfg(test)]
@@ -52,6 +55,12 @@ use switch::{
 impl BuiltinRuntime {
     pub fn validate_host_interfaces(node: &Value) -> Result<(), String> {
         crate::builtin::validate_host_interfaces(node)
+    }
+
+    pub fn canonical_host_interface_allowlist(
+        value: Option<&Value>,
+    ) -> Result<Vec<String>, String> {
+        canonical_host_interface_allowlist(value)
     }
 
     pub fn templates() -> Vec<Value> {
@@ -158,7 +167,24 @@ impl BuiltinRuntime {
     /// Normalize a builtin node or template-derived node into the persisted
     /// GNS3-shaped representation. Adapter numbering is always adapter 0,
     /// port N for these devices.
-    pub fn normalize_node(mut node: Value) -> Result<Value, String> {
+    pub fn normalize_node(node: Value) -> Result<Value, String> {
+        Self::normalize_node_with_host_defaults(node, true, false)
+    }
+
+    /// Normalize a builtin node hosted on a remote compute. Host-dependent
+    /// defaults (Cloud interfaces enumerated from the controller's host or
+    /// NAT's configured controller interface) are left unresolved for the
+    /// remote compute to fill, while explicit mappings and nested console/text
+    /// fields are still canonicalized and validated.
+    pub fn normalize_remote_node(node: Value) -> Result<Value, String> {
+        Self::normalize_node_with_host_defaults(node, false, true)
+    }
+
+    fn normalize_node_with_host_defaults(
+        mut node: Value,
+        resolve_host_defaults: bool,
+        allow_remote_compute: bool,
+    ) -> Result<Value, String> {
         let object = node
             .as_object_mut()
             .ok_or_else(|| "Builtin node body must be a JSON object".to_owned())?;
@@ -170,13 +196,23 @@ impl BuiltinRuntime {
         if !Self::is_type(&node_type) {
             return Err(format!("Unsupported builtin node type '{node_type}'"));
         }
-        if object
-            .get("compute_id")
-            .and_then(Value::as_str)
-            .is_some_and(|compute_id| compute_id != "local")
-        {
-            return Err("Builtin nodes can run only on the local compute".to_owned());
-        }
+        let compute_id = if allow_remote_compute {
+            object
+                .get("compute_id")
+                .and_then(Value::as_str)
+                .filter(|compute_id| !compute_id.is_empty())
+                .unwrap_or("local")
+                .to_owned()
+        } else {
+            if object
+                .get("compute_id")
+                .and_then(Value::as_str)
+                .is_some_and(|compute_id| compute_id != "local")
+            {
+                return Err("Builtin nodes can run only on the local compute".to_owned());
+            }
+            "local".to_owned()
+        };
         let name = object
             .get("name")
             .and_then(Value::as_str)
@@ -186,7 +222,7 @@ impl BuiltinRuntime {
             .to_owned();
         object.insert("name".into(), json!(name));
         object.insert("node_type".into(), json!(node_type));
-        object.insert("compute_id".into(), json!("local"));
+        object.insert("compute_id".into(), json!(compute_id));
         object.insert("status".into(), json!("started"));
         object.entry("x").or_insert(json!(0));
         object.entry("y").or_insert(json!(0));
@@ -195,7 +231,8 @@ impl BuiltinRuntime {
         object.entry("properties").or_insert(json!({}));
 
         if matches!(node_type.as_str(), "cloud" | "nat") {
-            let allowed = normalize_host_interface_allowlist(object.get("allow_host_interfaces"))?;
+            let allowed =
+                canonical_host_interface_allowlist(object.get("allow_host_interfaces"))?;
             object.insert("allow_host_interfaces".into(), json!(allowed));
         }
 
@@ -203,11 +240,16 @@ impl BuiltinRuntime {
         let ports_mapping = match node_type.as_str() {
             "ethernet_switch" => normalize_switch_ports(mapping)?,
             "ethernet_hub" => normalize_hub_ports(mapping)?,
-            "cloud" => normalize_cloud_ports(mapping)?,
-            "nat" => normalize_nat_ports(object, mapping)?,
+            "cloud" if resolve_host_defaults => normalize_cloud_ports(mapping)?,
+            "cloud" => normalize_explicit_cloud_ports(mapping)?,
+            "nat" if resolve_host_defaults => normalize_nat_ports(object, mapping)?,
+            "nat" => normalize_explicit_nat_ports(object, mapping)?,
             _ => unreachable!(),
         };
         object.insert("ports_count".into(), json!(ports_mapping.len()));
+        let nat_interface = (node_type == "nat")
+            .then(|| ports_mapping.first().map(|port| port["interface"].clone()))
+            .flatten();
         object.insert("ports_mapping".into(), json!(ports_mapping));
         if node_type == "ethernet_switch" {
             object.insert(
@@ -224,8 +266,11 @@ impl BuiltinRuntime {
             normalize_cloud_console(object)?;
         }
         if node_type == "nat" {
-            let interface = object["ports_mapping"][0]["interface"].clone();
-            object.insert("nat_interface".into(), interface);
+            if let Some(interface) = nat_interface {
+                object.insert("nat_interface".into(), interface);
+            } else {
+                object.remove("nat_interface");
+            }
         }
         Ok(node)
     }
@@ -234,6 +279,21 @@ impl BuiltinRuntime {
     /// accepted as a legacy input wrapper for clients that used the GNS3
     /// compute-node shape; normalized values are always stored at top level.
     pub fn normalize_configuration_patch(node: &Value, patch: Value) -> Result<Value, String> {
+        Self::normalize_configuration_patch_with_host_defaults(node, patch, false)
+    }
+
+    pub fn normalize_remote_configuration_patch(
+        node: &Value,
+        patch: Value,
+    ) -> Result<Value, String> {
+        Self::normalize_configuration_patch_with_host_defaults(node, patch, true)
+    }
+
+    fn normalize_configuration_patch_with_host_defaults(
+        node: &Value,
+        patch: Value,
+        remote: bool,
+    ) -> Result<Value, String> {
         let input = patch
             .as_object()
             .ok_or_else(|| "device configuration must be an object".to_owned())?;
@@ -256,7 +316,7 @@ impl BuiltinRuntime {
                 "remote_console_type",
                 "remote_console_http_path",
             ],
-            "nat" => &["name", "usage", "allow_host_interfaces"],
+            "nat" => &["name", "usage", "ports_mapping", "allow_host_interfaces"],
             _ => return Err(format!("Unsupported builtin node type '{node_type}'")),
         };
 
@@ -303,7 +363,11 @@ impl BuiltinRuntime {
         for (key, value) in &requested {
             candidate[key] = value.clone();
         }
-        let normalized = Self::normalize_node(candidate)?;
+        let normalized = if remote {
+            Self::normalize_remote_node(candidate)?
+        } else {
+            Self::normalize_node(candidate)?
+        };
         let mut result = serde_json::Map::new();
         for key in requested.keys() {
             result.insert(key.clone(), normalized[key].clone());

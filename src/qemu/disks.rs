@@ -326,30 +326,94 @@ impl QemuRuntime {
     }
 }
 
-/// True when a disk image makes QEMU open further host files: a qcow2 backing or
-/// external data file, or a text VMDK descriptor that lists its extents. Only the
-/// first 80 bytes are needed.
-pub(crate) fn image_references_other_files(header: &[u8]) -> bool {
-    if header.starts_with(b"# Disk DescriptorFile") {
-        return true;
+/// What other host files a QEMU disk image references.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum ImageFileReference {
+    /// Self-contained image (raw bytes or an unbacked qcow2).
+    None,
+    /// A qcow2 image whose backing file header names a file.
+    Backing(String),
+    /// A backing/data reference that cannot be safely inspected or allowed
+    /// (external data file, VMDK extent descriptor, or malformed header).
+    Unsafe,
+}
+
+/// Classify the host-file references in a QEMU disk image. Only the first 80
+/// bytes of a self-contained header are needed; a backing file name requires
+/// enough of the file to reach the name bytes.
+pub(crate) fn image_file_reference(contents: &[u8]) -> ImageFileReference {
+    if contents.starts_with(b"# Disk DescriptorFile") {
+        return ImageFileReference::Unsafe;
     }
-    if !header.starts_with(b"QFI\xfb") {
-        return false;
+    if !contents.starts_with(b"QFI\xfb") {
+        return ImageFileReference::None;
     }
-    let word = |start: usize| {
-        header
-            .get(start..start + 8)
-            .and_then(|bytes| bytes.try_into().ok())
-            .map(u64::from_be_bytes)
+    let Some(backing_offset) = contents
+        .get(8..16)
+        .and_then(|bytes| bytes.try_into().ok())
+        .map(u64::from_be_bytes)
+    else {
+        return ImageFileReference::Unsafe;
     };
-    let version = header
+    let Some(backing_size) = contents
+        .get(16..20)
+        .and_then(|bytes| bytes.try_into().ok())
+        .map(u32::from_be_bytes)
+    else {
+        return ImageFileReference::Unsafe;
+    };
+    let version = contents
         .get(4..8)
         .and_then(|bytes| bytes.try_into().ok())
         .map(u32::from_be_bytes)
         .unwrap_or_default();
-    // Bytes 8..16 hold the backing file offset; version 3 flags an external data
-    // file with incompatible feature bit 2.
-    word(8) != Some(0) || (version >= 3 && word(72).is_none_or(|features| features & 4 != 0))
+    // Version 3 flags an external data file with incompatible feature bit 2.
+    if version >= 3 {
+        let Some(features) = contents
+            .get(72..80)
+            .and_then(|bytes| bytes.try_into().ok())
+            .map(u64::from_be_bytes)
+        else {
+            return ImageFileReference::Unsafe;
+        };
+        if features & 4 != 0 {
+            return ImageFileReference::Unsafe;
+        }
+    }
+    if backing_offset == 0 {
+        return if backing_size == 0 {
+            ImageFileReference::None
+        } else {
+            ImageFileReference::Unsafe
+        };
+    }
+    if backing_size == 0 {
+        // A non-zero offset with no length is malformed; refuse to guess.
+        return ImageFileReference::Unsafe;
+    }
+    let Some(end) = backing_offset.checked_add(u64::from(backing_size)) else {
+        return ImageFileReference::Unsafe;
+    };
+    let Ok(start) = usize::try_from(backing_offset) else {
+        return ImageFileReference::Unsafe;
+    };
+    let Ok(end) = usize::try_from(end) else {
+        return ImageFileReference::Unsafe;
+    };
+    let Some(bytes) = contents.get(start..end) else {
+        return ImageFileReference::Unsafe;
+    };
+    match std::str::from_utf8(bytes).ok().map(|name| name.trim_end_matches('\0')) {
+        Some(name) if !name.is_empty() => ImageFileReference::Backing(name.to_owned()),
+        _ => ImageFileReference::Unsafe,
+    }
+}
+
+/// True when a disk image makes QEMU open further host files: a qcow2 backing or
+/// external data file, or a text VMDK descriptor that lists its extents. Only the
+/// first 80 bytes are needed.
+pub(crate) fn image_references_other_files(header: &[u8]) -> bool {
+    !matches!(image_file_reference(header), ImageFileReference::None)
 }
 
 #[cfg(test)]

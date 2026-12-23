@@ -16,7 +16,9 @@ pub(crate) async fn attach_runtime_link_endpoint(
         runtime_endpoint["node_type"].as_str(),
         Some("cloud" | "nat")
     ) {
-        BuiltinRuntime::validate_host_interfaces(&node).map_err(ApiError::bad_request)?;
+        state
+            .validate_host_interfaces(&node)
+            .map_err(ApiError::bad_request)?;
     }
     let endpoint_id = endpoint["runtime_endpoint_id"].as_str().unwrap_or_default();
     let relay_already_exists = state.ubridge.has_link_endpoint(endpoint_id).await;

@@ -140,6 +140,7 @@ pub struct DynamipsRuntimeInfo {
 
 pub(crate) use config_files::validate_ios_image;
 pub(crate) use platforms::module_port_count;
+pub(crate) use idlepc::validate_idle_pc_value;
 
 impl DynamipsRuntime {
     pub fn new() -> Self {
@@ -169,6 +170,10 @@ impl DynamipsRuntime {
             bindings: Arc::new(Mutex::new(HashMap::new())),
             operation_lock: Arc::new(Mutex::new(())),
         }
+    }
+
+    pub fn image_directory(&self) -> &Path {
+        &self.image_dir
     }
 
     pub async fn info(&self) -> DynamipsRuntimeInfo {

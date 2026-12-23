@@ -7,9 +7,7 @@ pub(super) async fn export_project(
 ) -> Result<Response, ApiError> {
     let target = super::gns3_export::Target::parse(query.gns3_version.as_deref())?;
     let pid = project_id.to_string();
-    let mut project = project_gns3file(State(state.clone()), AxumPath(project_id))
-        .await?
-        .0;
+    let mut project = raw_project_gns3file(&state, project_id).await?;
     strip_project_runtime_fields(&mut project);
     if sqlx::query_scalar::<_, i64>(
         "SELECT COUNT(*) FROM topology_objects
@@ -74,8 +72,15 @@ pub(super) async fn export_project(
             row.get::<Vec<u8>, _>("contents"),
         ));
     }
+    let symbols = template_symbols(&state).await?;
+    let custom_symbols = custom_symbol_ids(&state).await?;
+    super::gns3_export::convert(&mut project, &pid, target, &symbols, &custom_symbols);
     if query.include_images {
-        let image_files = package_project_images(&mut project)?;
+        let image_files = package_project_images(
+            &mut project,
+            state.qemu.image_directory(),
+            state.dynamips.image_directory(),
+        )?;
         files.extend(image_files);
     }
     let archive_files_size = files
@@ -88,18 +93,6 @@ pub(super) async fn export_project(
             "Project files and images exceed the 128 MiB export size limit",
         ));
     }
-    let symbols: std::collections::HashMap<String, String> =
-        super::super::templates::available_templates(&state)
-            .await?
-            .into_iter()
-            .filter_map(|template| {
-                Some((
-                    template["template_id"].as_str()?.to_owned(),
-                    template["symbol"].as_str()?.to_owned(),
-                ))
-            })
-            .collect();
-    super::gns3_export::convert(&mut project, &pid, target, &symbols);
     let topology = serde_json::to_vec(&project).map_err(internal_json_error)?;
     if topology.len() as u64 > MAX_PROJECT_FILE_BYTES {
         return Err(ApiError::new(
@@ -350,7 +343,7 @@ pub(super) async fn save_imported_project(
                     }
                 }
                 let item = &normalised;
-                if matches!(node_type, "docker" | "qemu" | "vpcs" | "dynamips")
+                if matches!(node_type, "docker" | "qemu" | "vpcs" | "dynamips" | "iou")
                     || crate::builtin::BuiltinRuntime::is_type(node_type)
                 {
                     super::create_node(
@@ -524,64 +517,257 @@ pub(super) async fn duplicate_project(
             ids.get(&old).map(|new| (old, new.clone()))
         })
         .collect();
-    let mut tx = state.store.begin_write().await?;
-    let name = new_project["name"].as_str().unwrap_or("Project");
-    sqlx::query("INSERT INTO projects(project_id,name,status,project_json) VALUES(?,?,?,?)")
-        .bind(&new_id)
-        .bind(name)
-        .bind("opened")
-        .bind(serde_json::to_string(&new_project).map_err(internal_json_error)?)
-        .execute(&mut *tx)
-        .await?;
-    for row in rows {
-        let kind: String = row.get("kind");
+    // Prepare and validate every copied node before opening the write
+    // transaction or inserting the new project, so a rejected Cloud/NAT copy
+    // cannot leave a partial project behind.
+    let mut prepared_nodes = HashMap::new();
+    for row in &rows {
+        if row.get::<String, _>("kind") != "node" {
+            continue;
+        }
         let old_id: String = row.get("object_id");
         let mut object = decode_json(row.get("object_json"))?;
-        let new_object_id = ids[&old_id].clone();
-        let id_key = match kind.as_str() {
-            "node" => "node_id",
-            "link" => "link_id",
-            _ => "drawing_id",
-        };
-        object[id_key] = json!(new_object_id);
-        object["project_id"] = json!(new_id);
-        if kind == "node" {
-            strip_node_runtime_fields(&mut object);
-            object["status"] = json!("stopped");
-            object["locked"] = json!(false);
+        strip_node_runtime_fields(&mut object);
+        object["status"] = json!("stopped");
+        object["locked"] = json!(false);
+        object = normalize_duplicated_host_node(&state, object)?;
+        if super::super::remote_compute::is_remote(&object).is_some()
+            && !BuiltinRuntime::is_type(object["node_type"].as_str().unwrap_or_default())
+        {
+            return Err(ApiError::conflict(format!(
+                "Duplicating a project containing remote {} nodes is not supported",
+                object["node_type"].as_str().unwrap_or("runtime")
+            )));
         }
-        if kind == "link" {
-            if let Some(nodes) = object["nodes"].as_array_mut() {
-                for endpoint in nodes {
-                    if let Some(id) = endpoint
-                        .get("node_id")
-                        .and_then(Value::as_str)
-                        .and_then(|id| ids.get(id))
-                    {
-                        endpoint["node_id"] = json!(id);
-                    }
-                }
-                strip_link_runtime_fields(&mut object);
+        prepared_nodes.insert(old_id, object);
+    }
+    let node_computes: HashMap<String, Option<String>> = prepared_nodes
+        .iter()
+        .map(|(old_id, node)| {
+            (
+                old_id.clone(),
+                super::super::remote_compute::is_remote(node).map(str::to_owned),
+            )
+        })
+        .collect();
+    // Links that stay on one remote compute need a real mirror link there too;
+    // cross-compute links are rejected before any local or remote mutation.
+    let mut remote_link_mirrors: Vec<(String, String, Vec<Value>)> = Vec::new();
+    let mut remote_link_computes: HashMap<String, String> = HashMap::new();
+    for row in &rows {
+        if row.get::<String, _>("kind") != "link" {
+            continue;
+        }
+        let old_id: String = row.get("object_id");
+        let link = decode_json(row.get("object_json"))?;
+        let endpoints = link["nodes"].as_array().ok_or_else(|| {
+            ApiError::bad_request("stored link is missing its node endpoints")
+        })?;
+        let mut computes = Vec::new();
+        for endpoint in endpoints {
+            let old_node_id = endpoint["node_id"]
+                .as_str()
+                .ok_or_else(|| ApiError::bad_request("stored link endpoint has no node_id"))?;
+            computes.push(
+                node_computes
+                    .get(old_node_id)
+                    .cloned()
+                    .flatten(),
+            );
+        }
+        if computes.iter().all(Option::is_none) {
+            continue;
+        }
+        let first_compute = computes.first().cloned().flatten();
+        if first_compute.is_none() || computes.iter().any(|compute| *compute != first_compute) {
+            return Err(ApiError::conflict(
+                "Duplicating a project with links spanning computes is not supported",
+            ));
+        }
+        let compute_id = first_compute.expect("checked above");
+        let new_link_id = ids
+            .get(&old_id)
+            .cloned()
+            .ok_or_else(|| ApiError::bad_request("stored link is missing its id"))?;
+        let mut new_endpoints = Vec::with_capacity(endpoints.len());
+        for endpoint in endpoints {
+            let mut endpoint = endpoint.clone();
+            let old_node_id = endpoint["node_id"].as_str().unwrap_or_default();
+            let new_node_id = ids
+                .get(old_node_id)
+                .cloned()
+                .ok_or_else(|| ApiError::bad_request("stored link references a missing node"))?;
+            if let Some(object) = endpoint.as_object_mut() {
+                object.insert("node_id".into(), json!(new_node_id));
+                object.retain(|key, _| !key.starts_with("runtime_"));
             }
+            new_endpoints.push(endpoint);
         }
-        if kind == "node" {
-            sqlx::query("INSERT INTO node_files(project_id,node_id,file_path,contents) SELECT ?,?,file_path,contents FROM node_files WHERE project_id=? AND node_id=?")
-                .bind(&new_id).bind(&new_object_id).bind(&pid).bind(&old_id)
-                .execute(&mut *tx).await?;
+        remote_link_computes.insert(new_link_id.clone(), compute_id.clone());
+        remote_link_mirrors.push((new_link_id, compute_id, new_endpoints));
+    }
+    let mut remote_computes: Vec<String> = Vec::new();
+    let name = new_project["name"].as_str().unwrap_or("Project").to_owned();
+    let mut remote_nodes: Vec<(String, String, String)> = prepared_nodes
+        .iter()
+        .filter_map(|(old_id, node)| {
+            let compute_id = super::super::remote_compute::is_remote(node)?.to_owned();
+            if !remote_computes.contains(&compute_id) {
+                remote_computes.push(compute_id.clone());
+            }
+            Some((old_id.clone(), ids.get(old_id)?.clone(), compute_id))
+        })
+        .collect();
+    remote_nodes.sort_by(|a, b| a.0.cmp(&b.0));
+    for (old_id, new_node_id, compute_id) in remote_nodes {
+        let node = prepared_nodes
+            .get(&old_id)
+            .cloned()
+            .expect("prepared remote node is present");
+        let mut node = node;
+        node["node_id"] = json!(new_node_id);
+        node["project_id"] = json!(new_id);
+        let created = match super::super::remote_compute::create_remote_node_mirror(
+            &state,
+            &new_id,
+            &compute_id,
+            node,
+            Some(&name),
+        )
+        .await
+        {
+            Ok((confirmed, _, _)) => confirmed,
+            Err(error) => {
+                let rollback = super::super::remote_compute::rollback_remote_projects(
+                    &state,
+                    &new_id,
+                    &remote_computes,
+                )
+                .await;
+                return Err(super::super::remote_compute::with_rollback_failure(
+                    error,
+                    rollback,
+                    "remote mirror project rollback",
+                ));
+            }
+        };
+        let mut created = created;
+        created["node_id"] = json!(new_node_id);
+        created["project_id"] = json!(new_id);
+        created["status"] = json!("stopped");
+        prepared_nodes.insert(old_id, created);
+    }
+    for (new_link_id, compute_id, endpoints) in &remote_link_mirrors {
+        if !remote_computes.contains(compute_id) {
+            remote_computes.push(compute_id.clone());
         }
-        let obj_name = object
-            .get("name")
-            .and_then(Value::as_str)
-            .map(str::to_owned);
-        sqlx::query("INSERT INTO topology_objects(project_id,kind,object_id,name,object_json) VALUES(?,?,?,?,?)").bind(&new_id).bind(&kind).bind(&new_object_id).bind(obj_name).bind(serde_json::to_string(&object).map_err(internal_json_error)?).execute(&mut *tx).await?;
-        if kind == "link" {
-            store_link_endpoints_in_tx(&mut tx, &new_id, &new_object_id, &object).await?;
+        if let Err(error) = super::super::remote_compute::create_remote_link_mirror(
+            &state,
+            &new_id,
+            compute_id,
+            new_link_id,
+            endpoints,
+            Some(&name),
+        )
+        .await
+        {
+            let rollback = super::super::remote_compute::rollback_remote_projects(
+                &state,
+                &new_id,
+                &remote_computes,
+            )
+            .await;
+            return Err(super::super::remote_compute::with_rollback_failure(
+                error,
+                rollback,
+                "remote mirror project rollback",
+            ));
         }
     }
-    sqlx::query("INSERT INTO project_files(project_id,file_path,contents) SELECT ?,file_path,contents FROM project_files WHERE project_id=?")
-        .bind(&new_id).bind(&pid).execute(&mut *tx).await?;
-    let event = Store::append_event(&mut tx, &new_id, "project.created", &new_project).await?;
-    tx.commit().await?;
+    let tx_result: Result<crate::storage::ProjectEvent, ApiError> = async {
+        let mut tx = state.store.begin_write().await?;
+        sqlx::query("INSERT INTO projects(project_id,name,status,project_json) VALUES(?,?,?,?)")
+            .bind(&new_id)
+            .bind(&name)
+            .bind("opened")
+            .bind(serde_json::to_string(&new_project).map_err(internal_json_error)?)
+            .execute(&mut *tx)
+            .await?;
+        for row in rows {
+            let kind: String = row.get("kind");
+            let old_id: String = row.get("object_id");
+            let mut object = if kind == "node" {
+                prepared_nodes
+                    .remove(&old_id)
+                    .expect("every node row was prepared before insertion")
+            } else {
+                decode_json(row.get("object_json"))?
+            };
+            let new_object_id = ids[&old_id].clone();
+            let id_key = match kind.as_str() {
+                "node" => "node_id",
+                "link" => "link_id",
+                _ => "drawing_id",
+            };
+            object[id_key] = json!(new_object_id);
+            object["project_id"] = json!(new_id);
+            if kind == "link" {
+                if let Some(nodes) = object["nodes"].as_array_mut() {
+                    for endpoint in nodes {
+                        if let Some(id) = endpoint
+                            .get("node_id")
+                            .and_then(Value::as_str)
+                            .and_then(|id| ids.get(id))
+                        {
+                            endpoint["node_id"] = json!(id);
+                        }
+                    }
+                    strip_link_runtime_fields(&mut object);
+                }
+                if let Some(compute_id) = remote_link_computes.get(&new_object_id) {
+                    object["remote_compute_id"] = json!(compute_id);
+                }
+            }
+            if kind == "node" {
+                sqlx::query("INSERT INTO node_files(project_id,node_id,file_path,contents) SELECT ?,?,file_path,contents FROM node_files WHERE project_id=? AND node_id=?")
+                    .bind(&new_id).bind(&new_object_id).bind(&pid).bind(&old_id)
+                    .execute(&mut *tx).await?;
+            }
+            let obj_name = object
+                .get("name")
+                .and_then(Value::as_str)
+                .map(str::to_owned);
+            sqlx::query("INSERT INTO topology_objects(project_id,kind,object_id,name,object_json) VALUES(?,?,?,?,?)").bind(&new_id).bind(&kind).bind(&new_object_id).bind(obj_name).bind(serde_json::to_string(&object).map_err(internal_json_error)?).execute(&mut *tx).await?;
+            if kind == "link" {
+                store_link_endpoints_in_tx(&mut tx, &new_id, &new_object_id, &object).await?;
+            }
+        }
+        sqlx::query("INSERT INTO project_files(project_id,file_path,contents) SELECT ?,file_path,contents FROM project_files WHERE project_id=?")
+            .bind(&new_id).bind(&pid).execute(&mut *tx).await?;
+        let event = Store::append_event(&mut tx, &new_id, "project.created", &new_project).await?;
+        tx.commit().await?;
+        Ok(event)
+    }
+    .await;
+    let event = match tx_result {
+        Ok(event) => event,
+        Err(error) => {
+            if !remote_computes.is_empty() {
+                let rollback = super::super::remote_compute::rollback_remote_projects(
+                    &state,
+                    &new_id,
+                    &remote_computes,
+                )
+                .await;
+                return Err(super::super::remote_compute::with_rollback_failure(
+                    error,
+                    rollback,
+                    "remote mirror project rollback",
+                ));
+            }
+            return Err(error);
+        }
+    };
     state.store.publish(event);
     for (old_node, new_node) in &node_copies {
         copy_project_node_runtime_data(&pid, &new_id, old_node, new_node).await?;

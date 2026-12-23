@@ -208,6 +208,15 @@ impl DynamipsRuntime {
     }
 }
 
+pub(crate) fn validate_idle_pc_value(idle_pc: &str) -> Result<(), RuntimeError> {
+    if !is_hex_pointer(idle_pc) {
+        return Err(RuntimeError::Failed(
+            "Idle-PC must be a hexadecimal pointer".to_owned(),
+        ));
+    }
+    Ok(())
+}
+
 pub(super) fn is_hex_pointer(value: &str) -> bool {
     value.strip_prefix("0x").is_some_and(|digits| {
         !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_hexdigit())

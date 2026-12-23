@@ -343,20 +343,10 @@ pub(super) async fn delete_image(
         .map(|name| name.to_string_lossy().to_string())
         .unwrap_or_default();
     let used_by = super::templates::projects_using_nodes(&state, |node| {
-        [
-            "image",
-            "hda_disk_image",
-            "hdb_disk_image",
-            "hdc_disk_image",
-            "hdd_disk_image",
-            "cdrom_image",
-            "bios_image",
-            "kernel_image",
-            "initrd",
-        ]
-        .iter()
-        .filter_map(|key| node["properties"][key].as_str().or(node[key].as_str()))
-        .any(|value| value == target_string || value.rsplit('/').next() == Some(file_name.as_str()))
+        std::iter::once("image")
+            .chain(crate::qemu::QEMU_IMAGE_FIELDS.iter().copied())
+            .filter_map(|key| node["properties"][key].as_str().or(node[key].as_str()))
+            .any(|value| value == target_string || value.rsplit('/').next() == Some(file_name.as_str()))
     })
     .await?;
     if !used_by.is_empty() {

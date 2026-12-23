@@ -214,6 +214,10 @@ impl QemuRuntime {
             .map(|ports| ports[adapter as usize])
     }
 
+    pub fn image_directory(&self) -> &Path {
+        &self.image_dir
+    }
+
     pub fn new() -> Self {
         let state_dir = std::env::var_os("NETWORK_SIMULATOR_QEMU_STATE")
             .map(PathBuf::from)
@@ -482,7 +486,28 @@ impl QemuRuntime {
 mod node;
 
 mod disks;
-pub(crate) use disks::image_references_other_files;
+pub(crate) use disks::{ImageFileReference, image_file_reference};
+
+/// Node property fields whose values name files in the QEMU image directory. Both the app's
+/// spelling for the second CD-ROM (`cdrom_image2`) and GNS3 3.1's (`cdrom2_image`) are listed so
+/// the same set drives archive packaging, import remapping, export conversion, image deletion
+/// protection, and missing-image reporting.
+pub(crate) const QEMU_IMAGE_FIELDS: &[&str] = &[
+    "hda_disk_image",
+    "hdb_disk_image",
+    "hdc_disk_image",
+    "hdd_disk_image",
+    "hda_disk_image_backing_file",
+    "hdb_disk_image_backing_file",
+    "hdc_disk_image_backing_file",
+    "hdd_disk_image_backing_file",
+    "cdrom_image",
+    "cdrom_image2",
+    "cdrom2_image",
+    "bios_image",
+    "kernel_image",
+    "initrd",
+];
 
 mod images;
 

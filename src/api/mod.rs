@@ -44,7 +44,7 @@ mod mcp;
 mod mcp_tools;
 
 use crate::{
-    builtin::BuiltinRuntime,
+    builtin::{BuiltinRuntime, HostInterfaceValidation},
     dynamips::{DynamipsOptions, DynamipsRuntime},
     links::{AdapterNio, LinkEngine, NioAdapter},
     marketplace::{ApplianceRecord, MarketplaceCatalog},
@@ -132,11 +132,15 @@ pub struct AppState {
     vpcs: VpcsRuntime,
     dynamips: DynamipsRuntime,
     builtin: BuiltinRuntime,
+    host_interface_validation: HostInterfaceValidation,
     ubridge: UbridgeRuntime,
     marketplace: MarketplaceCatalog,
     bind_address: SocketAddr,
     started_at: Instant,
     project_operation_locks: Arc<StdMutex<HashMap<String, Arc<AsyncMutex<()>>>>>,
+    project_deletion_locks: Arc<StdMutex<HashMap<String, Arc<AsyncMutex<()>>>>>,
+    node_operation_locks: Arc<StdMutex<HashMap<(String, String), Arc<AsyncMutex<()>>>>>,
+    mirror_project_locks: Arc<StdMutex<HashMap<(String, String), Arc<AsyncMutex<()>>>>>,
     project_activity: ProjectActivityTracker,
     idle_stop_minutes: Option<u64>,
     auto_close_delay: Duration,

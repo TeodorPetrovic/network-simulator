@@ -169,7 +169,7 @@ beforeEach(() => {
   vi.mocked(api.templates).mockResolvedValue([]);
   vi.mocked(api.computes).mockResolvedValue([]);
   vi.mocked(api.listSymbols).mockResolvedValue([]);
-  vi.mocked(api.defaultSymbols).mockResolvedValue({ default_symbol: ":/symbols/router.svg", symbols: { router: "router.svg", pc: "pc.svg", switch: "switch.svg", cloud: "cloud.svg" } });
+  vi.mocked(api.defaultSymbols).mockResolvedValue({ default_symbol: ":/symbols/router.svg", symbols: { router: "router.svg", pc: "computer.svg", switch: "switch.svg", cloud: "cloud.svg" } });
   vi.mocked(api.closeProject).mockResolvedValue(project);
   FakeWebSocket.last = null;
   vi.stubGlobal("WebSocket", FakeWebSocket);

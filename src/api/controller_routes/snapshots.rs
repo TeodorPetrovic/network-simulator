@@ -117,7 +117,37 @@ pub(super) async fn restore_snapshot(
     .fetch_optional(state.store.pool())
     .await?
     .ok_or_else(|| ApiError::not_found("Snapshot does not exist"))?;
-    let snapshot = decode_json(row.get("topology_json"))?;
+    let mut snapshot = decode_json(row.get("topology_json"))?;
+    // Match project import/duplication: only a super administrator may restore
+    // saved host-interface grants. Strip them before validation so a
+    // non-superadmin cannot resurrect a previously authorized grant.
+    if !crate::api::auth::caller_is_superadmin()
+        && let Some(items) = snapshot["objects"].as_array_mut()
+    {
+        for item in items {
+            if item["kind"].as_str() != Some("node") {
+                continue;
+            }
+            if let Some(value) = item["value"].as_object_mut() {
+                value.remove("allow_host_interfaces");
+            }
+        }
+    }
+    // Apply the same host-interface policy as live writes before touching any
+    // project rows or runtime files, so a violating restore is rejected whole.
+    if let Some(items) = snapshot["objects"].as_array() {
+        for item in items {
+            if item["kind"].as_str() != Some("node") {
+                continue;
+            }
+            let value = item["value"].clone();
+            // Remote Cloud/NAT nodes are skipped by the shared validation helper:
+            // their host validates its own interfaces.
+            state
+                .validate_host_interfaces(&value)
+                .map_err(ApiError::bad_request)?;
+        }
+    }
     let runtime_dirs: Vec<String> = snapshot["runtime_dirs"]
         .as_array()
         .map(|dirs| dirs.iter().filter_map(|d| d.as_str().map(str::to_owned)).collect())

@@ -6,9 +6,20 @@ pub(super) async fn list_symbols(
     let rows=sqlx::query("SELECT symbol_id,length(contents) AS size,updated_at FROM controller_symbols ORDER BY symbol_id").fetch_all(state.store.pool()).await?;
     Ok(Json(rows.into_iter().map(|r|json!({"symbol_id":r.get::<String,_>("symbol_id"),"filename":r.get::<String,_>("symbol_id"),"size":r.get::<i64,_>("size"),"builtin":false})).collect()))
 }
+
+/// Uploaded custom symbol IDs, matched exactly (including filename casing) on export.
+pub(super) async fn custom_symbol_ids(state: &AppState) -> Result<HashSet<String>, ApiError> {
+    let rows = sqlx::query("SELECT symbol_id FROM controller_symbols")
+        .fetch_all(state.store.pool())
+        .await?;
+    Ok(rows
+        .into_iter()
+        .map(|row| row.get::<String, _>("symbol_id"))
+        .collect())
+}
 pub(super) async fn default_symbols() -> Json<Value> {
     Json(
-        json!({"default_symbol":":/symbols/router.svg","symbols":{"router":"router.svg","switch":"switch.svg","cloud":"cloud.svg","pc":"pc.svg"}}),
+        json!({"default_symbol":":/symbols/router.svg","symbols":{"router":"router.svg","switch":"switch.svg","cloud":"cloud.svg","pc":"computer.svg"}}),
     )
 }
 pub(super) fn safe_symbol_id(id: &str) -> Result<String, ApiError> {

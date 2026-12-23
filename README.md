@@ -1,6 +1,6 @@
 # Rust network simulator
 
-This project is a Rust migration of a selected GNS3 server 3.1 `/v3` control surface, with a TanStack Start and TypeScript frontend. REA maps the supplied Web UI before implementing equivalent behavior; see [the reverse-engineering notes](docs/reverse-engineering.md).
+This project is a Rust migration of a selected GNS3 server 3.1 `/v3` control surface, with a TanStack Start and TypeScript frontend. REA maps the supplied Web UI before implementing equivalent behavior; see [the reverse-engineering notes](docs/reverse-engineering.md). See [GNS3 project import and export notes](docs/gns3-import-export.md) for what is carried, mapped, or intentionally dropped in `.gns3project` files.
 
 ## Current state
 

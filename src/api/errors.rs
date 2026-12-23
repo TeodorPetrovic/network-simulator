@@ -11,6 +11,10 @@ pub(super) struct ApiError {
     pub(super) status: StatusCode,
     pub(super) message: String,
     pub(super) code: String,
+    /// Set when a remote mutation was applied even though the controller could
+    /// not persist its confirmation, so callers must not compensate with stale
+    /// pre-mutation values.
+    pub(super) remote_applied: bool,
 }
 
 impl ApiError {
@@ -31,7 +35,14 @@ impl ApiError {
             status,
             message: message.into(),
             code: code.to_owned(),
+            remote_applied: false,
         }
+    }
+
+    pub(super) fn remote_applied_conflict(message: impl Into<String>) -> Self {
+        let mut error = Self::conflict(message);
+        error.remote_applied = true;
+        error
     }
 
     pub(super) fn bad_request(message: impl Into<String>) -> Self {

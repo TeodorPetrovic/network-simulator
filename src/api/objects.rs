@@ -135,10 +135,7 @@ async fn annotate_missing_images(state: &AppState, nodes: &mut [Value]) {
             continue;
         }
         let (keys, dir): (&[&str], &std::path::Path) = match node["node_type"].as_str() {
-            Some("qemu") => (
-                &["hda_disk_image", "hdb_disk_image", "hdc_disk_image", "hdd_disk_image", "cdrom_image", "bios_image", "kernel_image", "initrd"],
-                &qemu_dir,
-            ),
+            Some("qemu") => (crate::qemu::QEMU_IMAGE_FIELDS, &qemu_dir),
             Some("dynamips") => (&["image"], &dynamips_dir),
             _ => continue,
         };

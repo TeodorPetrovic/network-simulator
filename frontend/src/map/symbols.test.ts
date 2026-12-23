@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { defaultCanvasSymbolAsset, resolveCanvasSymbol } from "./symbols";
 
-const defaults = { router: "router.svg", switch: "switch.svg", cloud: "cloud.svg", pc: "pc.svg" };
+const defaults = { router: "router.svg", switch: "switch.svg", cloud: "cloud.svg", pc: "computer.svg" };
 
 describe("canvas node symbols", () => {
   it("uses custom symbols from the controller library when selected", () => {

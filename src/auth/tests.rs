@@ -16,7 +16,19 @@ async fn fixture() -> (TempDir, Router, SqlitePool) {
         .execute(&pool).await.unwrap();
     create_test_user(&pool, "admin", "correct-password", true).await;
     create_test_user(&pool, "alice", "correct-password", false).await;
-    let app = crate::api::router(AppState::new(store));
+    let net_root = directory.path().join("host-net");
+    std::fs::create_dir_all(net_root.join("lo")).unwrap();
+    let host_interface_validation = crate::builtin::HostInterfaceValidation::Fixed(
+        crate::builtin::HostInterfaceValidationInputs::new(
+            net_root,
+            std::collections::HashSet::new(),
+            std::collections::HashSet::new(),
+            "virbr0",
+        ),
+    );
+    let app = crate::api::router(
+        AppState::new(store).with_host_interface_validation(host_interface_validation),
+    );
     (directory, app, pool)
 }
 
@@ -209,7 +221,7 @@ async fn only_superadmin_may_allow_protected_host_interfaces() {
     let (status, project) = json_route(&app, "POST", "/v3/projects", &admin, json!({"name":"hosts"})).await;
     assert_eq!(status, StatusCode::CREATED);
     let path = format!("/v3/projects/{}/nodes", project["project_id"].as_str().unwrap());
-    let body = json!({"name":"c1","node_type":"cloud","ports_mapping":[],"allow_host_interfaces":["lo"]});
+    let body = json!({"name":"c1","node_type":"cloud","ports_mapping":[{"type":"udp","lport":4001,"rhost":"127.0.0.1","rport":4002}],"allow_host_interfaces":["lo"]});
     let (status, _) = json_route(&app, "POST", &path, &alice, body.clone()).await;
     assert_eq!(status, StatusCode::FORBIDDEN);
     let (status, _) = json_route(&app, "POST", &path, &admin, body).await;
