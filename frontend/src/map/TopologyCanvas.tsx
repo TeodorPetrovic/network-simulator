@@ -93,13 +93,36 @@ export function TopologyCanvas(props: CanvasProps) {
   const lastMoveRef = useRef<Map<string, { x: number; y: number }> | null>(null);
   const { spaceDownRef, onKeyDown, onKeyUp, onBlur } = useCanvasKeyboardShortcuts(props, lastMoveRef);
   const [dropActive, setDropActive] = useState(false);
+  const [surfaceSize, setSurfaceSize] = useState({ width: 0, height: 0 });
   const [selectionBox, setSelectionBox] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
+  useEffect(() => {
+    const element = surfaceRef.current;
+    if (!element) return;
+    const measure = () => {
+      const rect = element.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      setSurfaceSize((current) => current.width === rect.width && current.height === rect.height ? current : { width: rect.width, height: rect.height });
+    };
+    measure();
+    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(measure) : null;
+    observer?.observe(element);
+    window.addEventListener("resize", measure);
+    return () => { observer?.disconnect(); window.removeEventListener("resize", measure); };
+  }, []);
   const [drawingSizes, setDrawingSizes] = useState<Record<string, { width: number; height: number }>>({});
   const [drawingPositions, setDrawingPositions] = useState<Record<string, { x: number; y: number }>>({});
   const [labelPositions, setLabelPositions] = useState<Record<string, { x: number; y: number }>>({});
   const [linkLabelPositions, setLinkLabelPositions] = useState<Record<string, { x: number; y: number }>>({});
   const [cursorPoint, setCursorPoint] = useState<{ x: number; y: number } | null>(null);
   const view = { width: scene.width / props.zoom, height: scene.height / props.zoom, x: props.centerX - scene.width / props.zoom / 2, y: props.centerY - scene.height / props.zoom / 2 };
+  const renderedScale = surfaceSize.width > 0 && surfaceSize.height > 0
+    ? Math.min(surfaceSize.width / view.width, surfaceSize.height / view.height)
+    : props.zoom;
+  const nodeLabelFontSize = renderedScale > 0 ? Math.max(12, Math.min(48, 11 / renderedScale)) : 12;
+  const minimumHitSize = renderedScale > 0 ? 28 / renderedScale : 96;
+  const nodeHitWidth = Math.max(96, Math.min(200, minimumHitSize));
+  const nodeHitHeight = Math.max(104, Math.min(220, minimumHitSize));
+  const hitExtraY = (nodeHitHeight - 104) / 2;
   const nodeMap = useMemo(() => new Map(props.nodes.map((node) => [node.node_id, node])), [props.nodes]);
   const renderedDrawings = useMemo(() => props.drawings.flatMap((drawing) => {
     const markup = typeof drawing.svg === "string" ? sanitizeDrawingSvg(drawing.svg) : "";
@@ -526,7 +549,7 @@ export function TopologyCanvas(props: CanvasProps) {
           aria-label={`Node ${node.name}`}
           tabIndex={0}
         >
-          <rect className="fill-transparent [pointer-events:all]" x="-48" y="-36" width="96" height="104" pointerEvents="all" />
+          <rect className="fill-transparent [pointer-events:all]" x={-nodeHitWidth / 2} y={-36 - hitExtraY} width={nodeHitWidth} height={nodeHitHeight} pointerEvents="all" />
           {selected && <rect className="fill-primary/10 stroke-primary stroke-2" x="-48" y="-36" width="96" height="101" rx="6" />}
           {symbol.kind === "custom" ? <AuthenticatedSymbolImage symbolId={symbol.symbolId} fallback={null} /> : <>
             <Icon className="stroke-foreground" x={-24} y={-24} width={48} height={48} strokeWidth={1.5} />
@@ -534,7 +557,7 @@ export function TopologyCanvas(props: CanvasProps) {
           </>}
           <circle className={node.status === "started" ? "fill-success" : suspended ? "fill-warning" : "fill-muted-foreground"} cx="22" cy="-21" r="4" />
           {(node.locked || props.projectLocked) && <text className="fill-muted-foreground text-xs" x="-22" y="-17" aria-label="Locked">🔒</text>}
-          <text className="fill-foreground text-xs [text-anchor:middle] [paint-order:stroke] [stroke:var(--background)] [stroke-width:4px]" data-node-label="true" style={svgTextStyle(label.style)} transform={Number(label.rotation) ? `rotate(${Number(label.rotation)}, ${labelPosition.x}, ${labelPosition.y})` : undefined} x={labelPosition.x} y={labelPosition.y} onPointerDown={(event) => startLabelMove(event, node)} onClick={(event) => event.stopPropagation()}>{String(label.text ?? node.name)}</text>
+          <text className="fill-foreground text-xs [text-anchor:middle] [paint-order:stroke] [stroke:var(--background)] [stroke-width:4px]" data-node-label="true" style={{ ...svgTextStyle(label.style), fontSize: nodeLabelFontSize }} transform={Number(label.rotation) ? `rotate(${Number(label.rotation)}, ${labelPosition.x}, ${labelPosition.y})` : undefined} x={labelPosition.x} y={labelPosition.y} onPointerDown={(event) => startLabelMove(event, node)} onClick={(event) => event.stopPropagation()}>{String(label.text ?? node.name)}</text>
         </g>;
         })}
       {drawingLayer(true)}
