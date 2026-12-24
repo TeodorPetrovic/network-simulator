@@ -22,3 +22,18 @@ export function spreadOverlappingNodes(nodes: Node[]) {
   });
 }
 
+
+export type WorkspaceView = { zoom: number; centerX: number; centerY: number };
+
+/** Fit every node into the scene, keeping margins for symbols and labels. */
+export function fitTopologyView(nodes: Node[], scene: { width: number; height: number }, maxZoom: number): WorkspaceView {
+  if (!nodes.length) return { zoom: 1, centerX: 0, centerY: 0 };
+  const xValues = nodes.map((node) => Number(node.x ?? 0));
+  const yValues = nodes.map((node) => Number(node.y ?? 0));
+  const minX = Math.min(...xValues);
+  const maxX = Math.max(...xValues);
+  const minY = Math.min(...yValues);
+  const maxY = Math.max(...yValues);
+  const zoom = Math.max(0.1, Math.min(maxZoom, Math.min(scene.width / (maxX - minX + 244), scene.height / (maxY - minY + 166))));
+  return { zoom, centerX: (minX + maxX) / 2, centerY: (minY + maxY) / 2 };
+}
