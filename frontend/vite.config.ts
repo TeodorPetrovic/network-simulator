@@ -26,6 +26,11 @@ export default defineConfig({
     },
   },
   test: {
+    // jsdom setup dominates this suite: keep one environment per worker instead of
+    // rebuilding it for every file, and leave CPU headroom so the heavy React tests
+    // do not hit Vitest's 5-second timeout when files run together.
+    pool: "vmThreads",
+    maxWorkers: "50%",
     environment: "jsdom",
     setupFiles: ["./src/testSetup.ts"],
     restoreMocks: true,

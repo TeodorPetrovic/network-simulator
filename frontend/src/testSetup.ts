@@ -1,5 +1,15 @@
 import "@testing-library/jest-dom/vitest";
 import { configure } from "@testing-library/react";
+// @ts-expect-error Node types are intentionally excluded from the browser tsconfig.
+import { ReadableStream as NodeReadableStream } from "node:stream/web";
+
+// vmThreads runs test files in a VM context that does not expose Node's web stream globals.
+if (typeof globalThis.ReadableStream === "undefined") {
+  Object.defineProperty(globalThis, "ReadableStream", {
+    configurable: true,
+    value: NodeReadableStream,
+  });
+}
 
 configure({ asyncUtilTimeout: 10_000 });
 
