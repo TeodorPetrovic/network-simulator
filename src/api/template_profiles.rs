@@ -84,6 +84,14 @@ pub(super) fn validate_template_profile_patch(
                     })?;
                 validated.insert(key.clone(), json!(path));
             }
+            "image" if kind == "docker" => {
+                let image = value
+                    .as_str()
+                    .ok_or_else(|| ApiError::bad_request("Docker image is required"))?;
+                crate::runtime::check_docker_image_reference(image)
+                    .map_err(ApiError::bad_request)?;
+                validated.insert(key.clone(), json!(image));
+            }
             "adapters" => {
                 let adapters = value
                     .as_u64()

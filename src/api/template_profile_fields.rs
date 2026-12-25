@@ -41,6 +41,7 @@ pub(super) fn template_profile_fields(kind: &str) -> Result<&'static [&'static s
         ],
         "docker" => &[
             "name",
+            "image",
             "adapters",
             "memory",
             "cpus",

@@ -51,6 +51,16 @@ fn check_template_extra_hosts(template: &Value) -> Result<(), ApiError> {
     }
 }
 
+fn check_template_docker_image(template: &Value) -> Result<(), ApiError> {
+    if template["template_type"].as_str() != Some("docker") {
+        return Ok(());
+    }
+    let image = template["image"]
+        .as_str()
+        .ok_or_else(|| ApiError::bad_request("Docker image is required"))?;
+    crate::runtime::check_docker_image_reference(image).map_err(ApiError::bad_request)
+}
+
 pub(super) async fn create_template(
     State(state): State<AppState>,
     Json(mut template): Json<Value>,
@@ -66,6 +76,7 @@ pub(super) async fn create_template(
     obj.entry("compute_id").or_insert(json!("local"));
     obj.entry("builtin").or_insert(json!(false));
     check_template_extra_hosts(&template)?;
+    check_template_docker_image(&template)?;
     sqlx::query("INSERT INTO controller_templates (template_id, template_json) VALUES (?, ?)")
         .bind(&template_id)
         .bind(serde_json::to_string(&template).map_err(internal_json_error)?)
@@ -132,6 +143,7 @@ pub(super) async fn update_template(
     if patch.contains_key("extra_hosts") {
         check_template_extra_hosts(&template)?;
     }
+    check_template_docker_image(&template)?;
     let serialized = serde_json::to_string(&template).map_err(internal_json_error)?;
     sqlx::query("UPDATE controller_templates SET template_json = ?, updated_at = CURRENT_TIMESTAMP WHERE template_id = ?")
         .bind(serialized)
@@ -182,6 +194,7 @@ pub(super) async fn duplicate_template(
     duplicate["name"] = json!(format!("{name} copy"));
     duplicate["builtin"] = json!(false);
     duplicate.as_object_mut().unwrap().remove("image_missing");
+    check_template_docker_image(&duplicate)?;
     sqlx::query("INSERT INTO controller_templates (template_id, template_json) VALUES (?, ?)")
         .bind(&id)
         .bind(serde_json::to_string(&duplicate).map_err(internal_json_error)?)

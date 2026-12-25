@@ -92,7 +92,9 @@ export function templateDescription(template: RuntimeTemplate) {
               : template.template_type === "nat"
                 ? "Host NAT network · libvirt virbr0"
                 : "Lightweight virtual PC";
-  return "image_missing" in template && template.image_missing
+  const imageMissing = ("image_missing" in template && template.image_missing === true)
+    || (template.template_type === "docker" && !("image" in template && typeof template.image === "string" && template.image.trim()));
+  return imageMissing
     ? `Image missing · ${description}`
     : description;
 }

@@ -43,6 +43,7 @@ test("Preferences creates templates for each supported runtime and exposes its f
     await page.getByRole("button", { name: "Add template" }).click();
     const dialog = page.getByRole("dialog", { name: "Create template" });
     await dialog.getByLabel("Template name").fill(`E2E ${runtime}`);
+    if (runtime === "Docker") await dialog.getByLabel("Image name").fill("alpine:latest");
     if (runtime === "Cloud") await dialog.getByRole("tab", { name: "Ethernet interfaces" }).click();
     if (runtime === "Ethernet switch") await dialog.getByRole("tab", { name: "Ports" }).click();
     if (runtime === "IOU") await dialog.getByRole("tab", { name: "Memory" }).click();
@@ -88,6 +89,7 @@ test("template configure, duplicate and delete flow use REST", async (t) => {
   await page.getByRole("button", { name: "Add template" }).click();
   const create = page.getByRole("dialog", { name: "Create template" });
   await create.getByLabel("Template name").fill("Docker E2E Original");
+  await create.getByLabel("Image name").fill("alpine:latest");
   await create.getByRole("button", { name: "Create template" }).click();
   await waitFor(async () => (await server.api("GET", "/templates")).json.find((x) => x.name === "Docker E2E Original"), { label: "create Docker template" });
   const seeded = (await server.api("GET", "/templates")).json.find((x) => x.name === "Docker E2E Original");
