@@ -4,6 +4,7 @@ export type DockerTemplate = {
   template_type: "docker";
   image: string;
   image_digest: string;
+  image_missing?: boolean;
   start_command?: string;
   environment?: string;
   extra_hosts?: string;

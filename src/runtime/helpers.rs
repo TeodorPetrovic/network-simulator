@@ -458,6 +458,13 @@ pub(crate) fn valid_mac_address(value: &str) -> bool {
             .all(|octet| octet.len() == 2 && octet.bytes().all(|byte| byte.is_ascii_hexdigit()))
 }
 
+pub(crate) fn check_docker_image_reference(image: &str) -> Result<(), String> {
+    if image.trim().is_empty() {
+        return Err("Docker image is required".to_owned());
+    }
+    validate_docker_image_reference(image).map_err(|error| error.message().to_owned())
+}
+
 pub(super) fn validate_docker_image_reference(image: &str) -> Result<(), RuntimeError> {
     if image.trim().is_empty()
         || image.starts_with('-')

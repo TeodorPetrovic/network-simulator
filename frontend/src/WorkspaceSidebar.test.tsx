@@ -31,4 +31,18 @@ describe("templateDescription", () => {
     } as RuntimeTemplate;
     expect(templateDescription(missing)).toContain("Image missing");
   });
+
+  it("shows when a Docker template has no image configured", () => {
+    const missing = {
+      template_id: "docker",
+      name: "Broken Docker",
+      template_type: "docker",
+      image: "   ",
+      image_digest: "",
+      adapters: 1,
+      memory: 0,
+      cpus: 0,
+    } as RuntimeTemplate;
+    expect(templateDescription(missing)).toContain("Image missing");
+  });
 });

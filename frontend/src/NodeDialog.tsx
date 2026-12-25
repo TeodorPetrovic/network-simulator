@@ -18,7 +18,8 @@ type NodeDialogProps = {
 
 export function NodeDialog({ open, onOpenChange, onSubmit, nodeName, setNodeName, templates, templateId, setTemplateId, setNodeCommand, setNodeStartupScript, setNodeStartupConfig, setNodeIdlePc, nodeCommand, nodeStartupScript, nodeStartupConfig, nodeIdlePc, runtimeInfo, loadingTemplates, creatingNode, uploadingImage, uploadingQemuImage, onImportImage, onImportQemuImage }: NodeDialogProps) {
   const selectedNodeTemplate = templates.find((item) => item.template_id === templateId);
-  return <SettingsDialog open={open} onOpenChange={onOpenChange} title="Add a node" description="Choose a template and set up the device before adding it to your project." onSubmit={onSubmit} saving={creatingNode} saveDisabled={!nodeName.trim() || !templateId || loadingTemplates || uploadingImage || uploadingQemuImage} saveLabel="Create node" tabs={[
+  const selectedMissingDockerImage = selectedNodeTemplate?.template_type === "docker" && !(typeof selectedNodeTemplate.image === "string" && selectedNodeTemplate.image.trim());
+  return <SettingsDialog open={open} onOpenChange={onOpenChange} title="Add a node" description="Choose a template and set up the device before adding it to your project." onSubmit={onSubmit} saving={creatingNode} saveDisabled={!nodeName.trim() || !templateId || loadingTemplates || uploadingImage || uploadingQemuImage || selectedMissingDockerImage} saveLabel="Create node" tabs={[
     { id: "device", label: "Device", content: <>
       <SettingsSection title="Device and template">
             <div className="grid gap-2"><Label htmlFor="node-name">Node name</Label><Input id="node-name" autoFocus placeholder="e.g. Core router" value={nodeName} onChange={(event) => setNodeName(event.target.value)} /></div>
@@ -33,7 +34,7 @@ export function NodeDialog({ open, onOpenChange, onSubmit, nodeName, setNodeName
                   setNodeIdlePc(selected?.template_type === "dynamips" ? selected.idlepc : "");
                 }}>
                   <SelectTrigger id="node-template"><SelectValue placeholder="Select a device template" /></SelectTrigger>
-                  <SelectContent position="popper" align="start">{templates.map((template) => <SelectItem key={template.template_id} value={template.template_id}>{template.template_type === "dynamips" ? "Dynamips / Cisco IOS · " : template.template_type === "qemu" ? "QEMU · " : template.template_type === "vpcs" ? "VPCS · " : template.template_type === "docker" ? "Docker · " : `${template.template_type.replaceAll("_", " ")} · `}{template.name}</SelectItem>)}</SelectContent>
+                  <SelectContent position="popper" align="start">{templates.map((template) => <SelectItem key={template.template_id} value={template.template_id}>{template.template_type === "dynamips" ? "Dynamips / Cisco IOS · " : template.template_type === "qemu" ? "QEMU · " : template.template_type === "vpcs" ? "VPCS · " : template.template_type === "docker" ? "Docker · " : `${template.template_type.replaceAll("_", " ")} · `}{template.name}{template.template_type === "docker" && !(typeof template.image === "string" && template.image.trim()) ? " (missing image)" : ""}</SelectItem>)}</SelectContent>
                 </Select>
               ) : <Card className="p-3 text-sm text-muted-foreground" role="status">{runtimeInfo?.docker.available || runtimeInfo?.qemu.available || runtimeInfo?.vpcs.available || runtimeInfo?.dynamips.available ? <>No local templates yet. Pull a Docker image, add a QEMU disk under <code>{runtimeInfo.qemu.image_directory || "images/qemu"}</code>, install VPCS, or import a Cisco IOS image below.</> : <>Docker Engine, QEMU, VPCS, and Dynamips are unavailable. Check the controller service account's runtime access.</>}</Card>}
             </div>
