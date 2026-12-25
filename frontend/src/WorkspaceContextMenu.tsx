@@ -18,6 +18,7 @@ type Props = {
   toggleLinkSuspend: (link: Link) => void; setDrawingEditTool: (tool: DrawingTool | null) => void; setDrawingEditValues: (values: { width: number; height: number; stroke: string; fill: string; strokeWidth: number; text: string; imageDataUrl?: string } | null) => void;
   onOpenCaptureViewer?: (link: Link, newTab?: boolean) => void;
   onExportNodeConfig?: (node: Node) => void;
+  onEditNodeName?: (node: Node) => void;
   onOpenWebWireshark?: (link: Link, newTab?: boolean) => void;
   onRestartWebWireshark?: (link: Link) => void;
   onStopCapture?: (link: Link) => void;
@@ -35,7 +36,7 @@ function canShowNodeLifecycle(node: Node, action: LifecycleAction) {
   return canApplyLifecycle(node, action);
 }
 
-export function WorkspaceContextMenu({ workspace: props, selectedNode, selectedLink, selectedDrawing, selectedNodeIds = [], projectLocked = false, arrangeSelection = () => {}, setConfigureNode, setConfigNode, setSymbolNode, toggleNodeIsolation, toggleNodeLock, setLinkPropertiesOpen, toggleLinkSuspend, setDrawingEditTool, setDrawingEditValues, valuesFromDrawing, setDrawingEditOpen, changeDrawingOrder, removeDrawing, onExportNodeConfig, onOpenCaptureViewer, onOpenWebWireshark, onRestartWebWireshark, onStopCapture, onResetLink }: Props) {
+export function WorkspaceContextMenu({ workspace: props, selectedNode, selectedLink, selectedDrawing, selectedNodeIds = [], projectLocked = false, arrangeSelection = () => {}, setConfigureNode, setConfigNode, setSymbolNode, toggleNodeIsolation, toggleNodeLock, setLinkPropertiesOpen, toggleLinkSuspend, setDrawingEditTool, setDrawingEditValues, valuesFromDrawing, setDrawingEditOpen, changeDrawingOrder, removeDrawing, onExportNodeConfig, onEditNodeName, onOpenCaptureViewer, onOpenWebWireshark, onRestartWebWireshark, onStopCapture, onResetLink }: Props) {
   const arrangeableCount = (props.topology.nodes ?? []).filter((node) => selectedNodeIds.includes(node.node_id) && !node.locked).length;
   const canArrange = !projectLocked && arrangeableCount >= 2;
   if (props.connecting && selectedNode) {
@@ -71,7 +72,7 @@ export function WorkspaceContextMenu({ workspace: props, selectedNode, selectedL
                     <ContextMenuItem disabled={!canArrange || arrangeableCount < 3} onSelect={() => arrangeSelection("distribute-vertical")}><AlignVerticalDistributeCenter />Distribute vertically</ContextMenuItem>
                   </ContextMenuSubContent>
                 </ContextMenuSub>
-                <ContextMenuItem onSelect={() => { document.querySelector<HTMLButtonElement>("[data-tab=topology]")?.click(); window.setTimeout(() => document.querySelector<HTMLInputElement>("[data-rename-node]")?.focus(), 0); }}><Pencil />Edit device name</ContextMenuItem>
+                <ContextMenuItem onSelect={() => onEditNodeName?.(selectedNode)}><Pencil />Edit device name</ContextMenuItem>
                 {["qemu", "docker", "vpcs", "dynamips", "iou", "ethernet_switch", "ethernet_hub", "hub", "cloud", "nat"].includes(selectedNode.node_type ?? "") && <ContextMenuItem onSelect={() => setConfigureNode(selectedNode)}><Settings2 />Configure device</ContextMenuItem>}
                 {canEditNodeConfig(selectedNode) && <ContextMenuItem onSelect={() => setConfigNode(selectedNode)}><FileText />Edit config</ContextMenuItem>}
                 {selectedNode.node_type === "qemu" && <ContextMenuItem disabled={selectedNode.status !== "started"} onSelect={() => onExportNodeConfig?.(selectedNode)}><FileText />Export config…</ContextMenuItem>}

@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Node } from "./api";
 import type { SimulatorWorkspaceProps } from "./SimulatorWorkspace";
@@ -49,5 +49,15 @@ describe("Startup config actions", () => {
   it("offers config actions for Docker nodes", () => {
     showFor("stopped", "docker");
     expect(screen.getByText("Edit config")).toBeInTheDocument();
+  });
+});
+
+describe("Edit device name", () => {
+  it("requests renaming the selected node instead of looking for a dock tab", () => {
+    const node: Node = { node_id: "node-1", name: "SW1", node_type: "ethernet_switch", status: "stopped" };
+    const onEditNodeName = vi.fn();
+    render(<ContextMenu open><WorkspaceContextMenu {...commonProps(node)} onEditNodeName={onEditNodeName} /></ContextMenu>);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Edit device name" }));
+    expect(onEditNodeName).toHaveBeenCalledWith(node);
   });
 });

@@ -176,6 +176,36 @@ test("Node menu lifecycle, console, and delete controls follow selection", async
   await finish(ui);
 });
 
+test("Edit device name works from the context menu with the dock closed and via keyboard", async (t) => {
+  const { server, page, ui, pid } = await workspace(t, { nodes: [{ type: "ethernet_switch", name: "RenameSW" }] });
+  await page.getByRole("button", { name: "Close Topology Summary" }).click();
+  const node = page.locator('[aria-label="Node RenameSW"]');
+  await node.waitFor();
+  await node.click({ button: "right" });
+  const item = page.getByRole("menuitem", { name: "Edit device name", exact: true });
+  await item.waitFor();
+  await item.focus();
+  await page.keyboard.press("Enter");
+  const input = page.locator("[data-rename-node]");
+  await input.waitFor();
+  await waitFor(async () => await input.evaluate((element) => document.activeElement === element), { label: "rename field focused" });
+  await input.fill("CancelledName");
+  await input.press("Escape");
+  await input.waitFor({ state: "detached" });
+  assert.equal((await server.api("GET", `/projects/${pid}/nodes`)).json[0]?.name, "RenameSW");
+  assert.equal(await page.locator('[aria-label="Node CancelledName"]').count(), 0);
+
+  await node.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Edit device name", exact: true }).click();
+  const reopened = page.locator("[data-rename-node]");
+  await reopened.waitFor();
+  await reopened.fill("SavedSW");
+  await reopened.press("Enter");
+  await waitFor(async () => (await server.api("GET", `/projects/${pid}/nodes`)).json[0]?.name === "SavedSW", { label: "saved device name" });
+  await page.locator('[aria-label="Node SavedSW"]').waitFor();
+  await finish(ui);
+});
+
 test("Annotate menu tools enter drawing mode and expose conditional drawing actions", async (t) => {
   const { page, ui } = await workspace(t);
   for (const [label, tool] of [["Add a note / text", "text"], ["Add image", "image"], ["Rectangle", "rectangle"], ["Ellipse", "ellipse"], ["Line", "line"]]) {
