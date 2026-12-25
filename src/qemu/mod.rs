@@ -260,14 +260,15 @@ impl QemuRuntime {
         }
     }
 
-    pub async fn info(&self) -> QemuRuntimeInfo {
-        let images = self.image_files().unwrap_or_default();
-        let image_directory = self
-            .image_dir
+    pub fn image_directory(&self) -> PathBuf {
+        self.image_dir
             .canonicalize()
             .unwrap_or_else(|_| self.image_dir.clone())
-            .display()
-            .to_string();
+    }
+
+    pub async fn info(&self) -> QemuRuntimeInfo {
+        let images = self.image_files().unwrap_or_default();
+        let image_directory = self.image_directory().display().to_string();
         let qemu_img_available = self
             .command(&self.qemu_img, ["--version"], COMMAND_TIMEOUT)
             .await

@@ -1,6 +1,7 @@
 use super::*;
 
 impl MarketplaceCatalog {
+    #[cfg(test)]
     pub fn templates(&self, base_templates: Vec<Value>) -> Vec<Value> {
         let records = match self.imported_appliances() {
             Ok(records) => records,
@@ -9,6 +10,14 @@ impl MarketplaceCatalog {
                 return Vec::new();
             }
         };
+        self.templates_from_records(&records, &base_templates)
+    }
+
+    pub fn templates_from_records(
+        &self,
+        records: &[ApplianceRecord],
+        base_templates: &[Value],
+    ) -> Vec<Value> {
         let mut result = Vec::new();
         for record in records {
             let path = self.appliance_dir.join(&record.file_name);
@@ -26,9 +35,9 @@ impl MarketplaceCatalog {
                 }
             };
             result.extend(appliance_runtime_templates(
-                &record,
+                record,
                 &appliance,
-                &base_templates,
+                base_templates,
                 &bindings,
             ));
         }

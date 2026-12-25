@@ -171,6 +171,12 @@ impl DynamipsRuntime {
         }
     }
 
+    pub fn image_directory(&self) -> PathBuf {
+        self.image_dir
+            .canonicalize()
+            .unwrap_or_else(|_| self.image_dir.clone())
+    }
+
     pub async fn info(&self) -> DynamipsRuntimeInfo {
         let detected_version = self.detected_version().await;
         let (version, error) = match detected_version {
@@ -185,12 +191,7 @@ impl DynamipsRuntime {
             .filter(|_| error.is_none())
             .and_then(dynamips_version_warning);
         let images = self.image_files().unwrap_or_default();
-        let image_directory = self
-            .image_dir
-            .canonicalize()
-            .unwrap_or_else(|_| self.image_dir.clone())
-            .display()
-            .to_string();
+        let image_directory = self.image_directory().display().to_string();
         DynamipsRuntimeInfo {
             available: error.is_none(),
             version,

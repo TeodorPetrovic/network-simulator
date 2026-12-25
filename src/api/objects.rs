@@ -29,7 +29,16 @@ pub(super) async fn refresh_node_statuses(
     if nodes.is_empty() {
         return nodes;
     }
-    let statuses = state.runtime.project_node_states(project_id).await.ok();
+    let has_docker = nodes.iter().any(|node| {
+        remote_compute::is_remote(node).is_none()
+            && node.get("node_type").and_then(Value::as_str) == Some("docker")
+            && node.get("container_id").is_some()
+    });
+    let statuses = if has_docker {
+        state.runtime.project_node_states(project_id).await.ok()
+    } else {
+        None
+    };
     let mut qemu_queries = Vec::new();
     let mut dynamips_queries = Vec::new();
     for (index, node) in nodes.iter_mut().enumerate() {
@@ -128,8 +137,8 @@ pub(super) async fn refresh_node_statuses(
 /// Flags nodes whose disk/IOS images are gone so the project still opens (degraded) and the UI
 /// can show which node cannot start until the image is restored (GNS3 3.1 behaviour).
 async fn annotate_missing_images(state: &AppState, nodes: &mut [Value]) {
-    let qemu_dir = std::path::PathBuf::from(state.qemu.info().await.image_directory);
-    let dynamips_dir = std::path::PathBuf::from(state.dynamips.info().await.image_directory);
+    let qemu_dir = state.qemu.image_directory();
+    let dynamips_dir = state.dynamips.image_directory();
     for node in nodes.iter_mut() {
         if remote_compute::is_remote(node).is_some() {
             continue;

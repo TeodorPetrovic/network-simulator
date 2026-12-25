@@ -473,3 +473,81 @@ async fn iou_license_settings_store_the_iourc_content_and_license_check_flag() {
     let (_, stored) = request(&app, Method::GET, "/v3/iou_license".into(), None).await;
     assert_eq!(stored, updated);
 }
+
+#[tokio::test]
+async fn templates_listing_only_scans_runtime_images_when_imported_appliances_need_them() {
+    let (app, directory) = test_router().await;
+    let docker_log = directory.path().join("docker-arguments.log");
+    let image_scans = || {
+        std::fs::read_to_string(&docker_log)
+            .unwrap_or_default()
+            .lines()
+            .filter(|line| line.starts_with("image ls"))
+            .count()
+    };
+
+    let (status, _) = request(&app, Method::GET, "/v3/templates".into(), None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(image_scans(), 0, "listing templates without imported appliances should not scan Docker images");
+
+    let appliances = directory.path().join("appliances");
+    std::fs::create_dir_all(&appliances).unwrap();
+    std::fs::write(
+        appliances.join("counted-appliance.gns3a"),
+        serde_json::to_vec(&serde_json::json!({
+            "appliance_id": "38aa3135-f169-4131-9b64-73605787b5ef",
+            "name": "Counted appliance",
+            "category": "guest",
+            "registry_version": 4,
+            "docker": {"image": "alpine:latest"}
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+
+    let (status, templates) = request(&app, Method::GET, "/v3/templates".into(), None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(templates.as_array().is_some_and(|items| !items.is_empty()));
+    assert_eq!(
+        image_scans(),
+        1,
+        "one template request should scan Docker images once when imported appliances need bindings"
+    );
+}
+
+#[tokio::test]
+async fn topology_status_refresh_skips_docker_scan_for_projects_without_docker_nodes() {
+    let (app, directory) = test_router().await;
+    let (_, project) = request(
+        &app,
+        Method::POST,
+        "/v3/projects".into(),
+        Some(serde_json::json!({ "name": "No Docker lab" })),
+    )
+    .await;
+    let project_id = project["project_id"].as_str().unwrap();
+    let (status, _) = request(
+        &app,
+        Method::POST,
+        format!("/v3/projects/{project_id}/nodes"),
+        Some(serde_json::json!({ "name": "SW1", "node_type": "ethernet_switch" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    let (status, snapshot) = request(
+        &app,
+        Method::GET,
+        format!("/v3/projects/{project_id}/topology"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(snapshot["nodes"].as_array().unwrap().len(), 1);
+    let docker_log = std::fs::read_to_string(directory.path().join("docker-arguments.log"))
+        .unwrap_or_default();
+    assert!(
+        !docker_log.lines().any(|line| line.starts_with("ps ")),
+        "topology status refresh should not query Docker when the project has no Docker nodes"
+    );
+}

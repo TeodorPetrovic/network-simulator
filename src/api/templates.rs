@@ -1,11 +1,17 @@
 use super::*;
 
 pub(super) async fn available_templates(state: &AppState) -> Result<Vec<Value>, ApiError> {
+    assemble_available_templates(state, false).await
+}
+
+async fn assemble_available_templates(
+    state: &AppState,
+    image_runtimes_only: bool,
+) -> Result<Vec<Value>, ApiError> {
     // Discovered runtime images are only inputs to appliances, never palette entries;
     // the palette is the built-in nodes plus imported/custom appliances.
-    let base = base_runtime_templates(state).await;
     let mut templates = BuiltinRuntime::templates();
-    let marketplace_templates = state.marketplace.templates(base);
+    let marketplace_templates = marketplace_templates(state, image_runtimes_only).await;
     let saved = sqlx::query("SELECT template_json FROM controller_templates")
         .fetch_all(state.store.pool())
         .await?;
@@ -42,6 +48,44 @@ pub(super) async fn available_templates(state: &AppState) -> Result<Vec<Value>, 
     Ok(templates)
 }
 
+/// Runtime inventory probes (Docker image listing, runtime version checks) are only
+/// needed to bind local images to imported marketplace appliances. Skip them when
+/// there are no imported appliances, and skip unrelated runtimes when syncing image
+/// files (which only compares QEMU/Dynamips image paths).
+async fn marketplace_templates(state: &AppState, image_runtimes_only: bool) -> Vec<Value> {
+    let records = match state.marketplace.imported_appliances() {
+        Ok(records) => records,
+        Err(error) => {
+            tracing::warn!(%error, "could not load imported GNS3 appliances");
+            return Vec::new();
+        }
+    };
+    if records.is_empty() {
+        return Vec::new();
+    }
+    let base = if image_runtimes_only {
+        image_runtime_templates(state).await
+    } else {
+        base_runtime_templates(state).await
+    };
+    state.marketplace.templates_from_records(&records, &base)
+}
+
+async fn image_runtime_templates(state: &AppState) -> Vec<Value> {
+    let mut templates = Vec::new();
+    match state.qemu.templates().await {
+        Ok(available) => templates.extend(available),
+        Err(error) => tracing::debug!(error = %error.message(), "QEMU templates are unavailable"),
+    }
+    match state.dynamips.templates().await {
+        Ok(available) => templates.extend(available),
+        Err(error) => {
+            tracing::debug!(error = %error.message(), "Dynamips templates are unavailable")
+        }
+    }
+    templates
+}
+
 pub(crate) fn same_image_reference(left: &Value, right: &Value) -> bool {
     let key = match left["template_type"].as_str() {
         Some("qemu") => "hda_disk_image",
@@ -74,10 +118,10 @@ pub(super) async fn sync_templates_from_images(state: &AppState) -> Result<(), A
     use std::path::Path;
 
     let dirs = [
-        ("qemu", state.qemu.info().await.image_directory),
-        ("ios", state.dynamips.info().await.image_directory),
+        ("qemu", state.qemu.image_directory().display().to_string()),
+        ("ios", state.dynamips.image_directory().display().to_string()),
     ];
-    let mut existing = available_templates(state).await?;
+    let mut existing = assemble_available_templates(state, true).await?;
     let stored = sqlx::query("SELECT template_json FROM controller_templates")
         .fetch_all(state.store.pool())
         .await?;
