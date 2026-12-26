@@ -34,6 +34,7 @@ impl super::AppState {
             vpcs: VpcsRuntime::new(),
             dynamips: DynamipsRuntime::new(),
             builtin: BuiltinRuntime::default(),
+            host_interface_validation: HostInterfaceValidation::default(),
             ubridge: UbridgeRuntime::new(),
             marketplace: MarketplaceCatalog::new(),
             bind_address: std::env::var("NETWORK_SIMULATOR_BIND")
@@ -42,6 +43,9 @@ impl super::AppState {
                 .unwrap_or_else(|| SocketAddr::from(([127, 0, 0, 1], 3080))),
             started_at: Instant::now(),
             project_operation_locks: Arc::new(StdMutex::new(HashMap::new())),
+            project_deletion_locks: Arc::new(StdMutex::new(HashMap::new())),
+            node_operation_locks: Arc::new(StdMutex::new(HashMap::new())),
+            mirror_project_locks: Arc::new(StdMutex::new(HashMap::new())),
             project_activity: ProjectActivityTracker::default(),
             idle_stop_minutes: configured_idle_stop_minutes(),
             auto_close_delay: configured_auto_close_delay(),
@@ -87,11 +91,15 @@ impl super::AppState {
             vpcs,
             dynamips,
             builtin: BuiltinRuntime::default(),
+            host_interface_validation: HostInterfaceValidation::default(),
             ubridge,
             marketplace,
             bind_address: SocketAddr::from(([127, 0, 0, 1], 3080)),
             started_at: Instant::now(),
             project_operation_locks: Arc::new(StdMutex::new(HashMap::new())),
+            project_deletion_locks: Arc::new(StdMutex::new(HashMap::new())),
+            node_operation_locks: Arc::new(StdMutex::new(HashMap::new())),
+            mirror_project_locks: Arc::new(StdMutex::new(HashMap::new())),
             project_activity: ProjectActivityTracker::default(),
             idle_stop_minutes: configured_idle_stop_minutes(),
             auto_close_delay: configured_auto_close_delay(),
@@ -103,6 +111,26 @@ impl super::AppState {
     pub fn with_bind_address(mut self, bind_address: SocketAddr) -> Self {
         self.bind_address = bind_address;
         self
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_host_interface_validation(
+        mut self,
+        host_interface_validation: HostInterfaceValidation,
+    ) -> Self {
+        self.host_interface_validation = host_interface_validation;
+        self
+    }
+
+    pub(super) fn validate_host_interfaces(&self, node: &Value) -> Result<(), String> {
+        // A remote Cloud/NAT node maps interfaces on its own host; that host's
+        // create/update routes validate existence and protection against its own
+        // policy. Applying controller-host facts here rejects valid remote-only
+        // interfaces and can enforce the wrong machine's protected set.
+        if super::remote_compute::is_remote(node).is_some() {
+            return Ok(());
+        }
+        self.host_interface_validation.validate(node)
     }
 
     pub(super) async fn auto_close_after_disconnect(&self, project_id: &str) {
@@ -137,6 +165,52 @@ impl super::AppState {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .entry(project_id.to_owned())
+            .or_insert_with(|| Arc::new(AsyncMutex::new(())))
+            .clone();
+        lock.lock_owned().await
+    }
+
+    pub(super) async fn lock_project_deletions(&self, project_id: &str) -> OwnedMutexGuard<()> {
+        let lock = self
+            .project_deletion_locks
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .entry(project_id.to_owned())
+            .or_insert_with(|| Arc::new(AsyncMutex::new(())))
+            .clone();
+        lock.lock_owned().await
+    }
+
+    pub(super) async fn lock_node_operations(
+        &self,
+        project_id: &str,
+        node_id: &str,
+    ) -> OwnedMutexGuard<()> {
+        let lock = self
+            .node_operation_locks
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .entry((project_id.to_owned(), node_id.to_owned()))
+            .or_insert_with(|| Arc::new(AsyncMutex::new(())))
+            .clone();
+        lock.lock_owned().await
+    }
+
+    /// Serializes remote mirror-project creation, node creation and rollback
+    /// cleanup for one project and compute. A request that created a fresh
+    /// mirror project must not delete it while a sibling request is creating a
+    /// node in that same project, and a sibling must not create into a mirror
+    /// project that is about to be rolled back.
+    pub(super) async fn lock_mirror_project_operations(
+        &self,
+        project_id: &str,
+        compute_id: &str,
+    ) -> OwnedMutexGuard<()> {
+        let lock = self
+            .mirror_project_locks
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .entry((project_id.to_owned(), compute_id.to_owned()))
             .or_insert_with(|| Arc::new(AsyncMutex::new(())))
             .clone();
         lock.lock_owned().await

@@ -3,7 +3,13 @@ export type CanvasSymbol =
   | { kind: "default"; name: string }
   | { kind: "type" };
 
-export function defaultCanvasSymbolAsset(nodeType: string, symbolName: string) {
+function fileName(symbolId: string): string {
+  const clean = symbolId.trim().replace(/^:\/?symbols\//, "");
+  return clean.split(/[\\/]/).at(-1)?.toLocaleLowerCase() ?? "";
+}
+
+export function defaultCanvasSymbolAsset(nodeType: string, symbolName: string, storedSymbol?: unknown) {
+  if (fileName(typeof storedSymbol === "string" ? storedSymbol : "") === "computer.svg") return "computer.svg";
   if (symbolName === "router") return "router.svg";
   if (symbolName === "pc") return nodeType === "qemu" ? "qemu_guest.svg" : nodeType === "docker" ? "docker_guest.svg" : "vpcs_guest.svg";
   if (symbolName === "switch") return nodeType === "ethernet_hub" ? "hub.svg" : "ethernet_switch.svg";
@@ -21,11 +27,6 @@ const defaultByNodeType: Record<string, string> = {
   cloud: "cloud",
   nat: "cloud",
 };
-
-function fileName(symbolId: string): string {
-  const clean = symbolId.trim().replace(/^:\/?symbols\//, "");
-  return clean.split(/[\\/]/).at(-1)?.toLocaleLowerCase() ?? "";
-}
 
 export function resolveCanvasSymbol(
   nodeType: string,

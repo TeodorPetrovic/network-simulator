@@ -9,6 +9,8 @@ mod marketplace;
 mod qemu;
 mod runtime;
 mod storage;
+#[cfg(test)]
+mod test_support;
 mod ubridge;
 mod vpcs;
 mod wg;

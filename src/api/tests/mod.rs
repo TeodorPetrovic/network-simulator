@@ -15,6 +15,7 @@ use super::{
     safe_capture_file_name, suspend_node, validate_link_filters, validate_node_configuration_patch,
     vpcs_startup_script,
 };
+use crate::builtin::{HostInterfaceValidation, HostInterfaceValidationInputs};
 use crate::storage::Store;
 use crate::{
     dynamips::DynamipsRuntime, qemu::QemuRuntime, runtime::DockerRuntime, vpcs::VpcsRuntime,
@@ -44,6 +45,20 @@ async fn client_routes_fall_back_to_index_from_a_temporary_fixture() {
 
 async fn test_router() -> (axum::Router, TempDir) {
     test_router_with_vpcs(false).await
+}
+
+pub(super) fn test_host_interface_validation(directory: &TempDir) -> HostInterfaceValidation {
+    let net_root = directory.path().join("host-net");
+    for interface in ["lo", "eth-route0", "nat-default0"] {
+        std::fs::create_dir_all(net_root.join(interface))
+            .expect("create deterministic host interface fixture");
+    }
+    HostInterfaceValidation::Fixed(HostInterfaceValidationInputs::new(
+        net_root,
+        std::collections::HashSet::new(),
+        std::collections::HashSet::from(["eth-route0".to_owned()]),
+        "nat-default0",
+    ))
 }
 
 async fn test_router_with_vpcs(vpcs_available: bool) -> (axum::Router, TempDir) {
@@ -137,7 +152,8 @@ async fn test_router_with_vpcs(vpcs_available: bool) -> (axum::Router, TempDir) 
                 crate::marketplace::MarketplaceCatalog::with_directory(
                     directory.path().join("appliances"),
                 ),
-            ),
+            )
+            .with_host_interface_validation(test_host_interface_validation(&directory)),
             &client_dir,
         ),
         directory,
@@ -151,6 +167,49 @@ pub(super) async fn request(
     body: Option<Value>,
 ) -> (StatusCode, Value) {
     let mut builder = Request::builder().method(method).uri(uri);
+    let body = match body {
+        Some(value) => {
+            builder = builder.header("content-type", "application/json");
+            Body::from(value.to_string())
+        }
+        None => Body::empty(),
+    };
+    let response = app
+        .clone()
+        .oneshot(builder.body(body).expect("request builds"))
+        .await
+        .expect("router returns a response");
+    let status = response.status();
+    let bytes = response
+        .into_body()
+        .collect()
+        .await
+        .expect("response body reads")
+        .to_bytes();
+    let json = if bytes.is_empty() {
+        Value::Null
+    } else {
+        serde_json::from_slice(&bytes).unwrap_or_else(|error| {
+            panic!(
+                "response is not JSON ({error}), status={status}, body={:?}",
+                String::from_utf8_lossy(&bytes)
+            )
+        })
+    };
+    (status, json)
+}
+
+pub(super) async fn request_as(
+    app: &axum::Router,
+    method: Method,
+    uri: String,
+    token: &str,
+    body: Option<Value>,
+) -> (StatusCode, Value) {
+    let mut builder = Request::builder()
+        .method(method)
+        .uri(uri)
+        .header("authorization", format!("Bearer {token}"));
     let body = match body {
         Some(value) => {
             builder = builder.header("content-type", "application/json");

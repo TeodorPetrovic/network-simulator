@@ -17,6 +17,94 @@ use super::{
     ManagedVpcs, VpcsRuntime, connect_vpcs_console, kill_vpcs_startup_tree, mac_offset,
     write_startup_script,
 };
+use crate::test_support::{
+    VPCS_FIXTURE_ENV, VPCS_FIXTURE_PORT_ENV, VPCS_FIXTURE_READY_ENV, VPCS_FIXTURE_VALUE,
+    has_explicit_child_marker,
+};
+
+const VPCS_FIXTURE_HANDSHAKE: [u8; 12] =
+    [255, 253, 1, 255, 251, 1, 255, 253, 3, 255, 251, 3];
+const VPCS_FIXTURE_TIMEOUT: Duration = Duration::from_secs(30);
+
+#[test]
+fn vpcs_console_fixture() {
+    if !has_explicit_child_marker(VPCS_FIXTURE_ENV, VPCS_FIXTURE_VALUE) {
+        return;
+    }
+    let port = std::env::var(VPCS_FIXTURE_PORT_ENV)
+        .expect("VPCS fixture requires NETWORK_SIMULATOR_TEST_VPCS_CONSOLE_PORT");
+    let port = port
+        .parse::<u16>()
+        .expect("VPCS fixture console port must be a valid TCP port");
+    let ready_file = std::env::var(VPCS_FIXTURE_READY_ENV)
+        .expect("VPCS fixture requires NETWORK_SIMULATOR_TEST_VPCS_READY_FILE");
+    let listener = std::net::TcpListener::bind(("127.0.0.1", port))
+        .unwrap_or_else(|error| panic!("VPCS fixture console binds to 127.0.0.1:{port}: {error}"));
+    listener
+        .set_nonblocking(true)
+        .expect("VPCS fixture listener becomes nonblocking");
+    let deadline = std::time::Instant::now() + VPCS_FIXTURE_TIMEOUT;
+    let ready_contents = format!("ready {port}");
+    let temporary_ready_file = format!("{ready_file}.tmp");
+    std::fs::write(&temporary_ready_file, &ready_contents).unwrap_or_else(|error| {
+        panic!("VPCS fixture writes readiness sentinel {temporary_ready_file}: {error}")
+    });
+    std::fs::rename(&temporary_ready_file, &ready_file).unwrap_or_else(|error| {
+        panic!("VPCS fixture publishes readiness sentinel {ready_file}: {error}")
+    });
+    eprintln!("VPCS fixture console listening on 127.0.0.1:{port}");
+    use std::io::{ErrorKind, Read, Write};
+    while std::time::Instant::now() < deadline {
+        match listener.accept() {
+            Ok((mut stream, _)) => {
+                let _ = stream.set_nonblocking(false);
+                let remaining = deadline.saturating_duration_since(std::time::Instant::now());
+                let timeout = remaining
+                    .min(Duration::from_secs(2))
+                    .max(Duration::from_millis(1));
+                let _ = stream.set_read_timeout(Some(timeout));
+                let _ = stream.set_write_timeout(Some(timeout));
+                if stream.write_all(&VPCS_FIXTURE_HANDSHAKE).is_err() {
+                    continue;
+                }
+                let mut response = [0_u8; 12];
+                if stream.read_exact(&mut response).is_err() {
+                    continue;
+                }
+                loop {
+                    if std::time::Instant::now() >= deadline {
+                        break;
+                    }
+                    let mut command = [0_u8; 16];
+                    match stream.read(&mut command) {
+                        Ok(0) => break,
+                        Ok(length) if command[..length].starts_with(b"quit") => return,
+                        Ok(_) => {}
+                        Err(error)
+                            if matches!(
+                                error.kind(),
+                                ErrorKind::WouldBlock
+                                    | ErrorKind::TimedOut
+                                    | ErrorKind::Interrupted
+                            ) =>
+                        {
+                            break;
+                        }
+                        Err(_) => break,
+                    }
+                }
+            }
+            Err(error) if error.kind() == ErrorKind::WouldBlock => {
+                std::thread::sleep(Duration::from_millis(25));
+            }
+            Err(error) if error.kind() == ErrorKind::Interrupted => {}
+            Err(error) => {
+                panic!("VPCS fixture console accept failed on 127.0.0.1:{port}: {error}")
+            }
+        }
+    }
+    panic!("VPCS fixture console on 127.0.0.1:{port} timed out waiting for quit");
+}
 
 #[test]
 fn derives_mac_offset_from_the_node_identifier() {

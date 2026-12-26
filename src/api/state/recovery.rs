@@ -216,13 +216,38 @@ impl super::AppState {
         for row in rows {
             let project_id: String = row.get("project_id");
             let node_id: String = row.get("object_id");
-            let mut node = match decode_json(row.get::<String, _>("object_json")) {
+            // Hold the project lock across the fresh read, live inspection and
+            // write. Start/reload take the same lock, so they cannot change the
+            // row to another "started" state while we are inspecting stale
+            // runtime state and then get overwritten to "stopped".
+            let _project_lock = self.lock_project_operations(&project_id).await;
+            let current_row = match sqlx::query(
+                "SELECT object_json FROM topology_objects
+                 WHERE project_id = ? AND kind = 'node' AND object_id = ?",
+            )
+            .bind(&project_id)
+            .bind(&node_id)
+            .fetch_optional(self.store.pool())
+            .await
+            {
+                Ok(Some(row)) => row,
+                Ok(None) => continue,
+                Err(error) => {
+                    tracing::error!(%error, %project_id, %node_id, "could not reload node for runtime status reconciliation");
+                    continue;
+                }
+            };
+            let node = match decode_json(current_row.get::<String, _>("object_json")) {
                 Ok(node) => node,
                 Err(error) => {
                     tracing::warn!(error = %error.message, %project_id, %node_id, "skipping invalid node during runtime status reconciliation");
                     continue;
                 }
             };
+            let expected_status = node["status"].as_str().unwrap_or_default().to_owned();
+            if expected_status == "stopped" {
+                continue;
+            }
             let status = match inspected_node_status(self, &node).await {
                 Some(Ok(status)) => status,
                 Some(Err(error)) => {
@@ -234,25 +259,59 @@ impl super::AppState {
             if status == "started" || status == "suspended" {
                 continue;
             }
-            if node["status"].as_str() == Some("stopped") {
-                continue;
-            }
-            node["status"] = json!("stopped");
-            let result = async {
-                let mut tx = self.store.begin_write().await?;
-                sqlx::query("UPDATE topology_objects SET object_json = ? WHERE project_id = ? AND kind = 'node' AND object_id = ?")
-                    .bind(serde_json::to_string(&node).map_err(internal_json_error)?).bind(&project_id).bind(&node_id).execute(&mut *tx).await?;
-                let event = Store::append_event(&mut tx, &project_id, "node.updated", &node).await?;
-                tx.commit().await?;
-                Ok::<_, ApiError>(event)
-            }.await;
-            match result {
-                Ok(event) => self.store.publish(event),
-                Err(error) => {
-                    tracing::error!(error = %error.message, %project_id, %node_id, "could not persist reconciled node status")
-                }
+            if let Err(error) = self
+                .persist_reconciled_node_status_locked(&project_id, &node_id, &expected_status)
+                .await
+            {
+                tracing::error!(error = %error.message, %project_id, %node_id, "could not persist reconciled node status");
             }
         }
+    }
+
+    pub(super) async fn persist_reconciled_node_status_locked(
+        &self,
+        project_id: &str,
+        node_id: &str,
+        expected_status: &str,
+    ) -> Result<(), ApiError> {
+        let mut tx = self.store.begin_write().await?;
+        let row = sqlx::query(
+            "SELECT object_json FROM topology_objects
+             WHERE project_id = ? AND kind = 'node' AND object_id = ?",
+        )
+        .bind(project_id)
+        .bind(node_id)
+        .fetch_optional(&mut *tx)
+        .await?;
+        let Some(row) = row else {
+            tx.commit().await?;
+            return Ok(());
+        };
+        let mut node = decode_json(row.get::<String, _>("object_json"))?;
+        if expected_status == "stopped" || node["status"].as_str() != Some(expected_status) {
+            tx.commit().await?;
+            return Ok(());
+        }
+        node["status"] = json!("stopped");
+        let updated = sqlx::query(
+            "UPDATE topology_objects
+             SET object_json = json_set(object_json, '$.status', 'stopped')
+             WHERE project_id = ? AND kind = 'node' AND object_id = ?
+               AND json_extract(object_json, '$.status') = ?",
+        )
+        .bind(project_id)
+        .bind(node_id)
+        .bind(expected_status)
+        .execute(&mut *tx)
+        .await?;
+        if updated.rows_affected() == 0 {
+            tx.commit().await?;
+            return Ok(());
+        }
+        let event = Store::append_event(&mut tx, project_id, "node.updated", &node).await?;
+        tx.commit().await?;
+        self.store.publish(event);
+        Ok(())
     }
 
     pub async fn monitor_node_liveness(&self) {

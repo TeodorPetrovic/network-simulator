@@ -236,19 +236,21 @@ async fn settings_computes_symbols_and_node_file_actions_are_http_accessible() {
         json_body(send(&app, Method::GET, "/v3/computes/local", Body::empty(), None).await).await["port"],
         3182
     );
-    assert!(
-        json_body(
-            send(
-                &app,
-                Method::GET,
-                "/v3/symbols/default_symbols",
-                Body::empty(),
-                None
-            )
-            .await
+    let default_symbols = json_body(
+        send(
+            &app,
+            Method::GET,
+            "/v3/symbols/default_symbols",
+            Body::empty(),
+            None,
         )
-        .await
-        .is_object()
+        .await,
+    )
+    .await;
+    assert_eq!(default_symbols["default_symbol"], ":/symbols/router.svg");
+    assert_eq!(
+        default_symbols["symbols"],
+        json!({"router": "router.svg", "switch": "switch.svg", "cloud": "cloud.svg", "pc": "computer.svg"})
     );
     let mut png = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR".to_vec();
     png.extend_from_slice(&320u32.to_be_bytes());
@@ -651,6 +653,208 @@ async fn settings_nested_masked_put_preserves_secret_and_merges_object() {
     assert_eq!(value["computes"]["c1"]["password"], "secret");
     assert_eq!(value["computes"]["c1"]["host"], "new");
     assert_eq!(value["computes"]["c1"]["extra"], true);
+}
+
+#[tokio::test]
+async fn export_include_images_packages_qemu_backing_and_second_cdrom_images() {
+    use std::io::Read;
+    let (app, directory, store) = app().await;
+    let qemu_images = directory.path().join("qemu-images");
+    for (name, contents) in [
+        ("overlay.qcow2", b"overlay".as_slice()),
+        ("base.qcow2", b"base".as_slice()),
+        ("install.iso", b"install".as_slice()),
+        ("drivers.iso", b"drivers".as_slice()),
+    ] {
+        std::fs::write(qemu_images.join(name), contents).unwrap();
+    }
+    let project = json_body(
+        send(
+            &app,
+            Method::POST,
+            "/v3/projects",
+            Body::from(r#"{"name":"Image packaging lab"}"#),
+            Some("application/json"),
+        )
+        .await,
+    )
+    .await;
+    let id = project["project_id"].as_str().unwrap().to_owned();
+    let node_id = "66666666-6666-6666-6666-666666666666";
+    let node = json!({
+        "node_id": node_id, "project_id": id, "node_type": "qemu", "name": "Q",
+        "status": "stopped", "x": 0, "y": 0, "z": 1, "locked": false,
+        "compute_id": "local", "memory": 512,
+        "hda_disk_image": "overlay.qcow2",
+        "hda_disk_image_backing_file": "base.qcow2",
+        "cdrom_image": "install.iso", "cdrom_image2": "drivers.iso",
+        "properties": {}
+    });
+    sqlx::query(
+        "INSERT INTO topology_objects(project_id,kind,object_id,name,object_json) VALUES(?,?,?,?,?)",
+    )
+    .bind(&id)
+    .bind("node")
+    .bind(node_id)
+    .bind("Q")
+    .bind(node.to_string())
+    .execute(store.pool())
+    .await
+    .unwrap();
+
+    let response = send(
+        &app,
+        Method::GET,
+        &format!("/v3/projects/{id}/export?gns3_version=3.1&include_images=true"),
+        Body::empty(),
+        None,
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let archive = response.into_body().collect().await.unwrap().to_bytes();
+    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(archive)).unwrap();
+    let names: Vec<String> = (0..zip.len())
+        .map(|index| zip.by_index(index).unwrap().name().to_owned())
+        .collect();
+    for expected in [
+        "images/QEMU/overlay.qcow2",
+        "images/QEMU/base.qcow2",
+        "images/QEMU/install.iso",
+        "images/QEMU/drivers.iso",
+    ] {
+        assert!(names.iter().any(|name| name == expected), "missing {expected}: {names:?}");
+    }
+    let mut topology = String::new();
+    zip.by_name("project.gns3")
+        .unwrap()
+        .read_to_string(&mut topology)
+        .unwrap();
+    let project: Value = serde_json::from_str(&topology).unwrap();
+    let properties = &project["topology"]["nodes"][0]["properties"];
+    assert_eq!(properties["ram"], 512);
+    assert_eq!(properties["hda_disk_image"], "overlay.qcow2");
+    assert_eq!(properties["hda_disk_image_backing_file"], "base.qcow2");
+    assert_eq!(properties["cdrom_image"], "install.iso");
+    assert_eq!(properties["cdrom2_image"], "drivers.iso");
+}
+
+#[tokio::test]
+async fn qemu_second_cdrom_and_backing_images_are_protected_and_reported_missing() {
+    let (app, directory, store) = app().await;
+    let qemu_images = directory.path().join("qemu-images");
+    let protected = [
+        ("drivers2.iso", "cdrom_image2"),
+        ("hda-base.qcow2", "hda_disk_image_backing_file"),
+        ("hdb-base.qcow2", "hdb_disk_image_backing_file"),
+        ("hdc-base.qcow2", "hdc_disk_image_backing_file"),
+        ("hdd-base.qcow2", "hdd_disk_image_backing_file"),
+    ];
+    for (name, _) in protected {
+        std::fs::write(qemu_images.join(name), name.as_bytes()).unwrap();
+    }
+    std::fs::write(qemu_images.join("hda.qcow2"), b"disk").unwrap();
+    let project = json_body(
+        send(
+            &app,
+            Method::POST,
+            "/v3/projects",
+            Body::from(r#"{"name":"Image references"}"#),
+            Some("application/json"),
+        )
+        .await,
+    )
+    .await;
+    let id = project["project_id"].as_str().unwrap().to_owned();
+    let present_id = "77777777-7777-7777-7777-777777777777";
+    let missing_id = "88888888-8888-8888-8888-888888888888";
+    let present_node = json!({
+        "node_id": present_id, "project_id": id, "node_type": "qemu", "name": "Present",
+        "status": "stopped", "x": 0, "y": 0, "z": 1, "locked": false,
+        "compute_id": "local", "memory": 512, "hda_disk_image": "hda.qcow2",
+        "cdrom_image2": "drivers2.iso",
+        "hda_disk_image_backing_file": "hda-base.qcow2",
+        "hdb_disk_image_backing_file": "hdb-base.qcow2",
+        "hdc_disk_image_backing_file": "hdc-base.qcow2",
+        "hdd_disk_image_backing_file": "hdd-base.qcow2",
+        "properties": {}
+    });
+    let missing_node = json!({
+        "node_id": missing_id, "project_id": id, "node_type": "qemu", "name": "Missing",
+        "status": "stopped", "x": 0, "y": 0, "z": 1, "locked": false,
+        "compute_id": "local", "memory": 512, "hda_disk_image": "hda.qcow2",
+        "cdrom_image2": "missing-drivers2.iso",
+        "hda_disk_image_backing_file": "missing-hda.qcow2",
+        "hdb_disk_image_backing_file": "missing-hdb.qcow2",
+        "hdc_disk_image_backing_file": "missing-hdc.qcow2",
+        "hdd_disk_image_backing_file": "missing-hdd.qcow2",
+        "properties": {}
+    });
+    for (node_id, name, node) in [
+        (present_id, "Present", present_node),
+        (missing_id, "Missing", missing_node),
+    ] {
+        sqlx::query(
+            "INSERT INTO topology_objects(project_id,kind,object_id,name,object_json) VALUES(?,?,?,?,?)",
+        )
+        .bind(&id)
+        .bind("node")
+        .bind(node_id)
+        .bind(name)
+        .bind(node.to_string())
+        .execute(store.pool())
+        .await
+        .unwrap();
+    }
+
+    for (name, _) in protected {
+        let response = send(
+            &app,
+            Method::DELETE,
+            &format!("/v3/images/{name}"),
+            Body::empty(),
+            None,
+        )
+        .await;
+        assert_eq!(
+            response.status(),
+            StatusCode::CONFLICT,
+            "deleting in-use image {name} should be refused"
+        );
+        assert!(qemu_images.join(name).is_file(), "{name} was deleted");
+    }
+
+    let nodes = json_body(
+        send(
+            &app,
+            Method::GET,
+            &format!("/v3/projects/{id}/nodes"),
+            Body::empty(),
+            None,
+        )
+        .await,
+    )
+    .await;
+    let nodes = nodes.as_array().unwrap();
+    let present = nodes.iter().find(|node| node["node_id"] == present_id).unwrap();
+    assert_eq!(present["image_missing"], false);
+    assert_eq!(present["missing_images"], json!([]));
+    let missing = nodes.iter().find(|node| node["node_id"] == missing_id).unwrap();
+    assert_eq!(missing["image_missing"], true);
+    let missing_images: std::collections::HashSet<&str> = missing["missing_images"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(Value::as_str)
+        .collect();
+    for expected in [
+        "missing-drivers2.iso",
+        "missing-hda.qcow2",
+        "missing-hdb.qcow2",
+        "missing-hdc.qcow2",
+        "missing-hdd.qcow2",
+    ] {
+        assert!(missing_images.contains(expected), "{expected} was not reported: {missing_images:?}");
+    }
 }
 
 #[tokio::test]

@@ -176,6 +176,11 @@ pub(super) fn validate_node_configuration_patch(
                     .ok_or_else(|| ApiError::bad_request("unsupported QEMU boot priority"))?;
                 json!(priority)
             }
+            "idlepc" if node_type == "dynamips" => match &value {
+                Value::Null => json!(""),
+                Value::String(text) if text.len() <= 65_536 => json!(text),
+                _ => return Err(ApiError::bad_request("idlepc must be text under 64 KiB")),
+            },
             "hda_disk_image" | "hdb_disk_image" | "hdc_disk_image" | "hdd_disk_image" | "cdrom_image" | "options" | "idlepc" | "slot0" | "slot1" | "slot2" | "slot3" | "slot4" | "slot5" | "slot6" | "slot7" | "wic0" | "wic1" | "wic2" | "wic3" => {
                 let text = value.as_str().filter(|text| text.len() <= 65_536).ok_or_else(|| ApiError::bad_request(format!("{key} must be text under 64 KiB")))?;
                 json!(text)
@@ -191,6 +196,28 @@ pub(super) fn validate_node_configuration_patch(
             "config_export_username" | "config_export_password" => json!(value.as_str().filter(|v| v.len() <= 256 && !v.contains(['\r', '\n'])).ok_or_else(|| ApiError::bad_request(format!("{key} must be a single line")))?),
             "config_export_command" => json!(value.as_str().filter(|v| v.len() <= 512 && !v.contains(['\r', '\n'])).ok_or_else(|| ApiError::bad_request("config_export_command must be a single line under 512 characters"))?.trim()),
             "maxcpus" => json!(value.as_u64().filter(|v| (1..=256).contains(v)).ok_or_else(|| ApiError::bad_request("maxcpus must be from 1 to 256"))?),
+            "ram" if node_type == "dynamips" => {
+                let ram = value
+                    .as_u64()
+                    .filter(|ram| (128..=2048).contains(ram))
+                    .ok_or_else(|| {
+                        ApiError::bad_request(
+                            "Dynamips router RAM must be between 128 and 2048 MB",
+                        )
+                    })?;
+                json!(ram)
+            }
+            "nvram" if node_type == "dynamips" => {
+                let nvram = value
+                    .as_u64()
+                    .filter(|nvram| (64..=2048).contains(nvram))
+                    .ok_or_else(|| {
+                        ApiError::bad_request(
+                            "Dynamips router NVRAM must be between 64 and 2048 KB",
+                        )
+                    })?;
+                json!(nvram)
+            }
             "ram" | "nvram" | "disk0" | "disk1" => json!(value.as_u64().filter(|v| *v <= 1_048_576).ok_or_else(|| ApiError::bad_request(format!("{key} is outside the supported range")))?),
             "start_command" | "image" | "environment" | "extra_hosts" => {
                 let text = value
@@ -452,6 +479,11 @@ pub(super) async fn persist_node_configuration(
     };
     object.insert("status".to_owned(), json!(status));
     let name = required_string(object, "name")?.to_owned();
+    // Revalidate the row as it will be persisted, inside the same transaction,
+    // rather than trusting a snapshot validated before the write.
+    state
+        .validate_host_interfaces(&node)
+        .map_err(ApiError::bad_request)?;
     sqlx::query(
         "UPDATE topology_objects SET name = ?, object_json = ? WHERE project_id = ? AND kind = 'node' AND object_id = ?",
     )

@@ -35,6 +35,27 @@ pub(super) fn normalize_cloud_ports(mapping: Option<Value>) -> Result<Vec<Value>
         .filter(|ports| !ports.is_empty())
         .cloned()
         .unwrap_or_else(default_host_interfaces);
+    normalize_cloud_port_list(ports)
+}
+
+/// Normalize only an explicit mapping. Unlike [`normalize_cloud_ports`], an
+/// omitted or empty mapping stays empty instead of enumerating the controller
+/// host's interfaces; a remote compute fills its own host defaults.
+pub(super) fn normalize_explicit_cloud_ports(
+    mapping: Option<Value>,
+) -> Result<Vec<Value>, String> {
+    let Some(ports) = mapping
+        .as_ref()
+        .and_then(Value::as_array)
+        .filter(|ports| !ports.is_empty())
+        .cloned()
+    else {
+        return Ok(Vec::new());
+    };
+    normalize_cloud_port_list(ports)
+}
+
+fn normalize_cloud_port_list(ports: Vec<Value>) -> Result<Vec<Value>, String> {
     if ports.len() > MAX_PORTS {
         return Err(format!("Builtin nodes support at most {MAX_PORTS} ports"));
     }
@@ -113,11 +134,83 @@ pub fn validate_host_interfaces(node: &Value) -> Result<(), String> {
     if node_type != "cloud" && node_type != "nat" {
         return Ok(());
     }
-    let mut allowed = configured_allowed_host_interfaces()?;
+    validate_host_interfaces_in(
+        node,
+        std::path::Path::new("/sys/class/net"),
+        &configured_allowed_host_interfaces()?,
+        &default_route_interfaces(),
+        &default_nat_interface(),
+    )
+}
+
+/// Validation inputs that may be replaced with deterministic values in tests.
+/// Production uses [`HostInterfaceValidation::Host`], which reads the live
+/// host net root, route table, NAT default, and operator allowlist on each call.
+#[cfg(test)]
+#[derive(Clone, Debug)]
+pub(crate) struct HostInterfaceValidationInputs {
+    net_root: std::path::PathBuf,
+    configured_allowed: HashSet<String>,
+    default_routes: HashSet<String>,
+    nat_default: String,
+}
+
+#[cfg(test)]
+impl HostInterfaceValidationInputs {
+    pub(crate) fn new(
+        net_root: impl Into<std::path::PathBuf>,
+        configured_allowed: HashSet<String>,
+        default_routes: HashSet<String>,
+        nat_default: impl Into<String>,
+    ) -> Self {
+        Self {
+            net_root: net_root.into(),
+            configured_allowed,
+            default_routes,
+            nat_default: nat_default.into(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default)]
+pub(crate) enum HostInterfaceValidation {
+    #[default]
+    Host,
+    #[cfg(test)]
+    Fixed(HostInterfaceValidationInputs),
+}
+
+impl HostInterfaceValidation {
+    pub(crate) fn validate(&self, node: &Value) -> Result<(), String> {
+        match self {
+            Self::Host => super::BuiltinRuntime::validate_host_interfaces(node),
+            #[cfg(test)]
+            Self::Fixed(inputs) => validate_host_interfaces_in(
+                node,
+                &inputs.net_root,
+                &inputs.configured_allowed,
+                &inputs.default_routes,
+                &inputs.nat_default,
+            ),
+        }
+    }
+}
+
+pub(super) fn validate_host_interfaces_in(
+    node: &Value,
+    net_root: &std::path::Path,
+    configured_allowed: &HashSet<String>,
+    default_routes: &HashSet<String>,
+    nat_default: &str,
+) -> Result<(), String> {
+    let node_type = node["node_type"].as_str().unwrap_or_default();
+    if node_type != "cloud" && node_type != "nat" {
+        return Ok(());
+    }
+    let mut allowed = configured_allowed.clone();
     allowed.extend(normalize_host_interface_allowlist(
         node.get("allow_host_interfaces"),
     )?);
-    let default_routes = default_route_interfaces();
     let mappings = node["ports_mapping"]
         .as_array()
         .ok_or_else(|| "Builtin host node has no port mappings".to_owned())?;
@@ -127,19 +220,16 @@ pub fn validate_host_interfaces(node: &Value) -> Result<(), String> {
             continue;
         }
         let interface = safe_interface_name(mapping["interface"].as_str())?;
-        if !std::path::Path::new("/sys/class/net")
-            .join(&interface)
-            .exists()
-        {
+        if !net_root.join(&interface).exists() {
             return Err(format!("Host interface '{interface}' does not exist"));
         }
         validate_host_interface_policy(
             node_type,
             &interface,
-            &default_nat_interface(),
+            nat_default,
             &allowed,
-            &default_routes,
-            is_loopback_interface(&interface),
+            default_routes,
+            is_loopback_interface_in(net_root, &interface),
         )?;
     }
     Ok(())
@@ -186,21 +276,32 @@ pub(super) fn configured_allowed_host_interfaces() -> Result<HashSet<String>, St
 pub(super) fn normalize_host_interface_allowlist(
     value: Option<&Value>,
 ) -> Result<HashSet<String>, String> {
+    Ok(canonical_host_interface_allowlist(value)?
+        .into_iter()
+        .collect())
+}
+
+/// Parse an allowlist into the canonical stored form: validated, trimmed,
+/// sorted and deduplicated interface names.
+pub(super) fn canonical_host_interface_allowlist(
+    value: Option<&Value>,
+) -> Result<Vec<String>, String> {
     let Some(value) = value else {
-        return Ok(HashSet::new());
+        return Ok(Vec::new());
     };
     let interfaces = value.as_array().ok_or_else(|| {
         "allow_host_interfaces must be an array of host interface names".to_owned()
     })?;
-    interfaces
-        .iter()
-        .map(|interface| {
-            let interface = interface.as_str().ok_or_else(|| {
-                "allow_host_interfaces entries must be host interface names".to_owned()
-            })?;
-            safe_interface_name(Some(interface))
-        })
-        .collect()
+    let mut canonical = Vec::with_capacity(interfaces.len());
+    for interface in interfaces {
+        let interface = interface.as_str().ok_or_else(|| {
+            "allow_host_interfaces entries must be host interface names".to_owned()
+        })?;
+        canonical.push(safe_interface_name(Some(interface))?);
+    }
+    canonical.sort();
+    canonical.dedup();
+    Ok(canonical)
 }
 
 pub(super) fn default_route_interfaces() -> HashSet<String> {
@@ -228,18 +329,14 @@ pub(super) fn default_route_interfaces() -> HashSet<String> {
     interfaces
 }
 
-pub(super) fn is_loopback_interface(interface: &str) -> bool {
+pub(super) fn is_loopback_interface_in(net_root: &std::path::Path, interface: &str) -> bool {
     if interface == "lo" {
         return true;
     }
-    std::fs::read_to_string(
-        std::path::Path::new("/sys/class/net")
-            .join(interface)
-            .join("flags"),
-    )
-    .ok()
-    .and_then(|flags| u32::from_str_radix(flags.trim().trim_start_matches("0x"), 16).ok())
-    .is_some_and(|flags| flags & 0x8 != 0)
+    std::fs::read_to_string(net_root.join(interface).join("flags"))
+        .ok()
+        .and_then(|flags| u32::from_str_radix(flags.trim().trim_start_matches("0x"), 16).ok())
+        .is_some_and(|flags| flags & 0x8 != 0)
 }
 
 pub(super) fn normalize_cloud_console(
@@ -300,6 +397,9 @@ pub(super) fn safe_interface_name(name: Option<&str>) -> Result<String, String> 
         .map(str::trim)
         .filter(|name| !name.is_empty() && name.len() <= 15)
         .ok_or_else(|| "A host interface name is required".to_owned())?;
+    if matches!(name, "." | "..") {
+        return Err("Host interface names cannot be '.' or '..'".to_owned());
+    }
     if !name
         .bytes()
         .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b'.'))

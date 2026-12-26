@@ -185,14 +185,190 @@ pub(super) fn archive_project_image_path(name: &str) -> Result<Option<(String, S
     Ok(Some((image_type.to_owned(), safe_name)))
 }
 
+/// A QEMU image may reference a backing file only when the header names a plain file in the
+/// same imported archive. Absolute paths, URLs, parent traversal, and other external references
+/// stay rejected.
+pub(super) fn validate_imported_qemu_image_references(
+    images: &[ImportedProjectImage],
+) -> Result<(), ApiError> {
+    let qemu_images: HashSet<&str> = images
+        .iter()
+        .filter(|image| image.image_type == "qemu")
+        .map(|image| image.file_name.as_str())
+        .collect();
+    let mut backing_refs: HashMap<String, String> = HashMap::new();
+    for image in images.iter().filter(|image| image.image_type == "qemu") {
+        match crate::qemu::image_file_reference(&image.contents) {
+            crate::qemu::ImageFileReference::None => {}
+            crate::qemu::ImageFileReference::Unsafe => {
+                return Err(archive_bad_request(
+                    "Imported QEMU images cannot contain backing files or external data files",
+                ));
+            }
+            crate::qemu::ImageFileReference::Backing(name) => {
+                if !is_simple_qcow2_backing_name(&name) {
+                    return Err(archive_bad_request(
+                        "Imported QEMU image backing files must be a simple file name inside the archive",
+                    ));
+                }
+                if name == image.file_name {
+                    return Err(archive_bad_request(format!(
+                        "Imported QEMU image '{}' references itself as its backing file",
+                        image.file_name
+                    )));
+                }
+                if !qemu_images.contains(name.as_str()) {
+                    return Err(archive_bad_request(format!(
+                        "Imported QEMU image backing file '{name}' is not included in the project archive"
+                    )));
+                }
+                backing_refs.insert(image.file_name.clone(), name);
+            }
+        }
+    }
+    if let Some(cycle) = find_backing_cycle(&backing_refs) {
+        return Err(archive_bad_request(format!(
+            "Imported QEMU image backing files form a cycle: {}",
+            cycle.join(" -> ")
+        )));
+    }
+    Ok(())
+}
+
+/// Find a cycle in a backing graph whose nodes have at most one outgoing edge.
+/// Each node is visited once with an iterative tri-color walk (unvisited -> on the
+/// current path -> fully explored), so a long acyclic chain costs O(V+E) rather than
+/// restarting a walk from every image.
+pub(super) fn find_backing_cycle<K>(edges: &HashMap<K, K>) -> Option<Vec<K>>
+where
+    K: Clone + Eq + std::hash::Hash,
+{
+    // Absent = unvisited; 1 = on the current path; 2 = fully explored.
+    let mut state: HashMap<&K, u8> = HashMap::with_capacity(edges.len());
+    for root in edges.keys() {
+        if state.contains_key(root) {
+            continue;
+        }
+        let mut path: Vec<&K> = Vec::new();
+        let mut current = root;
+        loop {
+            match state.get(current).copied() {
+                Some(1) => {
+                    let start = path
+                        .iter()
+                        .position(|node| *node == current)
+                        .expect("a node on the current path is present in the path");
+                    let mut cycle: Vec<K> =
+                        path[start..].iter().map(|node| (*node).clone()).collect();
+                    cycle.push(current.clone());
+                    return Some(cycle);
+                }
+                Some(2) => break,
+                Some(_) => unreachable!("backing visit state is only 1 or 2"),
+                None => {
+                    state.insert(current, 1);
+                    path.push(current);
+                    match edges.get(current) {
+                        Some(next) => current = next,
+                        None => break,
+                    }
+                }
+            }
+        }
+        for node in path {
+            state.insert(node, 2);
+        }
+    }
+    None
+}
+
+pub(super) fn is_simple_qcow2_backing_name(name: &str) -> bool {
+    !name.is_empty()
+        && !name.contains(['/', '\\', ':'])
+        && name != "."
+        && name != ".."
+        && !name.bytes().any(|byte| byte.is_ascii_control())
+        && Path::new(name).file_name().and_then(|value| value.to_str()) == Some(name)
+}
+
 pub(super) fn install_imported_project_images(
     images: &[ImportedProjectImage],
 ) -> Result<HashMap<(String, String), String>, ApiError> {
+    install_imported_project_images_into(
+        images,
+        &crate::image_paths::qemu_images(),
+        &crate::image_paths::dynamips_images(),
+    )
+}
+
+pub(super) fn install_imported_project_images_into(
+    images: &[ImportedProjectImage],
+    qemu_directory: &Path,
+    dynamips_directory: &Path,
+) -> Result<HashMap<(String, String), String>, ApiError> {
+    validate_imported_qemu_image_references(images)?;
+    // Choose every destination name before writing anything so a backing-file collision rejects
+    // the import cleanly instead of leaving a partially installed image set.
+    let mut qemu_planned = HashMap::<String, usize>::new();
+    let mut dynamips_planned = HashMap::<String, usize>::new();
+    let mut destinations = HashMap::<(String, String), String>::new();
+    let mut destination_names = Vec::with_capacity(images.len());
+    for (index, image) in images.iter().enumerate() {
+        let (directory, planned) = match image.image_type.as_str() {
+            "qemu" => (qemu_directory, &mut qemu_planned),
+            "dynamips" => (dynamips_directory, &mut dynamips_planned),
+            _ => {
+                destination_names.push(String::new());
+                continue;
+            }
+        };
+        let destination_name = allocate_imported_image_destination_name(
+            &image.file_name,
+            &image.contents,
+            |name| planned.contains_key(name) || directory.join(name).exists(),
+            |name| match planned.get(name) {
+                Some(planned_index) => images[*planned_index].contents == image.contents,
+                None => {
+                    std::fs::read(directory.join(name)).ok().as_deref()
+                        == Some(image.contents.as_slice())
+                }
+            },
+        )?;
+        planned.insert(destination_name.clone(), index);
+        destinations.insert(
+            (image.image_type.clone(), image.file_name.clone()),
+            destination_name.clone(),
+        );
+        destination_names.push(destination_name);
+    }
+    // GNS3 resolves a qcow2 backing reference from the image header, not from the node
+    // property. If a differing same-basename image already exists, the referenced base would be
+    // renamed and the unchanged header would point at the wrong file. Reject that collision
+    // clearly; rewriting the backing chain is not attempted.
+    for image in images.iter().filter(|image| image.image_type == "qemu") {
+        if let crate::qemu::ImageFileReference::Backing(backing_name) =
+            crate::qemu::image_file_reference(&image.contents)
+        {
+            let Some(backing_destination) =
+                destinations.get(&("qemu".to_owned(), backing_name.clone()))
+            else {
+                return Err(archive_bad_request(format!(
+                    "Imported QEMU image backing file '{backing_name}' is not included in the project archive"
+                )));
+            };
+            if backing_destination != &backing_name {
+                return Err(ApiError::conflict(format!(
+                    "Imported QEMU image '{}' references backing file '{backing_name}', but that name conflicts with a different existing image and would be installed as '{backing_destination}'; import was rejected to keep the backing reference valid",
+                    image.file_name
+                )));
+            }
+        }
+    }
     let mut installed = HashMap::new();
-    for image in images {
+    for (image, destination_name) in images.iter().zip(destination_names) {
         let directory = match image.image_type.as_str() {
-            "qemu" => crate::image_paths::qemu_images(),
-            "dynamips" => crate::image_paths::dynamips_images(),
+            "qemu" => qemu_directory.to_path_buf(),
+            "dynamips" => dynamips_directory.to_path_buf(),
             _ => continue,
         };
         std::fs::create_dir_all(&directory).map_err(|error| {
@@ -201,15 +377,6 @@ pub(super) fn install_imported_project_images(
                 format!("Could not create imported image directory: {error}"),
             )
         })?;
-        if image.image_type == "qemu"
-            && crate::qemu::image_references_other_files(&image.contents)
-        {
-            return Err(archive_bad_request(
-                "Imported QEMU images cannot contain backing files or external data files",
-            ));
-        }
-        let destination_name =
-            imported_image_destination_name(&directory, &image.file_name, &image.contents)?;
         let destination = directory.join(&destination_name);
         if !destination.exists() {
             let temporary = directory.join(format!(".import-{}.tmp", Uuid::new_v4()));
@@ -243,10 +410,11 @@ pub(super) fn install_imported_project_images(
     Ok(installed)
 }
 
-pub(super) fn imported_image_destination_name(
-    directory: &Path,
+fn allocate_imported_image_destination_name(
     file_name: &str,
     contents: &[u8],
+    exists: impl Fn(&str) -> bool,
+    matches: impl Fn(&str) -> bool,
 ) -> Result<String, ApiError> {
     let safe_name = clean_relative_path(file_name)?;
     if safe_name.contains('/') {
@@ -254,8 +422,7 @@ pub(super) fn imported_image_destination_name(
             "Imported image file names must be simple file names",
         ));
     }
-    let requested = directory.join(&safe_name);
-    if !requested.exists() || std::fs::read(&requested).ok().as_deref() == Some(contents) {
+    if !exists(&safe_name) || matches(&safe_name) {
         return Ok(safe_name);
     }
     let path = Path::new(&safe_name);
@@ -275,8 +442,7 @@ pub(super) fn imported_image_destination_name(
             Some(extension) => format!("{stem}{suffix}.{extension}"),
             None => format!("{stem}{suffix}"),
         };
-        let path = directory.join(&candidate);
-        if !path.exists() || std::fs::read(&path).ok().as_deref() == Some(contents) {
+        if !exists(&candidate) || matches(&candidate) {
             return Ok(candidate);
         }
     }
@@ -299,13 +465,7 @@ pub(super) fn remap_imported_project_images(
             _ => continue,
         };
         let fields: &[&str] = if image_type == "qemu" {
-            &[
-                "hda_disk_image",
-                "hdb_disk_image",
-                "hdc_disk_image",
-                "hdd_disk_image",
-                "cdrom_image",
-            ]
+            crate::qemu::QEMU_IMAGE_FIELDS
         } else {
             &["image"]
         };

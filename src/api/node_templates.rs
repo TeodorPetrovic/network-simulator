@@ -41,13 +41,27 @@ pub(super) fn ensure_may_set_host_interfaces(
     if crate::api::auth::caller_is_superadmin() {
         return Ok(());
     }
-    let existing = current.and_then(Value::as_array);
-    let adds_entry = requested.and_then(Value::as_array).is_some_and(|entries| {
-        entries
+    let Some(requested) = requested else {
+        return Ok(());
+    };
+    // Scalar/non-array values are normalization errors (422), not a grant.
+    let Some(entries) = requested.as_array() else {
+        return Ok(());
+    };
+    let existing = BuiltinRuntime::canonical_host_interface_allowlist(current).unwrap_or_default();
+    // Check the raw request before normalization: a malformed entry in an
+    // array is still an attempt to grant a new interface for a non-admin.
+    let attempts_grant = entries.iter().any(|entry| {
+        let Ok(canonical) = BuiltinRuntime::canonical_host_interface_allowlist(Some(
+            &Value::Array(vec![entry.clone()]),
+        )) else {
+            return true;
+        };
+        canonical
             .iter()
-            .any(|entry| !existing.is_some_and(|existing| existing.contains(entry)))
+            .any(|interface| !existing.iter().any(|current| current == interface))
     });
-    if adds_entry {
+    if attempts_grant {
         return Err(ApiError::new(
             StatusCode::FORBIDDEN,
             "Only a super administrator may allow protected host interfaces.",
@@ -62,6 +76,14 @@ pub(super) async fn create_builtin_node(
     mut node: Value,
 ) -> Result<Response, ApiError> {
     let object = as_object_mut(&mut node, "node body must be an object")?;
+    let raw_node_type = object
+        .get("node_type")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_owned();
+    if matches!(raw_node_type.as_str(), "cloud" | "nat") {
+        ensure_may_set_host_interfaces(object.get("allow_host_interfaces"), None)?;
+    }
     let node_id = parse_or_generate_uuid(object.get("node_id"), "node_id")?;
     ensure_project_exists_pool(state.store.pool(), &project_id).await?;
     if let Some(row) = sqlx::query(
@@ -79,7 +101,9 @@ pub(super) async fn create_builtin_node(
     object.insert("project_id".into(), json!(project_id.clone()));
     let node = BuiltinRuntime::normalize_node(node).map_err(ApiError::bad_request)?;
     ensure_may_set_host_interfaces(node.get("allow_host_interfaces"), None)?;
-    BuiltinRuntime::validate_host_interfaces(&node).map_err(ApiError::bad_request)?;
+    state
+        .validate_host_interfaces(&node)
+        .map_err(ApiError::bad_request)?;
     create_topology_object(state, &project_id, "node", "node_id", node).await
 }
 
@@ -158,6 +182,7 @@ pub(super) async fn create_node_from_template(
         node["y"] = usage.get("y").cloned().unwrap_or(json!(0));
         for key in [
             "ports_mapping",
+            "allow_host_interfaces",
             "remote_console_host",
             "remote_console_port",
             "remote_console_type",

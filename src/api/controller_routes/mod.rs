@@ -37,6 +37,8 @@ pub(crate) use bulk_lifecycle::bulk_node_action_applies;
 pub(crate) use bulk_lifecycle::bulk_nodes;
 use bulk_lifecycle::*;
 mod node_resources;
+#[cfg(test)]
+pub(crate) use node_resources::fail_duplicate_runtime_copy;
 use node_resources::*;
 mod images;
 mod gns3_compat;

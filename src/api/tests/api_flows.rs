@@ -355,11 +355,26 @@ async fn project_lifecycle_batches_skip_inapplicable_nodes_and_continue_after_fa
     .await;
     let project_id = project["project_id"].as_str().unwrap();
     let (_, templates) = request(&app, Method::GET, "/v3/templates".into(), None).await;
-    for (node_type, name) in [
-        ("ethernet_switch", "A switch"),
-        ("ethernet_hub", "B hub"),
-        ("cloud", "C cloud"),
-        ("nat", "D NAT"),
+    for (node_type, name, usage) in [
+        ("ethernet_switch", "A switch", serde_json::json!({})),
+        ("ethernet_hub", "B hub", serde_json::json!({})),
+        (
+            "cloud",
+            "C cloud",
+            serde_json::json!({
+                "ports_mapping": [{"type":"udp","lport":4001,"rhost":"127.0.0.1","rport":4002}],
+                "remote_console_type": "telnet",
+                "remote_console_port": 2323
+            }),
+        ),
+        (
+            "nat",
+            "D NAT",
+            serde_json::json!({
+                "ports_mapping": [{"type":"ethernet","interface":"lo"}],
+                "allow_host_interfaces": ["lo"]
+            }),
+        ),
     ] {
         let template = templates
             .as_array()
@@ -367,17 +382,22 @@ async fn project_lifecycle_batches_skip_inapplicable_nodes_and_continue_after_fa
             .iter()
             .find(|template| template["template_type"] == node_type)
             .unwrap();
-        let (status, _) = request(
+        let mut body = usage;
+        body["name"] = serde_json::json!(name);
+        body["x"] = serde_json::json!(0);
+        body["y"] = serde_json::json!(0);
+        let (status, node) = request(
             &app,
             Method::POST,
             format!(
                 "/v3/projects/{project_id}/templates/{}",
                 template["template_id"].as_str().unwrap()
             ),
-            Some(serde_json::json!({ "name": name, "x": 0, "y": 0 })),
+            Some(body),
         )
         .await;
         assert_eq!(status, StatusCode::CREATED, "create {node_type}");
+        assert_eq!(node["node_type"], node_type, "template node type");
     }
 
     let (status, _docker_node) = request(

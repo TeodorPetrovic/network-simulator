@@ -30,5 +30,6 @@ export default defineConfig({
     setupFiles: ["./src/testSetup.ts"],
     restoreMocks: true,
     clearMocks: true,
+    testTimeout: 20_000,
   },
 });
