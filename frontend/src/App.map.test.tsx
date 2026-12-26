@@ -247,6 +247,104 @@ describe("map", () => {
       }
     });
 
+    it("renames a device from the node context menu with the dock closed and Enter", async () => {
+      const node = { node_id: "n1", name: "Edge router", node_type: "qemu", status: "stopped", x: 0, y: 0 };
+      vi.mocked(api.topology).mockResolvedValue({ ...emptyTopology, nodes: [node] });
+      vi.mocked(api.updateNode).mockImplementation(async (_projectId, nodeId, patch) => ({ ...node, node_id: nodeId, ...patch }));
+      renderWorkspace();
+      fireEvent.click(await screen.findByRole("button", { name: "Close Topology Summary" }));
+      expect(screen.queryByRole("button", { name: "Rename device" })).not.toBeInTheDocument();
+
+      fireEvent.contextMenu(await screen.findByRole("button", { name: "Node Edge router" }));
+      fireEvent.click(await screen.findByRole("menuitem", { name: "Edit device name" }));
+      const input = await screen.findByLabelText("Device name");
+      expect(input).toHaveFocus();
+      fireEvent.change(input, { target: { value: "Core router" } });
+      fireEvent.keyDown(input, { key: "Enter" });
+
+      await waitFor(() => expect(api.updateNode).toHaveBeenCalledWith("p1", "n1", { name: "Core router" }));
+      expect(await screen.findByRole("button", { name: "Node Core router" })).toBeInTheDocument();
+      expect(screen.queryByLabelText("Device name")).not.toBeInTheDocument();
+    });
+
+    it("cancels a device rename with Escape without calling the API", async () => {
+      vi.mocked(api.topology).mockResolvedValue({
+        ...emptyTopology,
+        nodes: [{ node_id: "n1", name: "Edge router", node_type: "qemu", status: "stopped", x: 0, y: 0 }],
+      });
+      renderWorkspace();
+      fireEvent.contextMenu(await screen.findByRole("button", { name: "Node Edge router" }));
+      fireEvent.click(await screen.findByRole("menuitem", { name: "Edit device name" }));
+      const input = await screen.findByLabelText("Device name");
+      fireEvent.change(input, { target: { value: "Discarded" } });
+      fireEvent.keyDown(input, { key: "Escape" });
+
+      await waitFor(() => expect(screen.queryByLabelText("Device name")).not.toBeInTheDocument());
+      expect(api.updateNode).not.toHaveBeenCalled();
+      expect(screen.getByRole("button", { name: "Node Edge router" })).toBeInTheDocument();
+    });
+
+    it("shows validation and keeps the rename dialog open for a whitespace-only name", async () => {
+      vi.mocked(api.topology).mockResolvedValue({
+        ...emptyTopology,
+        nodes: [{ node_id: "n1", name: "Edge router", node_type: "qemu", status: "stopped", x: 0, y: 0 }],
+      });
+      renderWorkspace();
+      fireEvent.contextMenu(await screen.findByRole("button", { name: "Node Edge router" }));
+      fireEvent.click(await screen.findByRole("menuitem", { name: "Edit device name" }));
+      const input = await screen.findByLabelText("Device name");
+      fireEvent.change(input, { target: { value: "   " } });
+      fireEvent.keyDown(input, { key: "Enter" });
+
+      expect(await screen.findByRole("alert")).toHaveTextContent("Enter a device name.");
+      expect(api.updateNode).not.toHaveBeenCalled();
+      expect(screen.getByRole("dialog")).toBeInTheDocument();
+      expect(screen.getByLabelText("Device name")).toBeInTheDocument();
+    });
+
+    it("shows the server error and keeps the name input usable when rename fails", async () => {
+      vi.mocked(api.topology).mockResolvedValue({
+        ...emptyTopology,
+        nodes: [{ node_id: "n1", name: "Edge router", node_type: "qemu", status: "stopped", x: 0, y: 0 }],
+      });
+      vi.mocked(api.updateNode).mockRejectedValue(new Error("Controller rejected the name"));
+      renderWorkspace();
+      fireEvent.contextMenu(await screen.findByRole("button", { name: "Node Edge router" }));
+      fireEvent.click(await screen.findByRole("menuitem", { name: "Edit device name" }));
+      const input = await screen.findByLabelText("Device name");
+      fireEvent.change(input, { target: { value: "Core router" } });
+      fireEvent.keyDown(input, { key: "Enter" });
+
+      expect(await screen.findByRole("alert")).toHaveTextContent("Controller rejected the name");
+      expect(api.updateNode).toHaveBeenCalledWith("p1", "n1", { name: "Core router" });
+      expect(screen.getByRole("dialog")).toBeInTheDocument();
+      const usableInput = screen.getByLabelText("Device name");
+      expect(usableInput).toBeEnabled();
+      fireEvent.change(usableInput, { target: { value: "Core router 2" } });
+      expect(usableInput).toHaveValue("Core router 2");
+    });
+
+    it("opens a prefilled, focused rename dialog for the selected Topology Summary dock row", async () => {
+      localStorage.removeItem("ns.docks");
+      vi.mocked(api.topology).mockResolvedValue({
+        ...emptyTopology,
+        nodes: [
+          { node_id: "n1", name: "Dock router", node_type: "qemu", status: "stopped", x: 0, y: 0 },
+          { node_id: "n2", name: "Core router", node_type: "qemu", status: "stopped", x: 140, y: 0 },
+        ],
+      });
+      renderWorkspace();
+      const topologySummary = await screen.findByLabelText("Topology Summary");
+      fireEvent.contextMenu(within(topologySummary).getByRole("button", { name: /Core router/ }));
+      fireEvent.click(await screen.findByRole("menuitem", { name: "Edit device name" }));
+
+      const input = await screen.findByLabelText("Device name");
+      expect(input).toHaveValue("Core router");
+      expect(input).not.toHaveValue("Dock router");
+      expect(input).toHaveFocus();
+      expect(screen.getByRole("dialog")).toBeInTheDocument();
+    });
+
     it("multi-selects devices and exposes selected node actions in the Node menu", async () => {
       const nodes = ["Edge A", "Edge B"].map((name, index) => ({
         node_id: `node-${index + 1}`,

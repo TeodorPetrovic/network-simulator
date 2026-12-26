@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Activity, Check, Pause, Pencil, Play, Plus, Power, Settings2, Terminal, Trash2 } from "lucide-react";
 import type { Node, RuntimeTemplate } from "./api";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { canApplyLifecycle } from "./lifecycle";
 import type { LifecycleAction } from "./lifecycle";
@@ -27,11 +28,81 @@ export function DeviceTemplateCard({ template, onAdd, onSave }: { template: Runt
   </>;
 }
 
+export function RenameNodeDialog({ node, open, onOpenChange, onRename }: {
+  node: Node | null;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onRename: (id: string, name: string) => void | Promise<void>;
+}) {
+  const [name, setName] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!open || !node) return;
+    setName(node.name);
+    setError("");
+    setSaving(false);
+    const focus = () => {
+      inputRef.current?.focus();
+      inputRef.current?.select();
+    };
+    focus();
+    const timer = window.setTimeout(focus, 0);
+    return () => window.clearTimeout(timer);
+  }, [open, node]);
+
+  async function save() {
+    if (!node || saving) return;
+    const trimmed = name.trim();
+    if (!trimmed) { setError("Enter a device name."); return; }
+    if (trimmed === node.name) { onOpenChange(false); return; }
+    setSaving(true);
+    setError("");
+    try {
+      await onRename(node.node_id, trimmed);
+      onOpenChange(false);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not rename device.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return <Dialog open={open} onOpenChange={(next) => { if (!saving) onOpenChange(next); }}>
+    <DialogContent showCloseButton={false}>
+      <DialogHeader>
+        <DialogTitle>Edit device name</DialogTitle>
+        <DialogDescription>Enter a new name for {node?.name ?? "this device"}.</DialogDescription>
+      </DialogHeader>
+      <Input
+        ref={inputRef}
+        data-rename-node
+        autoFocus
+        aria-label="Device name"
+        value={name}
+        disabled={saving}
+        onChange={(event) => { setName(event.target.value); setError(""); }}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") { event.preventDefault(); void save(); }
+          if (event.key === "Escape") { event.preventDefault(); if (!saving) onOpenChange(false); }
+        }}
+      />
+      {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
+      <DialogFooter>
+        <Button type="button" variant="outline" disabled={saving} onClick={() => onOpenChange(false)}>Cancel</Button>
+        <Button type="button" disabled={saving || !name.trim()} onClick={() => void save()}>{saving ? "Saving…" : "Save"}</Button>
+      </DialogFooter>
+    </DialogContent>
+  </Dialog>;
+}
+
 export function NodeInspector({ node, onLifecycle, onOpenConsole, onRename, onConfigure, onDelete }: {
   node: Node;
   onLifecycle: (id: string, action: LifecycleAction) => void;
   onOpenConsole: (node: Node, auxiliary?: boolean) => void;
-  onRename: (id: string, name: string) => void;
+  onRename: (id: string, name: string) => void | Promise<void>;
   onConfigure: () => void;
   onDelete: () => void;
 }) {
