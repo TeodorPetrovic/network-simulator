@@ -129,8 +129,14 @@ for (const { label, width, height } of viewports) {
     assertReadableWithin(metrics, label);
 
     if (width === 390) {
-      const codeLines = metrics.codes.map((code) => new Set(code.textRects.map((rect) => Math.round(rect.top))).size);
-      assert.ok(codeLines.every((lines) => lines >= 1), "phone: environment-variable tokens should render");
+      // Lock in phone wrapping: both long environment-variable tokens must wrap across multiple lines.
+      const codeLines = metrics.codes.map((code) => ({
+        text: code.text,
+        lines: new Set(code.textRects.map((rect) => Math.round(rect.top))).size,
+      }));
+      for (const { text, lines } of codeLines) {
+        assert.ok(lines >= 2, `phone: ${text} should wrap across at least two lines (got ${lines})`);
+      }
     }
   });
 }
