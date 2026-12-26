@@ -390,7 +390,8 @@ pub(super) async fn acl_endpoints(State(state): State<AppState>) -> Result<Json<
         ("auth_roles", "role_id", "name", "/access/roles", "role"),
     ] {
         let query = format!("SELECT {id_column}, {name_column} FROM {table}");
-        let rows = sqlx::query(&query)
+        // Table and column names come from the fixed list above, never from a request.
+        let rows = sqlx::query(sqlx::AssertSqlSafe(query))
             .fetch_all(state.store.pool())
             .await
             .map_err(db_error)?;
