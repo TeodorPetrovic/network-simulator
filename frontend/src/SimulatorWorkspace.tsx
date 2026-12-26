@@ -26,6 +26,7 @@ import { alignNodes, distributeNodes } from "./map/layout";
 
 import { WorkspaceSidebar } from "./WorkspaceSidebar";
 import { WorkspaceDocks } from "./WorkspaceDocks";
+import { RenameNodeDialog } from "./WorkspaceDeviceComponents";
 import { WorkspaceContextMenu } from "./WorkspaceContextMenu";
 import { NodeConfigFileDialog } from "./NodeConfigFileDialog";
 import { WorkspaceIconToolbar, WorkspaceToolbar } from "./WorkspaceToolbar";
@@ -70,7 +71,7 @@ export type SimulatorWorkspaceProps = {
   onToggleConnect: () => void;
   onCreateLink: () => void;
   onDeleteSelection: () => void;
-  onNodeRename: (id: string, name: string) => void;
+  onNodeRename: (id: string, name: string) => void | Promise<void>;
   onConfigureNode: (id: string, patch: Record<string, unknown>) => Promise<void>;
   onDuplicateNode: (node: Node) => void;
   onSaveTemplate: (id: string, patch: Record<string, unknown>) => Promise<void>;
@@ -198,6 +199,7 @@ export function SimulatorWorkspace(props: SimulatorWorkspaceProps) {
   const setServersDockOpen = (open: boolean) => setDockState((current) => ({ ...current, servers: open }));
   useEffect(() => { try { localStorage.setItem("ns.docks", JSON.stringify(dockState)); } catch { /* Storage can be disabled. */ } }, [dockState]);
   const [configureNode, setConfigureNode] = useState<Node | null>(null);
+  const [renameNode, setRenameNode] = useState<Node | null>(null);
   const [configFileNode, setConfigFileNode] = useState<Node | null>(null);
   const [snapshotsOpen, setSnapshotsOpen] = useState(false);
   const [logOpen, setLogOpen] = useState(false);
@@ -441,7 +443,7 @@ export function SimulatorWorkspace(props: SimulatorWorkspaceProps) {
 
       <div className={`relative grid min-h-0 min-w-0 flex-1 overflow-hidden ${!topologyDockOpen && !serversDockOpen ? "grid-cols-[auto_minmax(0,1fr)_0]" : "grid-cols-[auto_minmax(0,1fr)_18rem]"}`}>
         <WorkspaceSidebar workspace={props} deviceQuery={deviceQuery} setDeviceQuery={setDeviceQuery} groupedTemplates={groupedTemplates} expanded={deviceSidebarExpanded} onExpandedChange={setDeviceSidebarExpanded} />
-        <WorkspaceDocks workspace={props} topology={topology} topologyOpen={topologyDockOpen} serversOpen={serversDockOpen} onCloseTopology={() => setTopologyDockOpen(false)} onCloseServers={() => setServersDockOpen(false)} selectedLink={selectedLink} onConfigureNode={() => selectedNode && setConfigureNode(selectedNode)} onOpenLinkProperties={() => setLinkPropertiesOpen(true)} onToggleLinkSuspend={(link) => void toggleLinkSuspend(link)} onOpenCaptureViewer={(link) => void openCaptureViewer(link)} renderNodeContextMenu={(nodeId) => { const node = topology.nodes.find((item) => item.node_id === nodeId); return node ? <WorkspaceContextMenu workspace={props} selectedNode={node} selectedLink={null} selectedDrawing={null} selectedNodeIds={selectedNodeIds} projectLocked={projectLocked} arrangeSelection={arrangeSelection} setConfigureNode={setConfigureNode} setConfigNode={setConfigFileNode} setSymbolNode={setSymbolNode} toggleNodeIsolation={toggleNodeIsolation} toggleNodeLock={toggleNodeLock} setLinkPropertiesOpen={setLinkPropertiesOpen} toggleLinkSuspend={toggleLinkSuspend} setDrawingEditTool={setDrawingEditTool} setDrawingEditValues={setDrawingEditValues} valuesFromDrawing={valuesFromDrawing} setDrawingEditOpen={setDrawingEditOpen} changeDrawingOrder={changeDrawingOrder} removeDrawing={removeDrawing} /> : null; }} />
+        <WorkspaceDocks workspace={props} topology={topology} topologyOpen={topologyDockOpen} serversOpen={serversDockOpen} onCloseTopology={() => setTopologyDockOpen(false)} onCloseServers={() => setServersDockOpen(false)} selectedLink={selectedLink} onConfigureNode={() => selectedNode && setConfigureNode(selectedNode)} onOpenLinkProperties={() => setLinkPropertiesOpen(true)} onToggleLinkSuspend={(link) => void toggleLinkSuspend(link)} onOpenCaptureViewer={(link) => void openCaptureViewer(link)} renderNodeContextMenu={(nodeId) => { const node = topology.nodes.find((item) => item.node_id === nodeId); return node ? <WorkspaceContextMenu workspace={props} selectedNode={node} selectedLink={null} selectedDrawing={null} selectedNodeIds={selectedNodeIds} projectLocked={projectLocked} arrangeSelection={arrangeSelection} setConfigureNode={setConfigureNode} setConfigNode={setConfigFileNode} setSymbolNode={setSymbolNode} toggleNodeIsolation={toggleNodeIsolation} toggleNodeLock={toggleNodeLock} setLinkPropertiesOpen={setLinkPropertiesOpen} toggleLinkSuspend={toggleLinkSuspend} setDrawingEditTool={setDrawingEditTool} setDrawingEditValues={setDrawingEditValues} valuesFromDrawing={valuesFromDrawing} setDrawingEditOpen={setDrawingEditOpen} changeDrawingOrder={changeDrawingOrder} removeDrawing={removeDrawing} onEditNodeName={setRenameNode} /> : null; }} />
         <Card className="col-start-2 row-start-1 flex min-h-0 min-w-0 flex-col gap-0 overflow-hidden rounded-none border-0 bg-background py-0 shadow-none">
           <ContextMenu>
             <ContextMenuTrigger asChild>
@@ -502,7 +504,7 @@ export function SimulatorWorkspace(props: SimulatorWorkspaceProps) {
                 />
               </div>
             </ContextMenuTrigger>
-            <WorkspaceContextMenu workspace={props} selectedNode={selectedNode} selectedLink={selectedLink} selectedDrawing={selectedDrawing} selectedNodeIds={selectedNodeIds} projectLocked={projectLocked} arrangeSelection={arrangeSelection} setConfigureNode={setConfigureNode} setConfigNode={setConfigFileNode} setSymbolNode={setSymbolNode} toggleNodeIsolation={toggleNodeIsolation} toggleNodeLock={toggleNodeLock} setLinkPropertiesOpen={setLinkPropertiesOpen} toggleLinkSuspend={toggleLinkSuspend} setDrawingEditTool={setDrawingEditTool} setDrawingEditValues={setDrawingEditValues} valuesFromDrawing={valuesFromDrawing} setDrawingEditOpen={setDrawingEditOpen} changeDrawingOrder={changeDrawingOrder} removeDrawing={removeDrawing} onOpenCaptureViewer={openCaptureViewer} onExportNodeConfig={exportNodeConfig} onOpenWebWireshark={openWebWireshark} onRestartWebWireshark={restartWebWireshark} onStopCapture={stopLinkCapture} onResetLink={resetLink} />
+            <WorkspaceContextMenu workspace={props} selectedNode={selectedNode} selectedLink={selectedLink} selectedDrawing={selectedDrawing} selectedNodeIds={selectedNodeIds} projectLocked={projectLocked} arrangeSelection={arrangeSelection} setConfigureNode={setConfigureNode} setConfigNode={setConfigFileNode} setSymbolNode={setSymbolNode} toggleNodeIsolation={toggleNodeIsolation} toggleNodeLock={toggleNodeLock} setLinkPropertiesOpen={setLinkPropertiesOpen} toggleLinkSuspend={toggleLinkSuspend} setDrawingEditTool={setDrawingEditTool} setDrawingEditValues={setDrawingEditValues} valuesFromDrawing={valuesFromDrawing} setDrawingEditOpen={setDrawingEditOpen} changeDrawingOrder={changeDrawingOrder} removeDrawing={removeDrawing} onExportNodeConfig={exportNodeConfig} onEditNodeName={setRenameNode} onOpenCaptureViewer={openCaptureViewer} onOpenWebWireshark={openWebWireshark} onRestartWebWireshark={restartWebWireshark} onStopCapture={stopLinkCapture} onResetLink={resetLink} />
           </ContextMenu>
         </Card>
 
@@ -510,6 +512,7 @@ export function SimulatorWorkspace(props: SimulatorWorkspaceProps) {
       <ProjectStatusBar hostResources={props.resources} resourceError={props.resourceError} onInspectNode={(id) => { props.onSelectNode(id); setTopologyDockOpen(true); }} topology={topology} projectLocked={projectLocked} connecting={props.connecting} linkEndpointCount={props.linkEndpoints.length} pendingDrawing={pendingDrawing} onCancelDrawing={() => setPendingDrawing(null)} connection={props.connection} onOpenLog={() => setLogOpen(true)} errors={logCounts.errors} warnings={logCounts.warnings} resources={<ResourceMonitorPopover resources={props.resources} runtimeInfo={props.runtimeInfo} error={props.resourceError} refreshing={props.refreshingResources} onRefresh={props.onRefreshResources} />} />
       <NodeConfigFileDialog node={configFileNode} projectId={props.project.project_id} open={configFileNode !== null} onOpenChange={(open) => { if (!open) setConfigFileNode(null); }} onSave={props.onConfigureNode} />
       <NodeSettingsDialog node={configureNode} open={configureNode !== null} onOpenChange={(open) => { if (!open) setConfigureNode(null); }} onSave={props.onConfigureNode} />
+      <RenameNodeDialog node={renameNode} open={renameNode !== null} onOpenChange={(open) => { if (!open) setRenameNode(null); }} onRename={props.onNodeRename} />
       <DrawingEditorDialog tool={drawingEditOpen ? drawingEditTool : drawingTool} open={drawingEditOpen || drawingTool !== null} mode={drawingEditOpen ? "edit" : "create"} initial={drawingEditValues} onOpenChange={(open) => { if (!open) { setDrawingTool(null); setDrawingEditOpen(false); } }} onSave={onDrawingConfigured} />
       <SnapshotsDialog projectId={props.project.project_id} open={snapshotsOpen} onOpenChange={setSnapshotsOpen} onRestored={setTopology} />
       <LinkPropertiesDialog projectId={props.project.project_id} link={selectedLink ?? null} nodes={topology.nodes} open={linkPropertiesOpen} onOpenChange={setLinkPropertiesOpen} onUpdated={(updated) => setTopology((current) => ({ ...current, links: current.links.map((link) => link.link_id === updated.link_id ? updated : link) }))} />

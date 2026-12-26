@@ -160,12 +160,13 @@ test("device context actions rename, duplicate, lock, change symbol, isolate, co
   const before = (await nodes(server, pid))[0];
   await node.click({ button: "right" });
   await ui.page.getByRole("menuitem", { name: "Edit device name" }).click();
-  await ui.page.getByRole("button", { name: "Rename device" }).click();
   const nameInput = ui.page.locator("[data-rename-node]");
   await nameInput.waitFor();
+  await waitFor(async () => await nameInput.evaluate((element) => document.activeElement === element), { label: "rename field focused" });
   await nameInput.fill("RenamedPC");
-  await ui.page.getByRole("button", { name: "Save device name" }).click();
+  await nameInput.press("Enter");
   await waitFor(async () => (await nodes(server, pid)).some((item) => item.name === "RenamedPC"), { label: "renamed node" });
+  await ui.page.locator('[aria-label="Node RenamedPC"]').waitFor();
   await ui.page.locator('[aria-label="Node RenamedPC"]').click({ button: "right" });
   await ui.page.getByRole("menuitem", { name: "Duplicate device" }).click();
   await waitFor(async () => (await nodes(server, pid)).length === 2, { label: "duplicate node" });
