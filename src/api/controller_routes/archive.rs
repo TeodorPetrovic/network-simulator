@@ -67,7 +67,12 @@ pub(super) fn read_project_archive(bytes: &[u8]) -> Result<ImportedProjectArchiv
         if entry.is_dir() {
             continue;
         }
-        let name = entry.name().to_owned();
+        let name = entry
+            .name()
+            .map_err(|error| {
+                archive_bad_request(format!("Invalid .gns3project ZIP entry name: {error}"))
+            })?
+            .into_owned();
         let project_file_path = archive_project_file_path(&name)?;
         let image_path = archive_project_image_path(&name)?;
         let is_topology = name == "project.gns3" || (topology.is_none() && name.ends_with(".gns3"));
