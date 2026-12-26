@@ -18,7 +18,7 @@ type Props = {
   toggleLinkSuspend: (link: Link) => void; setDrawingEditTool: (tool: DrawingTool | null) => void; setDrawingEditValues: (values: { width: number; height: number; stroke: string; fill: string; strokeWidth: number; text: string; imageDataUrl?: string } | null) => void;
   onOpenCaptureViewer?: (link: Link, newTab?: boolean) => void;
   onExportNodeConfig?: (node: Node) => void;
-  onEditNodeName?: (node: Node) => void;
+  onEditNodeName: (node: Node) => void;
   onOpenWebWireshark?: (link: Link, newTab?: boolean) => void;
   onRestartWebWireshark?: (link: Link) => void;
   onStopCapture?: (link: Link) => void;
@@ -72,7 +72,7 @@ export function WorkspaceContextMenu({ workspace: props, selectedNode, selectedL
                     <ContextMenuItem disabled={!canArrange || arrangeableCount < 3} onSelect={() => arrangeSelection("distribute-vertical")}><AlignVerticalDistributeCenter />Distribute vertically</ContextMenuItem>
                   </ContextMenuSubContent>
                 </ContextMenuSub>
-                <ContextMenuItem onSelect={() => onEditNodeName?.(selectedNode)}><Pencil />Edit device name</ContextMenuItem>
+                <ContextMenuItem onSelect={() => onEditNodeName(selectedNode)}><Pencil />Edit device name</ContextMenuItem>
                 {["qemu", "docker", "vpcs", "dynamips", "iou", "ethernet_switch", "ethernet_hub", "hub", "cloud", "nat"].includes(selectedNode.node_type ?? "") && <ContextMenuItem onSelect={() => setConfigureNode(selectedNode)}><Settings2 />Configure device</ContextMenuItem>}
                 {canEditNodeConfig(selectedNode) && <ContextMenuItem onSelect={() => setConfigNode(selectedNode)}><FileText />Edit config</ContextMenuItem>}
                 {selectedNode.node_type === "qemu" && <ContextMenuItem disabled={selectedNode.status !== "started"} onSelect={() => onExportNodeConfig?.(selectedNode)}><FileText />Export config…</ContextMenuItem>}

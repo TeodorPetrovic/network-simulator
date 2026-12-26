@@ -9,7 +9,7 @@ afterEach(cleanup);
 
 function commonProps(node: Node) {
   const workspace = { topology: { links: [] }, connecting: false } as unknown as SimulatorWorkspaceProps;
-  return { workspace, selectedNode: node, selectedLink: null, selectedDrawing: null, setConfigureNode: vi.fn(), setConfigNode: vi.fn(), setSymbolNode: vi.fn(), toggleNodeIsolation: vi.fn(), toggleNodeLock: vi.fn(), setLinkPropertiesOpen: vi.fn(), toggleLinkSuspend: vi.fn(), setDrawingEditTool: vi.fn(), setDrawingEditValues: vi.fn(), valuesFromDrawing: vi.fn(), setDrawingEditOpen: vi.fn(), changeDrawingOrder: vi.fn(), removeDrawing: vi.fn() };
+  return { workspace, selectedNode: node, selectedLink: null, selectedDrawing: null, setConfigureNode: vi.fn(), setConfigNode: vi.fn(), setSymbolNode: vi.fn(), toggleNodeIsolation: vi.fn(), toggleNodeLock: vi.fn(), setLinkPropertiesOpen: vi.fn(), toggleLinkSuspend: vi.fn(), setDrawingEditTool: vi.fn(), setDrawingEditValues: vi.fn(), valuesFromDrawing: vi.fn(), setDrawingEditOpen: vi.fn(), changeDrawingOrder: vi.fn(), removeDrawing: vi.fn(), onEditNodeName: vi.fn() };
 }
 
 function showFor(status: string, nodeType = "dynamips") {
