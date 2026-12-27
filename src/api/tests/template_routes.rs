@@ -473,3 +473,121 @@ async fn iou_license_settings_store_the_iourc_content_and_license_check_flag() {
     let (_, stored) = request(&app, Method::GET, "/v3/iou_license".into(), None).await;
     assert_eq!(stored, updated);
 }
+
+#[tokio::test]
+async fn docker_templates_reject_blank_images_on_create_and_edit() {
+    let (app, _directory) = test_router().await;
+    create_custom_from_runtime(&app, "docker", "Alpine custom").await;
+    for image in [None, Some(""), Some("   "), Some("\t\n"), Some("-malicious")] {
+        let mut body = serde_json::json!({
+            "name": "Invalid Docker",
+            "template_type": "docker",
+            "adapters": 1
+        });
+        if let Some(image) = image {
+            body["image"] = serde_json::json!(image);
+        }
+        let (status, error) = request(&app, Method::POST, "/v3/templates".into(), Some(body)).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{error}");
+        assert!(
+            error["message"].as_str().unwrap().contains("Docker image"),
+            "{error}"
+        );
+    }
+
+    let (status, template) = request(
+        &app,
+        Method::POST,
+        "/v3/templates".into(),
+        Some(serde_json::json!({
+            "name": "Valid Docker",
+            "template_type": "docker",
+            "image": "alpine:latest",
+            "adapters": 2
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{template}");
+    let template_id = template["template_id"].as_str().unwrap();
+
+    for image in ["", "   "] {
+        let (status, error) = request(
+            &app,
+            Method::PUT,
+            format!("/v3/templates/{template_id}"),
+            Some(serde_json::json!({ "image": image })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{error}");
+        assert!(
+            error["message"].as_str().unwrap().contains("Docker image"),
+            "{error}"
+        );
+    }
+    let (status, stored) = request(
+        &app,
+        Method::GET,
+        format!("/v3/templates/{template_id}"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(stored["image"], "alpine:latest");
+
+    let (status, updated) = request(
+        &app,
+        Method::PUT,
+        format!("/v3/templates/{template_id}"),
+        Some(serde_json::json!({ "name": "Renamed Docker", "image": "alpine:latest" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{updated}");
+    assert_eq!(updated["name"], "Renamed Docker");
+    assert_eq!(updated["image"], "alpine:latest");
+
+    let (_, runtime_templates) = request(&app, Method::GET, "/v3/templates".into(), None).await;
+    let runtime_template_id = runtime_templates
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| {
+            item["template_type"] == "docker"
+                && item["template_id"].as_str() != Some(template_id)
+        })
+        .unwrap_or_else(|| panic!("local Docker template is listed: {runtime_templates}"))["template_id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    for image in ["", "   "] {
+        let (status, error) = request(
+            &app,
+            Method::PUT,
+            format!("/v3/templates/{runtime_template_id}"),
+            Some(serde_json::json!({ "image": image })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{error}");
+        assert!(
+            error["message"].as_str().unwrap().contains("Docker image"),
+            "{error}"
+        );
+    }
+
+    let (_, project) = request(
+        &app,
+        Method::POST,
+        "/v3/projects".into(),
+        Some(serde_json::json!({ "name": "Docker template lab" })),
+    )
+    .await;
+    let project_id = project["project_id"].as_str().unwrap();
+    let (status, node) = request(
+        &app,
+        Method::POST,
+        format!("/v3/projects/{project_id}/templates/{template_id}"),
+        Some(serde_json::json!({ "name": "Docker node" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{node}");
+    assert_eq!(node["image"], "alpine:latest");
+}

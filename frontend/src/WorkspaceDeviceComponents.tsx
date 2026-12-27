@@ -11,8 +11,11 @@ import { iconForType, imageName, templateDescription } from "./map/TopologyCanva
 export function DeviceTemplateCard({ template, onAdd, onSave }: { template: RuntimeTemplate; onAdd: () => void; onSave: (id: string, patch: Record<string, unknown>) => Promise<void> }) {
   const Icon = iconForType(template.template_type);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const missingDockerImage = template.template_type === "docker"
+    && (("image_missing" in template && template.image_missing === true) || !("image" in template && typeof template.image === "string" && template.image.trim()));
   return <>
-  <div className="group flex items-center gap-2 rounded-md border border-transparent px-2 py-2 hover:border-border hover:bg-accent/50" draggable onDragStart={(event) => {
+  <div className="group flex items-center gap-2 rounded-md border border-transparent px-2 py-2 hover:border-border hover:bg-accent/50" draggable={!missingDockerImage} onDragStart={(event) => {
+    if (missingDockerImage) { event.preventDefault(); return; }
     event.dataTransfer.effectAllowed = "copy";
     event.dataTransfer.setData("application/x-network-simulator-template", template.template_id);
     event.dataTransfer.setData("text/plain", template.name);
@@ -21,7 +24,7 @@ export function DeviceTemplateCard({ template, onAdd, onSave }: { template: Runt
     <span className="grid size-8 shrink-0 place-items-center rounded-md bg-muted text-muted-foreground" draggable={false} style={{ pointerEvents: "none" }}><Icon size={17} /></span>
     <span className="flex min-w-0 flex-1 flex-col"><b className="truncate text-xs font-medium" title={template.name}>{template.name}</b><small className="truncate text-[11px] text-muted-foreground">{templateDescription(template)}</small></span>
     <Button variant="ghost" size="icon-xs" onClick={() => setSettingsOpen(true)} aria-label={`Configure ${template.name} template`} title="Configure template"><Settings2 /></Button>
-    <Button variant="ghost" size="icon-xs" onClick={onAdd} aria-label={`Add ${template.name}`} title="Add to topology"><Plus /></Button>
+    <Button variant="ghost" size="icon-xs" disabled={missingDockerImage} onClick={onAdd} aria-label={`Add ${template.name}`} title={missingDockerImage ? "Docker image is required" : "Add to topology"}><Plus /></Button>
   </div>
     <TemplateSettingsDialog template={template} open={settingsOpen} onOpenChange={setSettingsOpen} onSave={onSave} />
   </>;

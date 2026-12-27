@@ -158,6 +158,13 @@ pub(super) async fn sync_templates_from_images(state: &AppState) -> Result<(), A
 
 pub(super) fn mark_missing_images(templates: &mut [Value]) {
     for template in templates {
+        if template["template_type"].as_str() == Some("docker") {
+            let missing = template["image"]
+                .as_str()
+                .map_or(true, |image| image.trim().is_empty());
+            template["image_missing"] = json!(missing);
+            continue;
+        }
         let key = match template["template_type"].as_str() {
             Some("qemu") => "hda_disk_image",
             Some("dynamips") => "image",

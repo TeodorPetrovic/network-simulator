@@ -434,3 +434,44 @@ async fn controller_version_matches_the_upstream_shape_and_check_route() {
         StatusCode::CONFLICT
     );
 }
+
+#[tokio::test]
+async fn saved_empty_image_docker_templates_are_flagged_missing() {
+    let (app, _directory, store) = app().await;
+    let template_id = Uuid::new_v4().to_string();
+    let legacy = json!({
+        "template_id": template_id,
+        "name": "Legacy Docker",
+        "template_type": "docker",
+        "image": "   ",
+        "adapters": 1
+    });
+    sqlx::query("INSERT INTO controller_templates (template_id, template_json) VALUES (?, ?)")
+        .bind(&template_id)
+        .bind(legacy.to_string())
+        .execute(store.pool())
+        .await
+        .unwrap();
+
+    let response = send(&app, Method::GET, "/v3/templates", Body::empty(), None).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let templates = json_body(response).await;
+    let template = templates
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["template_id"] == template_id)
+        .expect("legacy Docker template is listed");
+    assert_eq!(template["image_missing"], true);
+
+    let response = send(
+        &app,
+        Method::GET,
+        &format!("/v3/templates/{template_id}"),
+        Body::empty(),
+        None,
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(json_body(response).await["image_missing"], true);
+}

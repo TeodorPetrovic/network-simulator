@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { dockerImageError } from "./dockerImage";
 
 const DYNAMIPS_PLATFORMS = ["c1700", "c2600", "c2691", "c3600", "c3725", "c3745", "c7200"];
 const CHASSIS: Record<string, string[]> = {
@@ -45,6 +46,7 @@ export function TemplateSettingsDialog({ template, open, onOpenChange, onSave }:
         boot_priority: template.boot_priority ?? "c",
       } : {}),
       ...(template.template_type === "docker" ? {
+        image: template.image ?? "",
         start_command: template.start_command ?? "",
         environment: template.environment ?? "",
         extra_hosts: template.extra_hosts ?? "",
@@ -63,10 +65,11 @@ export function TemplateSettingsDialog({ template, open, onOpenChange, onSave }:
     setError("");
   }, [open, template]);
 
-  const field = (name: string, label: string, type = "text", helper?: string) => <div className="grid min-w-0 content-start gap-2" key={name}>
+  const field = (name: string, label: string, type = "text", helper?: string, error?: string) => <div className="grid min-w-0 content-start gap-2" key={name}>
     <Label htmlFor={`template-${template.template_id}-${name}`}>{label}</Label>
-    <Input id={`template-${template.template_id}-${name}`} type={type} required={name === "name" || type === "number"} step={name === "cpus" && template.template_type === "docker" ? "0.25" : undefined} value={draft[name] ?? ""} min={type === "number" ? "0" : undefined} onChange={(event) => setDraft((current) => ({ ...current, [name]: event.target.value }))} />
-    {helper && <span className="text-xs text-muted-foreground">{helper}</span>}
+    <Input id={`template-${template.template_id}-${name}`} type={type} required={name === "name" || name === "image" || type === "number"} step={name === "cpus" && template.template_type === "docker" ? "0.25" : undefined} value={draft[name] ?? ""} min={type === "number" ? "0" : undefined} aria-invalid={error ? true : undefined} aria-describedby={error ? `template-${template.template_id}-${name}-error` : undefined} onChange={(event) => setDraft((current) => ({ ...current, [name]: event.target.value }))} />
+    {error && <span id={`template-${template.template_id}-${name}-error`} role="alert" className="text-xs text-destructive">{error}</span>}
+    {helper && !error && <span className="text-xs text-muted-foreground">{helper}</span>}
   </div>;
   const selectField = (name: string, label: string, values: string[]) => <div className="grid min-w-0 content-start gap-2" key={name}>
     <Label>{label}</Label>
@@ -88,6 +91,8 @@ export function TemplateSettingsDialog({ template, open, onOpenChange, onSave }:
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const imageError = template.template_type === "docker" ? dockerImageError(draft.image) : "";
+    if (imageError) { setError(imageError); return; }
     setSaving(true);
     setError("");
     const patch: Record<string, unknown> = { name: draft.name?.trim() };
@@ -100,6 +105,7 @@ export function TemplateSettingsDialog({ template, open, onOpenChange, onSave }:
       patch.boot_priority = draft.boot_priority;
     } else if (template.template_type === "docker") {
       patch.cpus = Number(draft.cpus);
+      patch.image = draft.image ?? "";
       patch.start_command = draft.start_command ?? "";
       patch.environment = draft.environment ?? "";
       patch.extra_hosts = draft.extra_hosts ?? "";
@@ -124,8 +130,9 @@ export function TemplateSettingsDialog({ template, open, onOpenChange, onSave }:
   }
 
   const kind = template.template_type;
+  const imageError = kind === "docker" ? dockerImageError(draft.image) : "";
   const tabs: SettingsTab[] = [{ id: "general", label: "General", content: <>
-    <SettingsSection title="Template identity">{field("name", "Template name")}</SettingsSection>
+    <SettingsSection title="Template identity">{field("name", "Template name")}{kind === "docker" && field("image", "Docker image", "text", "Reference of an installed Docker image, for example alpine:latest.", imageError)}</SettingsSection>
     {(["qemu", "docker", "dynamips"].includes(kind)) && <SettingsSection title="Compute resources" columns>
       {field("memory", kind === "docker" ? "Memory limit (MB)" : "RAM (MB)", "number", kind === "docker" ? "0 means no Docker memory limit." : undefined)}
       {(kind === "qemu" || kind === "docker") && field("cpus", kind === "qemu" ? "vCPUs" : "CPU limit", "number", kind === "docker" ? "0 means no Docker CPU limit." : undefined)}
@@ -150,5 +157,5 @@ export function TemplateSettingsDialog({ template, open, onOpenChange, onSave }:
   </SettingsSection> });
   if (kind === "docker") tabs.push({ id: "storage", label: "Storage", content: <SettingsSection title="Persistent storage">{textArea("extra_volumes", "Persistent container paths", "One absolute path inside the container per line. Data is stored under the project runtime directory.")}</SettingsSection> });
   if (kind === "dynamips") tabs.push({ id: "advanced", label: "Advanced", content: <SettingsSection title="Runtime tuning">{field("idlepc", "Idle-PC value", "text", "Leave blank to let the router use its normal idle behavior.")}</SettingsSection> });
-  return <SettingsDialog open={open} onOpenChange={onOpenChange} title="Configure template" context={template.name} description="Global defaults for new devices. Existing devices keep their current settings." tabs={tabs} onSubmit={(event) => void save(event)} saving={saving} saveDisabled={!draft.name?.trim()} saveLabel="Save template" error={error} />;
+  return <SettingsDialog open={open} onOpenChange={onOpenChange} title="Configure template" context={template.name} description="Global defaults for new devices. Existing devices keep their current settings." tabs={tabs} onSubmit={(event) => void save(event)} saving={saving} saveDisabled={!draft.name?.trim() || Boolean(imageError)} saveLabel="Save template" error={error} />;
 }

@@ -174,18 +174,25 @@ pub(super) async fn create_node_from_template(
         return create_builtin_node(state, project_id.to_string(), node).await;
     }
     let mut node = if node_type == "docker" {
+        let value_or = |key: &str, fallback: Value| {
+            template
+                .get(key)
+                .filter(|value| !value.is_null())
+                .cloned()
+                .unwrap_or(fallback)
+        };
         json!({
             "name": name,
             "node_type": "docker",
             "image": template["image"],
-            "image_digest": template["image_digest"],
+            "image_digest": value_or("image_digest", Value::Null),
             "template_id": template_id,
-            "adapters": template["adapters"],
-            "memory": template["memory"],
-            "cpus": template["cpus"],
-            "environment": template["environment"],
-            "extra_hosts": template["extra_hosts"],
-            "extra_volumes": template["extra_volumes"],
+            "adapters": value_or("adapters", json!(1)),
+            "memory": value_or("memory", json!(0)),
+            "cpus": value_or("cpus", json!(0)),
+            "environment": value_or("environment", json!("")),
+            "extra_hosts": value_or("extra_hosts", json!("")),
+            "extra_volumes": value_or("extra_volumes", json!([])),
             "extra_configs": usage
                 .get("extra_configs")
                 .filter(|value| !value.is_null())
@@ -208,13 +215,13 @@ pub(super) async fn create_node_from_template(
                         .cloned()
                 })
                 .unwrap_or(json!("")),
-            "console_type": template["console_type"],
-            "console_resolution": template["console_resolution"],
-            "console_http_port": template["console_http_port"],
-            "console_http_path": template["console_http_path"],
-            "console_vnc_port": template["console_vnc_port"],
-            "aux_type": template["aux_type"],
-            "custom_adapters": template["custom_adapters"],
+            "console_type": value_or("console_type", json!("telnet")),
+            "console_resolution": value_or("console_resolution", json!("1024x768")),
+            "console_http_port": value_or("console_http_port", json!(80)),
+            "console_http_path": value_or("console_http_path", json!("/")),
+            "console_vnc_port": template.get("console_vnc_port").cloned().unwrap_or(Value::Null),
+            "aux_type": value_or("aux_type", json!("none")),
+            "custom_adapters": value_or("custom_adapters", json!([])),
             "x": usage.get("x").cloned().unwrap_or(json!(0)),
             "y": usage.get("y").cloned().unwrap_or(json!(0))
         })

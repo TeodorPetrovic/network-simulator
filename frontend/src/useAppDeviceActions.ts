@@ -21,6 +21,10 @@ export function useAppDeviceActions({ projectId, topology, templates, setError, 
       setError("That device template is no longer available. Refresh the device library and try again.");
       return;
     }
+    if (template.template_type === "docker" && !("image" in template && typeof template.image === "string" && template.image.trim())) {
+      setError("This Docker template has no image. Set an image in Preferences before adding a device.");
+      return;
+    }
     const free = freeGridSlot(topology.nodes);
     const position = { x: x ?? free.x, y: y ?? free.y };
     const name = template.template_type === "dynamips" ? generatedNodeName(template, topology.nodes, pendingNodeNames).replace(/[^a-zA-Z0-9._-]/g, "") : generatedNodeName(template, topology.nodes, pendingNodeNames);

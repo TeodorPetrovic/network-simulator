@@ -18,6 +18,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { useConfirm } from "@/components/confirm-dialog";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
+import { dockerImageError } from "./dockerImage";
 
 type RuntimeKey = "docker" | "qemu" | "vpcs" | "dynamips" | "cloud" | "nat" | "ethernet_hub" | "ethernet_switch" | "iou" | "virtualbox" | "vmware";
 export type TemplateRecord = RuntimeTemplate & { template_type: RuntimeKey; [key: string]: unknown };
@@ -44,7 +45,7 @@ const field = (key: string, label: string, section: string, active = false, kind
 
 const fieldsByRuntime: Record<RuntimeKey, FieldSpec[]> = {
   docker: [
-    field("name", "Template name", "General", true), field("default_name_format", "Default name format", "General"), field("category", "Category", "General"), field("symbol", "Symbol", "General"), field("image", "Image name", "General", false, "text", { createOnly: true }),
+    field("name", "Template name", "General", true), field("default_name_format", "Default name format", "General"), field("category", "Category", "General"), field("symbol", "Symbol", "General"), field("image", "Image name", "General", true, "text", { help: "Reference of an installed Docker image, for example alpine:latest." }),
     field("start_command", "Start command", "Startup", true, "textarea"), field("environment", "Environment", "Startup", true, "textarea", { help: "One KEY=VALUE entry per line." }), field("extra_hosts", "Extra hosts", "Network", true, "textarea", { help: "One host:address entry per line." }), field("extra_volumes", "Persistent paths", "Storage", true, "textarea", { help: "One absolute container path per line." }),
     field("adapters", "Adapters", "Network", true, "number"), field("base_mac", "Base MAC", "Network"), field("console_type", "Console type", "Network", false, "select", { options: ["telnet", "vnc", "http", "none"] }), field("console_resolution", "VNC console resolution", "Network"), field("console_http_port", "HTTP port in the container", "Network", false, "number"), field("console_http_path", "HTTP path", "Network"), field("console_vnc_port", "VNC port in the container (optional)", "Network", false, "number"), field("console_auto_start", "Auto start console", "Network", false, "boolean"),
     field("memory", "Memory limit (MB)", "Advanced", true, "number", { help: "0 means no Docker memory limit." }), field("cpus", "CPU limit", "Advanced", true, "number", { help: "0 means no Docker CPU limit." }),
@@ -90,13 +91,15 @@ const initialValues = (template?: Partial<TemplateRecord>, runtime?: RuntimeKey)
   })) as Record<string, string>;
 };
 
-function SettingField({ spec, value, onChange, showPending = true }: { spec: FieldSpec; value: string; onChange: (value: string) => void; showPending?: boolean }) {
+function SettingField({ spec, value, onChange, showPending = true, error }: { spec: FieldSpec; value: string; onChange: (value: string) => void; showPending?: boolean; error?: string }) {
   const disabled = showPending && !spec.active;
   const id = `pref-${spec.key}`;
+  const errorId = `${id}-error`;
   return <div className="grid min-w-0 content-start gap-2">
     <Label htmlFor={id} className="flex flex-wrap items-center justify-between gap-2 text-sm font-medium"><span>{spec.label}</span>{disabled && <Badge variant="outline">Pending backend</Badge>}</Label>
-    {spec.kind === "boolean" ? <Checkbox id={id} checked={value === "true"} disabled={disabled} onCheckedChange={(checked) => onChange(String(checked === true))} /> : spec.kind === "textarea" ? <Textarea id={id} value={value} disabled={disabled} className="min-h-24 font-mono text-xs leading-relaxed" rows={4} onChange={(event) => onChange(event.target.value)} /> : spec.kind === "select" ? <Select value={value || spec.options?.[0] || ""} onValueChange={onChange} disabled={disabled}><SelectTrigger id={id} aria-label={spec.label}><SelectValue placeholder="Choose a value" /></SelectTrigger><SelectContent position="popper" align="start">{(spec.options ?? []).map((option) => <SelectItem key={option} value={option}>{option}</SelectItem>)}</SelectContent></Select> : <Input id={id} type={spec.kind === "number" ? "number" : "text"} value={value} disabled={disabled} onChange={(event) => onChange(event.target.value)} />}
-    {spec.help && <span className="text-xs text-muted-foreground">{spec.help}</span>}
+    {spec.kind === "boolean" ? <Checkbox id={id} checked={value === "true"} disabled={disabled} onCheckedChange={(checked) => onChange(String(checked === true))} /> : spec.kind === "textarea" ? <Textarea id={id} value={value} disabled={disabled} className="min-h-24 font-mono text-xs leading-relaxed" rows={4} onChange={(event) => onChange(event.target.value)} /> : spec.kind === "select" ? <Select value={value || spec.options?.[0] || ""} onValueChange={onChange} disabled={disabled}><SelectTrigger id={id} aria-label={spec.label}><SelectValue placeholder="Choose a value" /></SelectTrigger><SelectContent position="popper" align="start">{(spec.options ?? []).map((option) => <SelectItem key={option} value={option}>{option}</SelectItem>)}</SelectContent></Select> : <Input id={id} type={spec.kind === "number" ? "number" : "text"} value={value} disabled={disabled} aria-invalid={error ? true : undefined} aria-describedby={error ? errorId : undefined} onChange={(event) => onChange(event.target.value)} />}
+    {error && <span id={errorId} role="alert" className="text-xs text-destructive">{error}</span>}
+    {spec.help && !error && <span className="text-xs text-muted-foreground">{spec.help}</span>}
   </div>;
 }
 
@@ -108,7 +111,10 @@ export function TemplateEditor({ template, runtime, open, onOpenChange, onSave, 
   const sections = [...new Set(specs.map((item) => item.section))];
   useEffect(() => { if (open) { setValues(initialValues(template, runtime)); setError(""); } }, [open, template, runtime]);
   async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); setSaving(true); setError("");
+    event.preventDefault();
+    const imageError = runtime === "docker" ? dockerImageError(values.image) : "";
+    if (imageError) { setError(imageError); return; }
+    setSaving(true); setError("");
     const payload: Record<string, unknown> = {};
     for (const spec of specs) {
       if ((!spec.active && !(creating && spec.createOnly)) || (spec.createOnly && !creating)) continue;
@@ -134,7 +140,8 @@ export function TemplateEditor({ template, runtime, open, onOpenChange, onSave, 
       if (runtime === "dynamips" && spec.key === "chassis") return { ...current, chassis: value, slot0: dynamipsSlot0(current.platform ?? "c7200", value) };
       return { ...current, [spec.key]: value };
     });
-    return <div key={spec.key} className={spec.kind === "textarea" ? "min-w-0 sm:col-span-2" : "min-w-0"}><SettingField spec={liveSpec} value={values[spec.key] ?? ""} onChange={onChange} showPending={!creating || !spec.createOnly} /></div>;
+    const error = runtime === "docker" && spec.key === "image" ? dockerImageError(values.image) : "";
+    return <div key={spec.key} className={spec.kind === "textarea" ? "min-w-0 sm:col-span-2" : "min-w-0"}><SettingField spec={liveSpec} value={values[spec.key] ?? ""} onChange={onChange} showPending={!creating || !spec.createOnly} error={error} /></div>;
   };
   const tabs = sections.map((section) => {
     const fields = specs.filter((spec) => spec.section === section && !(runtime === "dynamips" && spec.key === "chassis" && !dynamipsChassis[values.platform ?? "c7200"]));
@@ -145,7 +152,8 @@ export function TemplateEditor({ template, runtime, open, onOpenChange, onSave, 
       {pending.length > 0 && <details className="rounded-lg border p-4" open={editable.length === 0 ? true : undefined}><summary className="cursor-pointer text-sm font-medium">Unavailable settings <span className="ml-1 text-xs font-normal text-muted-foreground">({pending.length})</span></summary><p className="my-3 text-xs text-muted-foreground">These options are not yet supported by the controller and cannot be changed.</p><div className="grid items-start gap-4 sm:grid-cols-2">{pending.map(renderField)}</div></details>}
     </> };
   });
-  return <SettingsDialog open={open} onOpenChange={onOpenChange} title={creating ? "Create template" : "Template settings"} context={runtimeLabels[runtime]} description="Configure defaults for new devices. Existing devices keep their own settings." tabs={tabs} onSubmit={(event) => void submit(event)} saving={saving} saveDisabled={!values.name?.trim()} saveLabel={creating ? "Create template" : "Save template"} error={error} />;
+  const imageError = runtime === "docker" ? dockerImageError(values.image) : "";
+  return <SettingsDialog open={open} onOpenChange={onOpenChange} title={creating ? "Create template" : "Template settings"} context={runtimeLabels[runtime]} description="Configure defaults for new devices. Existing devices keep their own settings." tabs={tabs} onSubmit={(event) => void submit(event)} saving={saving} saveDisabled={!values.name?.trim() || Boolean(imageError)} saveLabel={creating ? "Create template" : "Save template"} error={error} />;
 }
 
 export function PreferencesPage({ fromProject }: { fromProject?: string } = {}) {
