@@ -17,6 +17,19 @@ function render<P>(def: unknown, props: P): React.ReactNode {
   return typeof def === "function" ? (def as (p: P) => React.ReactNode)(props) : (def as React.ReactNode)
 }
 
+/**
+ * A column with `meta.className: "w-full max-w-0"` stretches into the remaining width and truncates
+ * long cells. `max-w-0` alone lets auto table layout collapse that column to its icon when the other
+ * columns need more room than the viewport, so pair it with a readable minimum and let the table
+ * scroll horizontally instead.
+ */
+function columnClassName(meta: unknown): string | undefined {
+  const className = (meta as { className?: string } | undefined)?.className
+  if (!className) return undefined
+  if (!/(^|\s)max-w-0(\s|$)/.test(className) || /(^|\s)min-w-/.test(className)) return className
+  return `${className} min-w-56`
+}
+
 export function SortHeader({ column, children }: { column: { getIsSorted: () => false | "asc" | "desc"; toggleSorting: (desc?: boolean) => void }; children: React.ReactNode }) {
   const sorted = column.getIsSorted()
   return (
@@ -69,7 +82,7 @@ export function DataTable<TData>({
           {table.getHeaderGroups().map((group) => (
             <TableRow key={group.id}>
               {group.headers.map((header) => (
-                <TableHead key={header.id} className={(header.column.columnDef.meta as { className?: string } | undefined)?.className}>
+                <TableHead key={header.id} className={columnClassName(header.column.columnDef.meta)}>
                   {header.isPlaceholder ? null : render(header.column.columnDef.header, header.getContext())}
                 </TableHead>
               ))}
@@ -82,7 +95,7 @@ export function DataTable<TData>({
           ) : rows.length ? rows.map((row) => (
             <TableRow key={row.id}>
               {row.getVisibleCells().map((cell) => (
-                <TableCell key={cell.id} className={(cell.column.columnDef.meta as { className?: string } | undefined)?.className}>
+                <TableCell key={cell.id} className={columnClassName(cell.column.columnDef.meta)}>
                   {render(cell.column.columnDef.cell, cell.getContext())}
                 </TableCell>
               ))}
