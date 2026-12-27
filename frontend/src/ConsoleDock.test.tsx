@@ -32,6 +32,11 @@ describe("floating console dock", () => {
     fireEvent.click(screen.getAllByRole("button", { name: "Restore console dock" }).at(-1)!);
     expect(minimized.onRestore).toHaveBeenCalledOnce();
   });
+  it("hides the reset control while minimized and keeps restore available", () => {
+    render(<ConsoleDock {...props(true)} />);
+    expect(screen.queryByRole("button", { name: "Reset console position" })).toBeNull();
+    expect(screen.getAllByRole("button", { name: "Restore console dock" })).toHaveLength(1);
+  });
   it("moves the entire console view to a new window and empties the dock", () => {
     const open = vi.spyOn(window, "open").mockReturnValue(null);
     const p = props();
