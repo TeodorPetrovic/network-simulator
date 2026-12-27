@@ -20,7 +20,7 @@ import { popOutWindow } from "./floating";
 import { captureDisplayName, defaultCaptureName, serializeSvgScreenshot, svgScreenshotPng } from "./map/helpers";
 import type { DrawingTool } from "./map/helpers";
 import { TopologyCanvas, scene, maxZoom, messageFor, safeFileName, sameEndpoint, valuesFromDrawing } from "./map/TopologyCanvas";
-import { pngScreenshotAvailable, spreadOverlappingNodes } from "./workspaceUtils";
+import { fitTopologyView, pngScreenshotAvailable, spreadOverlappingNodes } from "./workspaceUtils";
 import type { Selection } from "./map/TopologyCanvas";
 import { alignNodes, distributeNodes } from "./map/layout";
 
@@ -38,6 +38,19 @@ import { CopilotWindow } from "./copilot/CopilotWindow";
 import { webWiresharkClientUrl } from "./api";
 
 type DrawingValues = { width: number; height: number; stroke: string; fill: string; strokeWidth: number; text: string; imageDataUrl?: string };
+
+const WIDE_WORKSPACE_MIN_WIDTH = 1024;
+
+function useWideWorkspace() {
+  const [wide, setWide] = useState(() => typeof window === "undefined" ? true : window.innerWidth >= WIDE_WORKSPACE_MIN_WIDTH);
+  useEffect(() => {
+    const update = () => setWide(window.innerWidth >= WIDE_WORKSPACE_MIN_WIDTH);
+    update();
+    window.addEventListener("resize", update);
+    return () => window.removeEventListener("resize", update);
+  }, []);
+  return wide;
+}
 
 export type SimulatorWorkspaceProps = {
   project: Project;
@@ -175,27 +188,44 @@ export function SimulatorWorkspace(props: SimulatorWorkspaceProps) {
   const [view, setView] = useState({ zoom: 1, centerX: 0, centerY: 0 });
   const viewKey = `ns.view.${props.project.project_id}`;
   const [savedViewLoaded, setSavedViewLoaded] = useState(false);
+  const [viewInitialized, setViewInitialized] = useState(false);
+  const [viewProjectId, setViewProjectId] = useState<string | null>(null);
   useEffect(() => {
     setSavedViewLoaded(false);
+    setViewInitialized(false);
+    setViewProjectId(null);
+    let restored = false;
     try {
       const raw = localStorage.getItem(`ns.view.${props.project.project_id}`);
       const saved = raw ? JSON.parse(raw) as { zoom?: number; centerX?: number; centerY?: number } : null;
       if (saved && Number.isFinite(saved.zoom) && Number.isFinite(saved.centerX) && Number.isFinite(saved.centerY)) {
         setView({ zoom: Math.max(0.1, Math.min(maxZoom, saved.zoom!)), centerX: saved.centerX!, centerY: saved.centerY! });
+        restored = true;
       }
     } catch { /* Ignore invalid or unavailable local storage. */ }
     setSavedViewLoaded(true);
+    if (restored) setViewInitialized(true);
+    setViewProjectId(props.project.project_id);
   }, [props.project.project_id]);
-  useEffect(() => { if (savedViewLoaded) try { localStorage.setItem(viewKey, JSON.stringify(view)); } catch { /* Storage can be disabled. */ } }, [savedViewLoaded, view, viewKey]);
+  useEffect(() => { if (savedViewLoaded && viewInitialized && viewProjectId === props.project.project_id) try { localStorage.setItem(viewKey, JSON.stringify(view)); } catch { /* Storage can be disabled. */ } }, [savedViewLoaded, viewInitialized, viewProjectId, view, viewKey, props.project.project_id]);
   const [showInterfaceLabels, setShowInterfaceLabels] = useState(false);
   const [topology, setTopology] = useState(props.topology);
   const [deviceQuery, setDeviceQuery] = useState("");
   const [deviceSidebarExpanded, setDeviceSidebarExpanded] = useState(false);
+  const isWideWorkspace = useWideWorkspace();
   const [dockState, setDockState] = useState(() => { try { const saved = JSON.parse(localStorage.getItem("ns.docks") ?? "{}"); return { topology: saved.topology ?? true, servers: saved.servers ?? true }; } catch { return { topology: true, servers: true }; } });
-  const topologyDockOpen = dockState.topology;
-  const serversDockOpen = dockState.servers;
-  const setTopologyDockOpen = (open: boolean) => setDockState((current) => ({ ...current, topology: open }));
-  const setServersDockOpen = (open: boolean) => setDockState((current) => ({ ...current, servers: open }));
+  const [compactDocks, setCompactDocks] = useState({ topology: false, servers: false });
+  useEffect(() => { setCompactDocks({ topology: false, servers: false }); }, [isWideWorkspace]);
+  const topologyDockOpen = isWideWorkspace ? dockState.topology : compactDocks.topology;
+  const serversDockOpen = isWideWorkspace ? dockState.servers : compactDocks.servers;
+  const setTopologyDockOpen = (open: boolean) => {
+    if (isWideWorkspace) setDockState((current) => ({ ...current, topology: open }));
+    else setCompactDocks((current) => ({ ...current, topology: open }));
+  };
+  const setServersDockOpen = (open: boolean) => {
+    if (isWideWorkspace) setDockState((current) => ({ ...current, servers: open }));
+    else setCompactDocks((current) => ({ ...current, servers: open }));
+  };
   useEffect(() => { try { localStorage.setItem("ns.docks", JSON.stringify(dockState)); } catch { /* Storage can be disabled. */ } }, [dockState]);
   const [configureNode, setConfigureNode] = useState<Node | null>(null);
   const [configFileNode, setConfigFileNode] = useState<Node | null>(null);
@@ -268,18 +298,7 @@ export function SimulatorWorkspace(props: SimulatorWorkspaceProps) {
   }, [featureMessage]);
 
   function fitTopology() {
-    if (topology.nodes.length === 0) {
-      setView({ zoom: 1, centerX: 0, centerY: 0 });
-      return;
-    }
-    const xValues = canvasNodes.map((node) => Number(node.x ?? 0));
-    const yValues = canvasNodes.map((node) => Number(node.y ?? 0));
-    const minX = Math.min(...xValues);
-    const maxX = Math.max(...xValues);
-    const minY = Math.min(...yValues);
-    const maxY = Math.max(...yValues);
-    const zoom = Math.max(0.1, Math.min(maxZoom, Math.min(scene.width / (maxX - minX + 244), scene.height / (maxY - minY + 166))));
-    setView({ zoom, centerX: (minX + maxX) / 2, centerY: (minY + maxY) / 2 });
+    setView(fitTopologyView(canvasNodes, scene, maxZoom));
   }
 
   function zoomToSelection() {
@@ -296,8 +315,10 @@ export function SimulatorWorkspace(props: SimulatorWorkspaceProps) {
   }
 
   useEffect(() => {
-    if (savedViewLoaded && !localStorage.getItem(viewKey)) fitTopology();
-  }, [props.project.project_id, savedViewLoaded]);
+    if (!savedViewLoaded || viewInitialized) return;
+    setView(fitTopologyView(canvasNodes, scene, maxZoom));
+    setViewInitialized(true);
+  }, [props.project.project_id, savedViewLoaded, viewInitialized, canvasNodes]);
 
   async function exportScreenshot(request: ScreenshotRequest) {
     const svg = document.querySelector<SVGSVGElement>("svg[aria-label=\"Network topology canvas\"]");
@@ -439,9 +460,10 @@ export function SimulatorWorkspace(props: SimulatorWorkspaceProps) {
       <WorkspaceToolbar workspace={props} topology={topology} selectedNodeIds={selectedNodeIds} selectedLifecycleNodes={selectedLifecycleNodes} projectLocked={projectLocked} gridVisible={gridVisible} setGridVisible={setGridVisible} snapToGrid={snapToGrid} setSnapToGrid={setSnapToGrid} selectedDrawing={selectedDrawing} selectedLink={selectedLink} runBulkLifecycle={runBulkLifecycle} runAllLifecycle={runAllLifecycle} deleteSelectedNodes={deleteSelectedNodes} toggleProjectLock={toggleProjectLock} startDrawingTool={startDrawingTool} setDrawingEditTool={setDrawingEditTool} setDrawingEditValues={setDrawingEditValues} valuesFromDrawing={valuesFromDrawing} setDrawingEditOpen={setDrawingEditOpen} changeDrawingOrder={changeDrawingOrder} removeDrawing={removeDrawing} setSnapshotsOpen={setSnapshotsOpen} setLogOpen={setLogOpen} setScreenshotOpen={setScreenshotOpen} setLinkPropertiesOpen={setLinkPropertiesOpen} setHelpOpen={setHelpOpen} setInfoOpen={setInfoOpen} onToggleConsoleDock={props.onToggleConsoleDock ?? (() => props.onOpenConsoleDock?.())} consoleDockOpen={props.consoleOpen ?? false} copilotOpen={copilotOpen} onToggleCopilot={() => setCopilotOpen((open) => !open)} onSelectAll={() => { setSelectedNodeIds(topology.nodes.map((node) => node.node_id)); props.onSelectCanvas(); }} onSelectNone={() => { setSelectedNodeIds([]); setSelectedDrawingId(null); props.onSelectCanvas(); }} arrangeSelection={arrangeSelection} toggleSelectedNodeLocks={toggleSelectedNodeLocks} copySelectedNodes={copySelectedNodes} pasteCopiedNodes={() => void pasteCopiedNodes()} topologyDockOpen={topologyDockOpen} serversDockOpen={serversDockOpen} onToggleTopologyDock={() => setTopologyDockOpen(!topologyDockOpen)} onToggleServersDock={() => setServersDockOpen(!serversDockOpen)} zoom={view.zoom} onZoom={(delta) => setView((current) => ({ ...current, zoom: Math.max(0.1, Math.min(maxZoom, Number((current.zoom + delta).toFixed(1)))) }))} onFitTopology={fitTopology} onZoomToSelection={zoomToSelection} onResetZoom={() => setView({ zoom: 1, centerX: 0, centerY: 0 })} showInterfaceLabels={showInterfaceLabels} onToggleInterfaceLabels={() => setShowInterfaceLabels((current) => !current)} />
       <WorkspaceIconToolbar workspace={props} selectedLink={selectedLink} setLinkPropertiesOpen={setLinkPropertiesOpen} startDrawingTool={startDrawingTool} runAllLifecycle={runAllLifecycle} showInterfaceLabels={showInterfaceLabels} onToggleInterfaceLabels={() => setShowInterfaceLabels((current) => !current)} zoomIn={() => setView((current) => ({ ...current, zoom: Math.min(maxZoom, Number((current.zoom + 0.1).toFixed(1))) }))} zoomOut={() => setView((current) => ({ ...current, zoom: Math.max(0.1, Number((current.zoom - 0.1).toFixed(1))) }))} fitTopology={fitTopology} />
 
-      <div className={`relative grid min-h-0 min-w-0 flex-1 overflow-hidden ${!topologyDockOpen && !serversDockOpen ? "grid-cols-[auto_minmax(0,1fr)_0]" : "grid-cols-[auto_minmax(0,1fr)_18rem]"}`}>
+      <div className={`relative grid min-h-0 min-w-0 flex-1 overflow-hidden ${isWideWorkspace ? (topologyDockOpen || serversDockOpen ? "grid-cols-[auto_minmax(0,1fr)_18rem]" : "grid-cols-[auto_minmax(0,1fr)_0]") : "grid-cols-[auto_minmax(0,1fr)]"}`}>
         <WorkspaceSidebar workspace={props} deviceQuery={deviceQuery} setDeviceQuery={setDeviceQuery} groupedTemplates={groupedTemplates} expanded={deviceSidebarExpanded} onExpandedChange={setDeviceSidebarExpanded} />
-        <WorkspaceDocks workspace={props} topology={topology} topologyOpen={topologyDockOpen} serversOpen={serversDockOpen} onCloseTopology={() => setTopologyDockOpen(false)} onCloseServers={() => setServersDockOpen(false)} selectedLink={selectedLink} onConfigureNode={() => selectedNode && setConfigureNode(selectedNode)} onOpenLinkProperties={() => setLinkPropertiesOpen(true)} onToggleLinkSuspend={(link) => void toggleLinkSuspend(link)} onOpenCaptureViewer={(link) => void openCaptureViewer(link)} renderNodeContextMenu={(nodeId) => { const node = topology.nodes.find((item) => item.node_id === nodeId); return node ? <WorkspaceContextMenu workspace={props} selectedNode={node} selectedLink={null} selectedDrawing={null} selectedNodeIds={selectedNodeIds} projectLocked={projectLocked} arrangeSelection={arrangeSelection} setConfigureNode={setConfigureNode} setConfigNode={setConfigFileNode} setSymbolNode={setSymbolNode} toggleNodeIsolation={toggleNodeIsolation} toggleNodeLock={toggleNodeLock} setLinkPropertiesOpen={setLinkPropertiesOpen} toggleLinkSuspend={toggleLinkSuspend} setDrawingEditTool={setDrawingEditTool} setDrawingEditValues={setDrawingEditValues} valuesFromDrawing={valuesFromDrawing} setDrawingEditOpen={setDrawingEditOpen} changeDrawingOrder={changeDrawingOrder} removeDrawing={removeDrawing} /> : null; }} />
+        {!isWideWorkspace && (topologyDockOpen || serversDockOpen) && <button type="button" aria-label="Close workspace docks" className="absolute inset-0 z-20 bg-foreground/10" onClick={() => setCompactDocks({ topology: false, servers: false })} />}
+        {(isWideWorkspace || topologyDockOpen || serversDockOpen) && <WorkspaceDocks overlay={!isWideWorkspace} workspace={props} topology={topology} topologyOpen={topologyDockOpen} serversOpen={serversDockOpen} onCloseTopology={() => setTopologyDockOpen(false)} onCloseServers={() => setServersDockOpen(false)} selectedLink={selectedLink} onConfigureNode={() => selectedNode && setConfigureNode(selectedNode)} onOpenLinkProperties={() => setLinkPropertiesOpen(true)} onToggleLinkSuspend={(link) => void toggleLinkSuspend(link)} onOpenCaptureViewer={(link) => void openCaptureViewer(link)} renderNodeContextMenu={(nodeId) => { const node = topology.nodes.find((item) => item.node_id === nodeId); return node ? <WorkspaceContextMenu workspace={props} selectedNode={node} selectedLink={null} selectedDrawing={null} selectedNodeIds={selectedNodeIds} projectLocked={projectLocked} arrangeSelection={arrangeSelection} setConfigureNode={setConfigureNode} setConfigNode={setConfigFileNode} setSymbolNode={setSymbolNode} toggleNodeIsolation={toggleNodeIsolation} toggleNodeLock={toggleNodeLock} setLinkPropertiesOpen={setLinkPropertiesOpen} toggleLinkSuspend={toggleLinkSuspend} setDrawingEditTool={setDrawingEditTool} setDrawingEditValues={setDrawingEditValues} valuesFromDrawing={valuesFromDrawing} setDrawingEditOpen={setDrawingEditOpen} changeDrawingOrder={changeDrawingOrder} removeDrawing={removeDrawing} /> : null; }} />}
         <Card className="col-start-2 row-start-1 flex min-h-0 min-w-0 flex-col gap-0 overflow-hidden rounded-none border-0 bg-background py-0 shadow-none">
           <ContextMenu>
             <ContextMenuTrigger asChild>

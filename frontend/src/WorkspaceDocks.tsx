@@ -25,10 +25,11 @@ export type WorkspaceDocksProps = {
   onToggleLinkSuspend: (link: Link) => void;
   onOpenCaptureViewer: (link: Link) => void;
   renderNodeContextMenu: (nodeId: string) => ReactNode;
+  overlay?: boolean;
 };
 
-export function WorkspaceDocks({ workspace, topology, topologyOpen, serversOpen, onCloseTopology, onCloseServers, selectedLink, onConfigureNode, onOpenLinkProperties, onToggleLinkSuspend, onOpenCaptureViewer, renderNodeContextMenu }: WorkspaceDocksProps) {
-  return <aside className="col-start-3 row-start-1 flex min-h-0 min-w-0 flex-col overflow-y-auto border-l bg-background" aria-label="Workspace docks">
+export function WorkspaceDocks({ workspace, topology, topologyOpen, serversOpen, onCloseTopology, onCloseServers, selectedLink, onConfigureNode, onOpenLinkProperties, onToggleLinkSuspend, onOpenCaptureViewer, renderNodeContextMenu, overlay = false }: WorkspaceDocksProps) {
+  return <aside className={`${overlay ? "absolute inset-y-0 right-0 z-30 w-[min(18rem,calc(100%-3rem))] shadow-xl" : "col-start-3 row-start-1"} flex min-h-0 min-w-0 flex-col overflow-y-auto border-l bg-background`} aria-label="Workspace docks">
     {topologyOpen && <section className="flex min-h-0 flex-col overflow-hidden border-b bg-background" aria-label="Topology Summary">
       <header className="flex min-h-11 items-center justify-between gap-2 border-b border-sidebar-border px-3"><b className="shrink-0 whitespace-nowrap text-[11px] font-semibold">Topology Summary</b><span className="ml-auto min-w-0 truncate text-xs text-muted-foreground">{topology.nodes.length} devices · {topology.links.length} links</span><Button className="shrink-0" variant="ghost" size="icon-xs" aria-label="Close Topology Summary" onClick={onCloseTopology}><X /></Button></header>
       <ScrollArea className="min-h-0 flex-1">

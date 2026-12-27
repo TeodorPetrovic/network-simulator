@@ -34,9 +34,9 @@ export function WorkspaceToolbar({ workspace: props, topology, selectedNodeIds, 
   const supported = (label: string, action: () => void, disabled = false) => <MenubarItem disabled={disabled} onSelect={action}>{label}</MenubarItem>;
   const draw = (tool: DrawingTool, label: string) => supported(label, () => startDrawingTool(tool));
   const selected = selectedLifecycleNodes.length > 0;
-  return <header className="z-5 flex h-11 min-h-11 min-w-0 items-center gap-3 border-b bg-background px-3 [&>[data-slot=menubar]]:min-w-0 [&>[data-slot=menubar]]:flex-1 [&>[data-slot=menubar]]:overflow-x-auto [&>[data-slot=menubar]]:[scrollbar-width:none]" aria-label="Project workspace menu">
-    <div className="flex min-w-30 items-center gap-2 overflow-hidden text-xs"><Button type="button" variant="ghost" size="icon-sm" className="shrink-0" title="Back to projects" aria-label="Back to projects" onClick={props.onBack}><Brand showName={false} /></Button><strong className="truncate">{props.project.name}</strong></div>
-    <Menubar>
+  return <header className="z-5 flex h-11 min-h-11 min-w-0 items-center gap-2 border-b bg-background px-2 sm:gap-3 sm:px-3 [&>[data-slot=menubar]]:min-w-0 [&>[data-slot=menubar]]:flex-1 [&>[data-slot=menubar]]:overflow-x-auto [&>[data-slot=menubar]]:[scrollbar-width:none]" aria-label="Project workspace menu">
+    <div className="flex min-w-0 items-center gap-1.5 overflow-hidden text-xs sm:gap-2"><Button type="button" variant="ghost" size="icon-sm" className="shrink-0" title="Back to projects" aria-label="Back to projects" onClick={props.onBack}><Brand showName={false} /></Button><strong className="hidden truncate sm:block">{props.project.name}</strong></div>
+    <Menubar className="gap-0 lg:gap-0.5">
       <MenubarMenu><MenuTrigger label="File" icon={<FolderOpen />} /><MenubarContent>
         {supported("New blank project", () => {}, true)}{supported("Open project…", () => {}, true)}
         <MenubarSeparator />{supported("Save project as…", () => {}, true)}{supported("Export portable project…", () => {}, true)}{supported("Import portable project…", () => {}, true)}
@@ -80,11 +80,11 @@ export function WorkspaceToolbar({ workspace: props, topology, selectedNodeIds, 
 }
 
 function MenuTrigger({ label, icon }: { label: string; icon: ReactNode }) {
-  return <MenubarTrigger className="inline-flex items-center gap-1.5 whitespace-nowrap" aria-label={`${label} menu`}><span className="inline-flex items-center text-muted-foreground [&>svg]:size-3.5" aria-hidden="true">{icon}</span><span>{label}</span></MenubarTrigger>;
+  return <MenubarTrigger className="inline-flex shrink-0 items-center gap-0 whitespace-nowrap px-1.5 lg:gap-1.5 lg:px-2" aria-label={`${label} menu`} title={label}><span className="inline-flex items-center text-muted-foreground [&>svg]:size-3.5" aria-hidden="true">{icon}</span><span className="hidden lg:inline">{label}</span></MenubarTrigger>;
 }
 
 export function WorkspaceIconToolbar({ workspace, startDrawingTool, runAllLifecycle, selectedLink, setLinkPropertiesOpen, zoomIn, zoomOut, fitTopology, showInterfaceLabels, onToggleInterfaceLabels }: { workspace: SimulatorWorkspaceProps; startDrawingTool: (tool: DrawingTool) => void; runAllLifecycle: (action: "start" | "stop" | "suspend" | "reload") => void; selectedLink: Link | null | undefined; setLinkPropertiesOpen: (open: boolean) => void; zoomIn: () => void; zoomOut: () => void; fitTopology: () => void; showInterfaceLabels: boolean; onToggleInterfaceLabels: () => void }) {
-  return <div className="flex min-h-9 min-w-0 items-center gap-0.5 overflow-x-auto overflow-y-hidden border-b bg-muted px-2 py-0.5 [scrollbar-width:none] [&_[data-slot=button]]:shrink-0" role="toolbar" aria-label="Workspace tools">
+  return <div className="flex min-h-9 min-w-0 flex-wrap items-center gap-0.5 border-b bg-muted px-2 py-0.5 [&_[data-slot=button]]:shrink-0" role="toolbar" aria-label="Workspace tools">
     <IconAction label="Start all" icon={<Play />} onClick={workspace.onStartAll} disabled={workspace.batchLifecycleRunning} />
     <IconAction label="Suspend all" icon={<Pause />} onClick={() => runAllLifecycle("suspend")} disabled={workspace.batchLifecycleRunning || !nodesForLifecycle(workspace.topology.nodes, "suspend").length} />
     <IconAction label="Stop all" icon={<Square />} onClick={workspace.onStopAll} />
